@@ -32,6 +32,12 @@
     (is (str/includes? (tag-for "/learn") "aria-current=\"page\""))
     (is (not (str/includes? (tag-for "/connect") "aria-current")))))
 
+(deftest chrome-uses-the-widescreen-container
+  (let [html (render anonymous-user)]
+    (is (= 3 (count (re-seq #"max-w-\[1440px\]" html))))
+    (is (not (str/includes? html "max-w-7xl")))
+    (is (= 3 (count (re-seq #"px-6 lg:px-8" html))))))
+
 (deftest member-sees-name-and-profile-link
   (let [html (render {:name "Alice" :avatar "/a.png" :href "/members/profile/me"})]
     (is (str/includes? html "Alice"))

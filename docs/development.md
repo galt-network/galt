@@ -24,7 +24,7 @@ For a REPL run `./scripts/dev.sh up`, then `clojure -M:nrepl`, evaluate `(galt.m
 
 ## Tailwind (new design)
 
-Tailwind CSS v4 compiles `resources/css/tailwind.css` to `resources/public/css/tailwind.css`. The generated file is not committed. Design reference: `docs/design/learn/`.
+Tailwind CSS v4 compiles `resources/css/tailwind.css` to `resources/public/css/tailwind.css`. The generated file is not committed. Design reference: the root `DESIGN.md` and Google Stitch project `4874504084648683745`. Re-extract tokens with `bb scripts/design-sync.bb`; see `docs/design-sync.md`.
 
 - Build once: `npm install && npm run css`
 - Rebuild on change: `npm run css:watch`
