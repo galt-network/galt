@@ -1,0 +1,78 @@
+{
+  "skill": "datastar-clojure",
+  "version": "0.1.0",
+  "description": "Behavioural checks for the Datastar + Clojure skill. Each case gives an agent a prompt and asserts on the produced answer or patch.",
+  "evals": [
+    {
+      "id": "install-wiring",
+      "name": "Wire Datastar into a Clojure project",
+      "prompt": "Add Datastar to an existing Clojure/Hiccup app served by http-kit. Show the deps.edn entry and the script tag that belongs in the layout. Do not add npm or a JS build step.",
+      "expected": "Uses the dev.data-star.clojure artifacts and the CDN module bundle, with no Node tooling.",
+      "must_include": [
+        "dev.data-star.clojure/sdk",
+        "dev.data-star.clojure/http-kit",
+        "bundles/datastar.js",
+        "type \"module\""
+      ]
+    },
+    {
+      "id": "basic-sse-patch",
+      "name": "Write a minimal SSE patch handler",
+      "prompt": "Write a Clojure handler for an http-kit app that answers @get('/hello') by replacing the element with id \"hello\" with a greeting, using an SSE generator. Close the stream when done.",
+      "expected": "Creates an SSE response with a mandatory on-open callback, patches the element, and closes the generator.",
+      "must_include": [
+        "->sse-response",
+        "on-open",
+        "patch-elements!",
+        "hello"
+      ]
+    },
+    {
+      "id": "form-validation",
+      "name": "Validate a form without a page reload",
+      "prompt": "Build a signup form in Hiccup that posts its signals to /signup, displays a server-side validation error in place, and clears the fields after success. Use Datastar signals and an SSE response.",
+      "expected": "Binds inputs with data-bind, submits with @post, reads signals server-side, and patches both signals and elements.",
+      "must_include": [
+        "data-bind",
+        "@post",
+        "get-signals",
+        "patch-signals!",
+        "patch-elements!"
+      ]
+    },
+    {
+      "id": "response-type-choice",
+      "name": "Choose the simplest response type",
+      "prompt": "A button should replace exactly one <div id=\"status\"> with fresh HTML on click. Does this need SSE? Implement the simplest correct backend response in Clojure.",
+      "expected": "Recognises that a single fragment does not need a stream and returns a plain text/html Ring response with a datastar-selector header.",
+      "must_include": [
+        "text/html",
+        "datastar-selector",
+        "status"
+      ]
+    },
+    {
+      "id": "hiccup-syntax-fix",
+      "name": "Fix React-style Hiccup attributes and Clojure expressions",
+      "prompt": "Fix this Hiccup snippet and explain the corrections: [:button {:on-click \"(inc $count)\"} \"+\"]. The count signal is defined elsewhere.",
+      "expected": "Replaces the DOM handler with data-on:click and the Clojure expression with JavaScript.",
+      "must_include": [
+        "data-on:click",
+        "$count"
+      ]
+    },
+    {
+      "id": "sse-broadcast",
+      "name": "Broadcast updates to many connected browsers",
+      "prompt": "Add a live scoreboard: many browsers stay connected, and an admin endpoint pushes new HTML to all of them. Show the connection registry, cleanup, and the send path.",
+      "expected": "Keeps generators in an atom, removes them on close, and serialises each send with lock-sse!.",
+      "must_include": [
+        "atom",
+        "->sse-response",
+        "on-close",
+        "lock-sse!",
+        "patch-elements!"
+      ]
+    }
+  ]
+}

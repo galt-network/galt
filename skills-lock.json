@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "datastar-clojure": {
+      "commit": "be1df4356d5b0e2d413ef347f385076281f9b60a",
+      "computedHash": "f058e51270c01770f8fee44b9993feb2473c26285892db47c4549d2b32c8c530",
+      "skillPath": "skills/datastar-clojure/SKILL.md",
+      "source": "madis/datastar-clojure-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,20 @@
+{
+  "skill": "datastar-clojure",
+  "description": "Positive phrases should load the skill; negative phrases should not.",
+  "should_trigger": [
+    "add datastar to my clojure app",
+    "how do I write a datastar SSE handler in clojure?",
+    "my hiccup data-on:click is not firing",
+    "use datastar-clojure patch-elements! to replace a row",
+    "build a live search in clojure with datastar",
+    "read datastar signals from a ring request",
+    "server-sent events with clojure and hiccup",
+    "datastar form validation in a clojure project"
+  ],
+  "should_not_trigger": [
+    "datastar rust sdk example",
+    "htmx clojure example",
+    "alpine.js x-data tutorial",
+    "react server components data fetching"
+  ]
+}
