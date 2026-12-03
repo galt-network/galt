@@ -24,6 +24,9 @@
   ["flex" "flex-col" "items-center" "gap-1" "min-h-11" "text-text-muted"
    "hover:text-text-primary" "transition-colors"])
 
+(def ^:private page-container-classes
+  ["max-w-[1440px]" "mx-auto" "px-6" "lg:px-8"])
+
 (defn icon
   [classes name]
   [:span {:class (conj classes "material-symbols-outlined")} name])
@@ -32,7 +35,7 @@
   [hiccup]
   [:main {:id "content"
           :class ["flex-1" "w-full" "pt-16" "md:pt-20" "pb-28" "md:pb-8" "bg-canvas-base"]}
-   [:div {:class ["max-w-7xl" "mx-auto" "px-4" "sm:px-6" "lg:px-8" "w-full"]}
+   [:div {:class (into page-container-classes ["w-full"])}
     hiccup]])
 
 (defn- current?
@@ -90,8 +93,8 @@
   [model]
   [:header {:class ["fixed" "top-0" "left-0" "w-full" "z-50" "bg-canvas-base/90"
                     "backdrop-blur-xl" "border-b" "border-border-subtle"]}
-   [:div {:class ["h-16" "md:h-20" "max-w-7xl" "mx-auto" "px-4" "sm:px-6" "lg:px-8" "flex"
-                  "items-center" "justify-between" "gap-4"]}
+   [:div {:class (into page-container-classes
+                        ["h-16" "md:h-20" "flex" "items-center" "justify-between" "gap-4"])}
     [:div {:class ["flex" "items-center" "gap-6" "lg:gap-8"]}
      (brand)
      (into [:nav {:class ["hidden" "md:flex" "items-center" "gap-6" "lg:gap-7"]}]
@@ -146,9 +149,9 @@
   []
   [:footer {:class ["hidden" "md:block" "w-full" "bg-surface-container-lowest" "border-t"
                     "border-border-subtle" "mt-12" "py-8"]}
-   [:div {:class ["max-w-7xl" "mx-auto" "px-4" "sm:px-6" "lg:px-8" "flex" "flex-col"
-                  "sm:flex-row" "items-center" "justify-between" "gap-4"
-                  "text-on-surface-variant" "font-label-md" "text-label-md"]}
+   [:div {:class (into page-container-classes
+                        ["flex" "flex-col" "sm:flex-row" "items-center" "justify-between"
+                         "gap-4" "text-on-surface-variant" "font-label-md" "text-label-md"])}
     [:div "© 2025 Global Alliance for Libertarian Transformation. All Sovereignty Preserved."]
     [:div {:class ["flex" "items-center" "gap-6" "font-label-sm" "text-label-sm"]}
      [:a {:href "https://github.com/galt-network/galt" :target "_blank"

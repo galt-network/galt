@@ -28,6 +28,7 @@ Key principles:
 - `scripts/btcpay.bb` - Local regtest BTCPay Server plus a payer CLN. See `docs/btcpay.md`. Not started by clj-contain.
 - `scripts/download-geoip.sh` - Downloads the DB-IP city-lite MMDB (CC-BY 4.0). Do not commit the MMDB. Dest: `GALT_GEOIP_MMDB` or `data/geoip/dbip-city-lite.mmdb`.
 - `scripts/lnurl-login.bb` / `scripts/lnurl-login.edn` - LNURL login scratch script.
+- `scripts/design-sync.bb` - Prints the Tailwind `@theme` block from an exported Stitch screen HTML file. See `docs/design-sync.md`.
 - `scripts/dev.sh` - Local development on the operating system: Postgres container (docker or podman), migrations, run. `up | run | down | reset | geodata | geoip`. See `docs/development.md`.
 - `CONTEXT.md` - Domain language. Read it before naming things: Member ≠ User, Connect returns Hits, `activity_at` orders Hits, Near me is 100 km.
 
@@ -145,7 +146,8 @@ Each module follows the pattern: `adapters/`, `domain/` (with `entities/` and `u
 - `docs/btcpay.md` - Local regtest BTCPay + payer CLN (not started by clj-contain). Its opening line ("Galt does not talk to BTCPay yet") is stale: the app has a Greenfield gateway and a webhook.
 - `docs/integration-with-cloudflare.md` - R2 bucket + custom domain setup. Do not print `config/*.edn` or `.env` (credentials).
 - `docs/ideas.md` - Roadmap / ideas scratchpad (untracked)
-- `docs/design/learn/` - Exported Stitch screens, design tokens and `DESIGN.md` for the new design
+- `docs/design-sync.md` - Re-extracting the Learn design tokens from an exported Stitch screen (project `4874504084648683745`)
+- `DESIGN.md` - Design tokens and Stitch guidelines for the new design. Source: Google Stitch project `4874504084648683745`; sync with `scripts/design-sync.bb`.
 
 ---
 

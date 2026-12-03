@@ -42,7 +42,7 @@ How Galt is reached depends on where OpenCode runs:
 
 ## Tailwind (new design)
 
-The Learn pages use Tailwind CSS v4 with the layout in `src/galt/core/views/new_layout.clj`. Reference markup and tokens are in `docs/design/learn/`.
+The Learn pages use Tailwind CSS v4 with the layout in `src/galt/core/views/new_layout.clj`. Reference tokens and the design guidelines are in the root `DESIGN.md`; the design source is Google Stitch project `4874504084648683745`. Re-extract tokens with `bb scripts/design-sync.bb`; see `docs/design-sync.md`.
 
 - Tailwind classes go in `:class` as a vector of strings: `[:div {:class ["flex" "gap-2"]}]`.
 - Write complete static class names only. Never build class names at runtime; the Tailwind scanner must see them.
