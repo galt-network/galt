@@ -137,6 +137,8 @@ Each module follows the pattern: `adapters/`, `domain/` (with `entities/` and `u
 
 ### Documentation
 - `CONTEXT.md` - Domain language (not a design doc)
+- `GLOSSARY.md` - Domain language, starting with the Learn content model: Curriculum, Module, Lesson, Topic, Draft, Scheduled, Published, OBJ, Learn Studio, Slug
+- `docs/adr/` - Architecture decision records, starting with `0001-learn-content-lives-in-the-database.md`
 - `docs/architecture.md` - Clean Architecture explanation with folder structure
 - `docs/development.md` - Dev setup and deployment instructions
 - `docs/geocoding.md` - Geocoding setup
