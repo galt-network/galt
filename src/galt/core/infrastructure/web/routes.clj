@@ -26,8 +26,10 @@
             :get (with-deps-layout core-handlers/view-landing)}]
       ["/datastar-sse" {:name :datastar-sse
                         :post (partial core-handlers/datastar-sse deps)}]
-      ["/files" {:post (partial core-handlers/store-file deps)
-                 :put (partial core-handlers/store-file deps)}]
+      ["/files" {:post {:handler (partial core-handlers/store-file deps)
+                        :min-role :user}
+                 :put {:handler (partial core-handlers/store-file deps)
+                       :min-role :user}}]
       ["/files/*path" {:get (partial core-handlers/serve-file deps)
                        :conflicting true}]
       ["/private-assets/*path" {:get {:handler (partial core-handlers/serve-private-asset deps)
@@ -41,14 +43,14 @@
                                             :access-control-allow-methods [:get])
                                  (wrap-content-type ,,, {:mime-types {"cljs" "application/x-scittle"}}))}]])))
 
-(defn handler [session-store router]
+(defn handler [session-store router {:keys [max-upload-bytes]}]
   (-> (rr/ring-handler router nil)
       (middleware/wrap-auth ,,, router)
       middleware/wrap-with-logger
       middleware/wrap-method-override
       wrap-keyword-params
       wrap-params
-      wrap-multipart-params
+      (wrap-multipart-params (if max-upload-bytes {:max-file-size max-upload-bytes} {}))
       (middleware/wrap-update-related-session ,,, session-store)
       (wrap-session ,,, {:store session-store})))
 

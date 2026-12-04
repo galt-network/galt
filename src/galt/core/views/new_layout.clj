@@ -1,6 +1,7 @@
 (ns galt.core.views.new-layout
   (:require [clojure.string :as str]
             [galt.core.infrastructure.version :as version]
+            [galt.core.views.assets :as assets]
             [hiccup.util :as hu]))
 
 (def ^:private nav-items
@@ -191,7 +192,7 @@
             :href "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"}]
     [:link {:rel "stylesheet" :href "/assets/css/tailwind.css"}]
     [:script {:type "module"
-              :src "https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.2/bundles/datastar.js"}]]
+              :src assets/datastar-bundle-url}]]
    [:body {:class ["bg-canvas-base" "text-on-surface" "font-body-md" "text-body-md"
                    "min-h-screen" "flex" "flex-col" "selection:bg-primary"
                    "selection:text-canvas-base"]}

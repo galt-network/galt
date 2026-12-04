@@ -136,6 +136,9 @@
        clojure.edn/read-string
        env-overrides)))
 
+(defn- upload-body-limit [upload-config]
+  (apply max (vals upload-config)))
+
 (defonce galt-session-atom (atom {}))
 
 (defonce router-atom (atom nil))
@@ -757,22 +760,27 @@
      :route-handler
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (core.routes/handler (:session-store config) (:router config)))
+             (core.routes/handler (:session-store config)
+                                  (:router config)
+                                  {:max-upload-bytes (upload-body-limit (:upload-config config))}))
            :config
            {:session-store (ds/ref [:storage :session-store])
-            :router (ds/ref [:app :router])}}
+            :router (ds/ref [:app :router])
+            :upload-config (ds/ref [:env :asset-store :upload-config])}}
 
      :web-server
      #::ds{:start
-           (fn [opts]
-             (let [port (get-in opts [::ds/config :port])
-                   handler (get-in opts [::ds/config :handler])]
-               (web.server/start! handler {:port port :legacy-return-value? false})))
+           (fn [{:keys [::ds/config]}]
+             (let [{:keys [port handler upload-config]} config]
+               (web.server/start! handler {:port port
+                                           :max-body (+ (upload-body-limit upload-config) (* 1024 1024))
+                                           :legacy-return-value? false})))
            :stop (fn [{:keys [::ds/instance]}]
                    (web.server/stop! instance))
            :config
            {:port (ds/ref [:env :web-server-port])
-            :handler (ds/ref [:app :route-handler])}}}}})
+            :handler (ds/ref [:app :route-handler])
+            :upload-config (ds/ref [:env :asset-store :upload-config])}}}}})
 
 (defmethod ds/named-system :base [_] system)
 
