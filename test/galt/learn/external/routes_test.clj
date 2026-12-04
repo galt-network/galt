@@ -122,7 +122,11 @@
         (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
         updated))
     (delete-lesson [_ id] (swap! rows (fn [rs] (remove #(= id (:id %)) rs))) nil)
-    (list-lessons [_ _] @rows)
+    (list-lessons [_ {:keys [limit offset] :or {limit 5 offset 0}}]
+      (->> @rows
+           (sort-by :created-at (fn [a b] (compare b a)))
+           (drop offset)
+           (take limit)))
     (count-lessons [_] (count @rows))))
 
 (defn- app-handler
@@ -235,3 +239,42 @@
                     (mock/header "origin" "https://evil.example"))
         {:keys [status]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom []) request)]
     (is (= 403 status))))
+
+(defn- stored-lesson
+  [i]
+  {:id (random-uuid)
+   :title (str "Lesson " i)
+   :slug (str "lesson-" i)
+   :topics ["Austrian Econ"]
+   :publish-at (java.time.LocalDateTime/of 2026 1 1 0 i)
+   :reward-obj 2
+   :created-at (java.time.LocalDateTime/of 2026 1 1 0 i)})
+
+(deftest lessons-table-shows-five-per-page
+  (let [rows (mapv stored-lesson (range 1 7))
+        admin {:user-id 1 :admin true}
+        {:keys [status body]} (full-page "/learn/admin" admin (atom rows))
+        page-two (full-page "/learn/admin?page=2" admin (atom rows))]
+    (is (= 200 status))
+    (is (str/includes? body "Page 1 of 2"))
+    (is (str/includes? body "Lesson 6"))
+    (is (str/includes? body "Lesson 2"))
+    (is (not (str/includes? body "Lesson 1<")))
+    (is (str/includes? (:body page-two) "Page 2 of 2"))
+    (is (str/includes? (:body page-two) "Lesson 1"))))
+
+(deftest invalid-page-falls-back
+  (let [rows (mapv stored-lesson (range 1 7))
+        admin {:user-id 1 :admin true}]
+    (is (str/includes? (:body (full-page "/learn/admin?page=99" admin (atom rows))) "Page 2 of 2"))
+    (is (str/includes? (:body (full-page "/learn/admin?page=nope" admin (atom rows))) "Page 1 of 2"))))
+
+(deftest empty-lessons-state
+  (let [{:keys [body]} (full-page "/learn/admin" {:user-id 1 :admin true} (atom []))]
+    (is (str/includes? body "No Lessons yet"))
+    (is (str/includes? body "/learn/admin/lesson/new"))))
+
+(deftest draft-lessons-show-a-badge
+  (let [row (assoc (stored-lesson 1) :publish-at nil)
+        {:keys [body]} (full-page "/learn/admin" {:user-id 1 :admin true} (atom [row]))]
+    (is (str/includes? body "Draft"))))

@@ -22,10 +22,24 @@
       {:status http-status/not-found
        :body (-> (lesson/not-found) layout render)})))
 
+(def ^:private lessons-per-page 5)
+
+(defn- valid-page
+  [raw pages]
+  (let [page (or (some-> raw parse-long) 1)]
+    (max 1 (min page pages))))
+
 (defn show-admin-studio
-  [{:keys [render layout]} _req]
-  {:status http-status/ok
-   :body (-> (admin-studio/present) layout render)})
+  [{:keys [render layout lesson-repo]} req]
+  (let [lesson-count (or (repo/count-lessons lesson-repo) 0)
+        pages (max 1 (long (Math/ceil (/ lesson-count lessons-per-page))))
+        page (valid-page (get-in req [:params :page]) pages)
+        lessons (repo/list-lessons lesson-repo {:limit lessons-per-page
+                                                :offset (* (dec page) lessons-per-page)})]
+    {:status http-status/ok
+     :body (-> (admin-studio/present {:lessons lessons :page page :pages pages
+                                      :lesson-count lesson-count})
+               layout render)}))
 
 (defn- empty-lesson
   []
