@@ -47,10 +47,11 @@
         model (login-result-view-model status result)
         req-logged-in (assoc req :session (:session result))
         model-after-logging-in ((:update-layout-model deps) req-logged-in)]
-    (send! (get-connection session-id)
-           :html (app-container (assoc model-after-logging-in
-                                       :content
-                                       (presentation.show-login/login-result model))))
+    (when-let [connection (get-connection session-id)]
+      (send! connection
+             :html (app-container (assoc model-after-logging-in
+                                         :content
+                                         (presentation.show-login/login-result model)))))
     (case status
       :ok {:status 200 :body (->json {:status "OK"})}
       :error {:status 200 :body (->json {:status "ERROR" :reason result})})))

@@ -428,6 +428,7 @@
    \newline
    ["Usage:"
     "  bb scripts/lnurl-login.bb <user> <lnurl>"
+    "  bb scripts/lnurl-login.bb --pubkey <user> [--domain HOST]"
     "  bb scripts/lnurl-login.bb --list"
     "  bb scripts/lnurl-login.bb --generate-hex-seed"
     "  bb scripts/lnurl-login.bb --generate-mnemonic"
@@ -435,11 +436,12 @@
     "Options:"
     "  --config PATH    EDN config (default: scripts/lnurl-login.edn)"
     "  --wordlist PATH  BIP39 wordlist (default: scripts/bip39-english.txt)"
+    "  --domain HOST    linking-key domain for --pubkey (default: localhost)"
     "  --verbose        print the full callback URL"]))
 
 (defn parse-args [args]
   (loop [args args
-         opts {:config nil :wordlist nil :list false
+         opts {:config nil :wordlist nil :list false :pubkey nil :domain "localhost"
                :generate-hex-seed false :generate-mnemonic false :verbose false}
          positional []]
     (if (empty? args)
@@ -448,6 +450,8 @@
         (case a
           "--config" (recur (rest (rest args)) (assoc opts :config (second args)) positional)
           "--wordlist" (recur (rest (rest args)) (assoc opts :wordlist (second args)) positional)
+          "--pubkey" (recur (rest (rest args)) (assoc opts :pubkey (second args)) positional)
+          "--domain" (recur (rest (rest args)) (assoc opts :domain (second args)) positional)
           "--list" (recur (rest args) (assoc opts :list true) positional)
           "--generate-hex-seed" (recur (rest args) (assoc opts :generate-hex-seed true) positional)
           "--generate-mnemonic" (recur (rest args) (assoc opts :generate-mnemonic true) positional)
@@ -501,6 +505,15 @@
 
       (:generate-mnemonic opts)
       (println (entropy->mnemonic (random-bytes 32) (load-wordlist wordlist-path)))
+
+      (:pubkey opts)
+      (let [config (load-config config-path)
+            entry (or (get-in config [:users (:pubkey opts)])
+                      (throw (ex-info (str "unknown user: " (:pubkey opts) " (try --list)") {})))]
+        (println (pubkey-compressed-hex
+                   (:key (lud05-linking-node
+                           (bip32-master (user->seed-bytes (load-wordlist wordlist-path) entry))
+                           (:domain opts))))))
 
       (:list opts)
       (let [config (load-config config-path)]

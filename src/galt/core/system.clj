@@ -120,7 +120,9 @@
                    :btcpay-url (or-env "BTCPAY_URL" :btcpay-url)
                    :btcpay-api-key (or-env "BTCPAY_API_KEY" :btcpay-api-key)
                    :btcpay-store-id (or-env "BTCPAY_STORE_ID" :btcpay-store-id)
-                   :btcpay-webhook-secret (or-env "BTCPAY_WEBHOOK_SECRET" :btcpay-webhook-secret))
+                   :btcpay-webhook-secret (or-env "BTCPAY_WEBHOOK_SECRET" :btcpay-webhook-secret)
+                   :db-host (or-env "DB_HOST" :db-host)
+                   :db-port (or (some-> (lookup "DB_PORT") parse-long) (get cfg :db-port)))
       (System/getenv "APP_PORT") (assoc :web-server-port (parse-long (System/getenv "APP_PORT")))
       (lookup "GALT_ASSET_STORE_BUCKET") (assoc-in [:asset-store :bucket] (lookup "GALT_ASSET_STORE_BUCKET"))
       (lookup "GALT_ASSET_STORE_ENDPOINT") (assoc-in [:asset-store :endpoint] (lookup "GALT_ASSET_STORE_ENDPOINT"))
@@ -129,9 +131,19 @@
       ;; Private asset URLs are built from the asset store's root URL.
       root (assoc-in [:asset-store :root-url] root))))
 
+(defn config-path
+  []
+  (or (System/getenv "GALT_CONFIG")
+      (case (System/getenv "GALT_ENV")
+        "dev" "config/dev-galt.edn"
+        "staging" "config/staging-galt.edn"
+        "prod" "config/prod-galt.edn"
+        nil)
+      "config/default-config.edn"))
+
 (defn get-config
   ([]
-   (get-config (or (System/getenv "GALT_CONFIG") "config/default-config.edn")))
+   (get-config (config-path)))
   ([config-path]
    (-> config-path
        clojure.java.io/file
@@ -158,7 +170,9 @@
            :config
            {:user db-migrations/database-user
             :password db-migrations/database-pass
-            :database db-migrations/database-name}}
+            :database db-migrations/database-name
+            :host (ds/ref [:env :db-host])
+            :port (ds/ref [:env :db-port])}}
 
      :db-access
      #::ds{:start
@@ -654,6 +668,9 @@
             :location-repo (ds/ref [:storage :location])
             :invitation-repo (ds/ref [:storage :invitation])
             :post-repo (ds/ref [:storage :post])
+            :lesson-repo (ds/ref [:storage :lesson])
+            :module-repo (ds/ref [:storage :module])
+            :curriculum-repo (ds/ref [:storage :curriculum])
             :event-repo (ds/ref [:storage :event])
             :comment-repo (ds/ref [:storage :comment])
             :search-repo (ds/ref [:storage :search])

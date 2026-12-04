@@ -8,13 +8,17 @@ Both ways of running Galt need a JDK and the Clojure CLI.
 
 Needs git and docker or podman as well. Nothing else has to be set up on the machine.
 
-1. `./scripts/dev.sh up` starts a Postgres container, creates the database and runs the migrations.
+1. `./scripts/dev.sh up` starts a Postgres container on host port 5433, creates the database and runs the migrations.
+   - 5433 keeps a Postgres server already running on 5432 usable. Set `GALT_DEV_DB_PORT` to publish a different port; the script exports `DB_PORT`, so the app and migrations connect there too.
+   - To point the app at another database, set `:db-host` / `:db-port` in the config EDN, or `DB_HOST` / `DB_PORT` in the environment or `.env`.
    - The first run imports the bundled geodata sample (`resources/geodata/`). `./scripts/dev.sh geodata` downloads the full dataset and starts over; `./scripts/dev.sh geoip` downloads the GeoIP database (optional).
 2. `./scripts/dev.sh run` starts the app at http://localhost:8081.
    - With `GALT_ENV` unset it runs the `:local` system: `config/default-config.edn`, files stored under `resources/uploads`.
 3. `clojure -M:test` runs every test. GitHub Actions runs it, and `./scripts/dev.sh up` followed by a health check, on every pull request (`.github/workflows/test.yml`).
 
 For a REPL run `./scripts/dev.sh up`, then `clojure -M:nrepl`, evaluate `(galt.main/start-system!)` and open http://localhost:8081. `(user/go!)` reloads changed code.
+
+Login, the `scripts/lnurl-login.bb` workflow and admin access: see [login.md](login.md).
 
 `./scripts/dev.sh down` stops Postgres and keeps the data. `./scripts/dev.sh reset` drops the data and starts again. `./scripts/dev.sh` lists the commands.
 

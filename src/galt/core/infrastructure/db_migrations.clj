@@ -9,36 +9,49 @@
 
 (defn datasource-config
   ([] (datasource-config database-name))
-  ([db-name]
-    {:jdbcUrl (str "jdbc:postgresql://" (or (System/getenv "DB_HOST") "localhost")
-                  ":" (or (System/getenv "DB_PORT") "5432")
-                  "/" db-name)
-     :user database-user
-     :password database-pass}))
+  ([db-name] (datasource-config db-name nil))
+  ([db-name {:keys [host port]}]
+   {:jdbcUrl (str "jdbc:postgresql://" (or host (System/getenv "DB_HOST") "localhost")
+                 ":" (or port (System/getenv "DB_PORT") "5432")
+                 "/" db-name)
+    :user database-user
+    :password database-pass}))
 
 (defn get-datasource
   [config]
   (jdbc/get-datasource config))
 
-(def config {:store                :database
-             :migration-dir        "migrations/"
-             :init-script          "init.sql" ;script should be located in the :migration-dir path
-             :init-in-transaction? false
-             ;init.sql placeholders; migratus fills them from the environment only
-             :properties           {:map {:migratus {:database database-name
-                                                     :user      database-user}}}
-             :db {:datasource (get-datasource (datasource-config))}})
+(def ^:private base-config
+  {:store                :database
+   :migration-dir        "migrations/"
+   :init-script          "init.sql" ;script should be located in the :migration-dir path
+   :init-in-transaction? false
+   ;init.sql placeholders; migratus fills them from the environment only
+   :properties           {:map {:migratus {:database database-name
+                                           :user      database-user}}}})
 
-(def init-config (assoc-in config [:db :datasource] (get-datasource (datasource-config "postgres"))))
+(defn migration-config
+  ([db-name] (migration-config db-name nil))
+  ([db-name settings]
+   (assoc base-config :db {:datasource (get-datasource (datasource-config db-name settings))})))
 
-(defn init! []
-  (try
-    (migratus/init init-config)
-    (catch java.sql.SQLException e
-      (if (= "42P04" (.getSQLState e))
-        (println "database already exists; skipping init")
-        (throw e)))))
-(defn migrate! [] (migratus/migrate config))
+(def config (migration-config database-name))
+
+(def init-config (migration-config "postgres"))
+
+(defn init!
+  ([] (init! nil))
+  ([settings]
+   (try
+     (migratus/init (migration-config "postgres" settings))
+     (catch java.sql.SQLException e
+       (if (= "42P04" (.getSQLState e))
+         (println "database already exists; skipping init")
+         (throw e))))))
+
+(defn migrate!
+  ([] (migrate! nil))
+  ([settings] (migratus/migrate (migration-config database-name settings))))
 
 (comment
   (migratus/init init-config)

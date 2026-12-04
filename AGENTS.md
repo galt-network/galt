@@ -1,26 +1,44 @@
 # Project
-Clojure project (GALT)
-
-Before non-trivial Clojure work, read `PROJECT_SUMMARY.md` at the repo root and treat it as the map of modules, entry points, and tools. If it is missing or stale, say so instead of guessing structure.
+Clojure project (GALT): Ring/Reitit + Datastar on PostgreSQL, wired with the Donut System.
 
 Also follow `LLM_CODE_STYLE.md` at the repo root when present; it matches the global Clojure style rules.
+Read `GLOSSARY.md` before naming domain things: Member ≠ User, and a Connect result is a Hit.
 
 ## From a clean checkout
 Needs only a JDK, the Clojure CLI, git and docker or podman on the machine. No `.env` and no other setup.
 
 - `./scripts/dev.sh up` starts a Postgres container and runs the migrations. The first run imports the bundled geodata sample; `./scripts/dev.sh geodata` switches to the full dataset, `./scripts/dev.sh geoip` downloads the GeoIP database.
-- `./scripts/dev.sh run` serves http://localhost:8081. With `GALT_ENV` unset it runs the `:local` system (`config/default-config.edn`, files stored on disk).
+- `./scripts/dev.sh run-repl` serves http://localhost:8081. With `GALT_ENV` unset it runs the `:local` system (`config/default-config.edn`, files stored on disk).
 - `clojure -M:nrepl` starts a REPL, `clojure -M:test` runs every test.
 - `./scripts/dev.sh down` stops Postgres and keeps the data, `./scripts/dev.sh reset` drops the data and starts again.
 
 Agents work this way by default. Start clj-contain only when asked: it is the manual containerized workflow, which sets `GALT_ENV=dev` and stores files in the shared dev R2 bucket.
 
 ## Clojure workflow
-- Use clojure-mcp tools for all Clojure work: `clojure_eval`, `clojure_edit` / `clojure_edit_replace_sexp`, `scratch_pad`. Prefer structural editing over raw file edits.
-- REPL-driven: prototype in `clojure_eval`, test edge cases, then save code.
-- Reload namespaces with `(user/go!)` (need to evaluate the namespace `dev.user` in the REPL before the first time); switch into the namespace you're working on.
-- Dev loop: `(galt.main/start-system!)` to start (`:local` in a plain checkout, `:dev` under clj-contain), `(go!)` to hot-reload
-  (reloads changed namespaces, restarts HTTP server, after calling it the running system reflects the code saved in the project directory, including dependencies (local or remote))
+The running system is the source of truth for structure: inspect it instead of trusting a written map.
+
+- `clojure -M:nrepl` starts a REPL. `clojure_eval` connects through the project's `.nrepl-port`; if it reports no port, call `list_nrepl_ports` and pass `port`.
+- A `clojure_eval` session starts bare in `user`: `require` what you use (`clojure.string`, galt namespaces) and call vars fully qualified.
+- Start the system once per JVM with `(galt.main/start-system!)` — only when `@galt.main/running-system` is nil. It starts the system named by `GALT_ENV`, `:local` when unset.
+- Dev loop: save the file, then `(user/go!)` (after `(load-file "dev/user.clj")` in a fresh session). clj-reload reloads the changed namespaces; `galt.main/before-ns-unload` stops the running system and `after-ns-reload` starts it again, so the live system matches the saved code without a JVM restart.
+- Inspect before writing: `(clj-mcp.repl-tools/find-symbols "lnurl")`, then `doc-symbol`, `source-symbol`, `list-vars`, `list-ns`.
+- Structure, read from the live system:
+  - files: `glob src/galt/**/*.clj`; deps: `deps.edn`; migrations: `resources/migrations/`
+  - namespaces: `(clj-reload.core/find-namespaces #"galt\.connect.*")`
+  - wiring: `(update-vals (:donut.system/instances @galt.main/running-system) (comp sort keys))` → `:env`, `:storage`, `:gateways`, `:use-cases`, `:app`
+  - a component's protocol: `(mapv #(.getName ^Class %) (.getInterfaces ^Class (class instance)))`
+  - docs: `docs/architecture.md`, `docs/adr/`, `GLOSSARY.md`
+- Tests: `(require 'galt.x.y-test) (clojure.test/run-tests 'galt.x.y-test)` in the REPL, or `clojure -M:test galt.x.y-test` in a clean JVM (`clojure -M:test` runs everything). No database needed.
+- Edit with the built-in editor. `clojure_edit` / `clojure_edit_replace_sexp` are fallbacks when a string edit cannot match; run `paren_repair` on delimiter errors.
+- Prototype in `clojure_eval`, check edge cases, then save.
+
+## Conventions
+- Use cases return `[:ok result nil]` or `[:error nil errors]`. Connect search is the exception: called from the handler, it returns `[:ok hits]` and is not a Donut `:use-cases` component.
+- Clean Architecture per module: `domain/` is pure (protocols, entities with `clojure.spec`, use cases), `adapters/` holds records + HoneySQL and a `new-*-repository` constructor, `external/routes.clj` holds Reitit routes. Wire new components in `src/galt/core/system.clj`.
+- Session keys: `:user-id`, `:member-id`, `:admin`. `db_session_store.clj` is unused: don't wire it without a `session_storage` migration.
+- Datastar attributes use `:` delimiters (`data-bind:foo`, not `data-bind-foo`); SSE at `/datastar-sse`. Comments are shared by posts and events.
+- Store asset keys, not URLs; compose URLs with `:asset-url`.
+- `config/*.edn` and `.env` can hold live credentials: never print them.
 
 ## Addresses
 
@@ -36,9 +54,16 @@ How Galt is reached depends on where OpenCode runs:
 
 ## Login and payment workflows for programmatic testing
 
-1. If logged in user session is needed, log in fom http://localhost:13003/members/login (container) or http://localhost:8081/members/login (native) using `bb scripts/lnurl-login.bb <script-username> <LNURL-string>`
-  - the LNURL string is in the text input on the /members/login page if the user is not logged in
-  - the available usernames are `alice`, `bob` and `charlie` (listed in `scripts/lnurl-login.edn`)
+Full flow, headless commands and admin details: `docs/login.md`.
+
+1. If a logged-in session is needed, log in at http://localhost:8081/members/login (native) or http://localhost:13003/members/login (container) using `bb scripts/lnurl-login.bb <script-username> <LNURL-string>`
+  - the LNURL string is in the text input after the QR loads; headless agents can use the `curl` + `Datastar-Request` recipe in `docs/login.md`
+  - the available usernames are `alice` (admin), `bob` and `charlie` (normal), listed in `scripts/lnurl-login.edn`
+2. Admin is a session flag, not a database field. It is set only at login, when the user's pubkey is in `:learn-admin-pubkeys` (`config/default-config.edn` for `:local`).
+  - `bb scripts/lnurl-login.bb --pubkey alice` prints the pubkey; alice is already in the local config.
+  - After changing the list, log out and log in again. A system restart alone does not help (`galt-session-atom` is `defonce`).
+  - For a local `:dev` run, `(user/start-system-with-admin-pub-key "<pubkey>")` appends a key without editing `config/dev-galt.edn`.
+  - Verify: `/learn` shows the Admin nav item and `/learn/admin` returns 200; a normal user is redirected to `/members/login`.
 
 ## Tailwind (new design)
 

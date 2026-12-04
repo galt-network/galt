@@ -1,6 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": ["PROJECT_SUMMARY.md"],
   "permissions": [
     { "action": "external_directory", "resource": "~/code/madis/globo/*", "effect": "allow" },
     { "action": "read", "resource": "~/code/madis/globo/*", "effect": "allow" },

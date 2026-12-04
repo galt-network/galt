@@ -1,5 +1,5 @@
-{:galt-root-url "https://dev.galt.is"
- :learn-admin-pubkeys []
+{:galt-root-url "http://localhost:8081"
+ :learn-admin-pubkeys ["0200a3eb8f073bd7bfb3907292808c0c1369be802fee435d09e7954cbe6afda75c"]
  :file-storage-root "resources/uploads"
  :asset-store {
                :type :s3
@@ -18,6 +18,8 @@
                                :video-max-bytes 104857600
                                :model-max-bytes 104857600
                                :archive-max-bytes 104857600}}
+ :db-host "localhost"
+ :db-port 5433
  :web-server-port 8081
  :btcpay-url "http://btcpay.galt.test:49392"
  :galt-webhook-url "http://host.containers.internal:8081/payments/btcpay-webhook"

@@ -6,6 +6,10 @@
     [galt.core.infrastructure.db-migrations :as db-migrations]
     [migratus.properties :as props]))
 
+(deftest datasource-config-overrides-host-and-port-test
+  (is (= "jdbc:postgresql://db.example:5433/galt_dev"
+         (:jdbcUrl (db-migrations/datasource-config "galt_dev" {:host "db.example" :port 5433})))))
+
 (deftest init-script-test
   (let [script (props/inject-properties (props/load-properties db-migrations/config)
                                         (slurp (io/resource "migrations/init.sql")))]

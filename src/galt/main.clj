@@ -39,17 +39,20 @@
 (defn after-ns-reload []
   (start-system!))
 
+(defn- db-settings []
+  (select-keys (system/get-config) [:db-host :db-port]))
+
 (defn -main [& args]
   ; (reset! nrepl-server (start-nrepl! {:port 7888}))
   (case (first args)
     "init"
     (do
       (println "Setting up database")
-      (db-migrations/init!))
+      (db-migrations/init! (db-settings)))
     "migrate"
     (do
       (println "Running database migrations")
-      (db-migrations/migrate!))
+      (db-migrations/migrate! (db-settings)))
     "assets"
     (case (second args)
       "export-public"

@@ -8,8 +8,8 @@
 
 (defn make-config
   [config]
-  {:jdbcUrl (str "jdbc:postgresql://" (or (System/getenv "DB_HOST") "localhost")
-                ":" (or (System/getenv "DB_PORT") "5432")
+  {:jdbcUrl (str "jdbc:postgresql://" (or (:host config) (System/getenv "DB_HOST") "localhost")
+                ":" (or (:port config) (System/getenv "DB_PORT") "5432")
                 "/" (get config :database "galt"))
    :user (get config :user "postgres")
    :password (get config :password "postgres")
