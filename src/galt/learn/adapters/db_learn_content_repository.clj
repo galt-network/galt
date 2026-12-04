@@ -1,7 +1,7 @@
 (ns galt.learn.adapters.db-learn-content-repository
   (:require [camel-snake-kebab.core :as csk]
             [clojure.set :as set]
-            [galt.core.adapters.db-access :refer [query query-one]]
+            [galt.core.adapters.db-access :refer [query query-one in-transaction]]
             [galt.learn.domain.curriculum-repository :as cr]
             [galt.learn.domain.module-repository :as mr])
   (:import (java.sql Array Timestamp)
@@ -39,10 +39,13 @@
 
 (defn- save-links!
   [db-access table parent-column parent-id child-column child-ids]
-  (query db-access {:delete-from [table] :where [:= parent-column parent-id]})
-  (doseq [[position child-id] (map-indexed vector (distinct child-ids))]
-    (query db-access {:insert-into [table]
-                      :values [{parent-column parent-id child-column child-id :position (inc position)}]})))
+  (in-transaction
+   db-access
+   (fn [tx-query]
+     (tx-query {:delete-from [table] :where [:= parent-column parent-id]})
+     (doseq [[position child-id] (map-indexed vector (distinct child-ids))]
+       (tx-query {:insert-into [table]
+                  :values [{parent-column parent-id child-column child-id :position (inc position)}]})))))
 
 (defn- touched
   [attrs]

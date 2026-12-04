@@ -2,7 +2,8 @@
   (:require
     [clojure.string :as str]
     [charred.api :as charred]
-    [galt.core.views.new-layout :refer [icon]]))
+    [galt.core.views.new-layout :refer [icon]]
+    [java-time.api :as jt]))
 
 (def input-classes
   ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle" "text-on-surface"
@@ -131,7 +132,7 @@
    [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
 
 (defn- publish-field
-  []
+  [publish-at]
   [:div {:class ["flex" "flex-col" "gap-3" "pt-2" "border-t" "border-border-subtle"]}
    [:label {:class label-classes} [:span "Publish"]]
    [:div {:class ["flex" "flex-col" "md:flex-row" "gap-4" "p-4" "bg-surface-container-lowest"
@@ -151,9 +152,11 @@
     [:div {:class ["flex" "items-center" "gap-2"]
            :data-show "$publishTiming === 'scheduled'"}
      [:input {:type "date" :name "publish-date"
+              :value (when publish-at (jt/format "yyyy-MM-dd" publish-at))
               :class ["bg-surface-container-low" "border" "border-border-subtle" "rounded"
                       "px-2" "py-1.5" "text-[11px]" "font-mono" "text-on-surface"]}]
      [:input {:type "time" :name "publish-hour"
+              :value (when publish-at (jt/format "HH:mm" publish-at))
               :class ["bg-surface-container-low" "border" "border-border-subtle" "rounded"
                       "px-2" "py-1.5" "text-[11px]" "font-mono" "text-on-surface"]}]
      [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "UTC"]]]])
@@ -195,7 +198,10 @@
                                :thumbnailUrl (or thumbnail-url "")
                                :videoUrl (or video-url "")
                                :videoMode "url"
-                               :publishTiming (if publish-at "scheduled" "draft")})}
+                               :publishTiming (cond
+                                                (nil? publish-at) "draft"
+                                                (jt/after? publish-at (jt/local-date-time)) "scheduled"
+                                                :else "immediate")})}
        (when (= :edit mode)
          [:input {:type "hidden" :name "_method" :value "PUT"}])
        (field "Title"
@@ -223,7 +229,7 @@
         (field "Reward (OBJ)"
                [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
                         :class input-classes}])]
-       (publish-field)
+       (publish-field publish-at)
        [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "pt-4" "border-t" "border-border-subtle"]}
         [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "Stored in the Learn catalogue"]
         [:div {:class ["flex" "items-center" "gap-3"]}

@@ -522,3 +522,50 @@
     (is (= 303 status))
     (is (str/includes? (get headers "Location") "/learn/admin?deleted=1"))
     (is (empty? @(:modules state)))))
+
+(deftest editing-a-module-keeps-its-publish-date
+  (let [id (random-uuid)
+        published (java.time.LocalDateTime/of 2026 1 1 0 0)
+        state {:lessons (atom [])
+               :modules (atom [(stored-content id "Sound Architecture")])
+               :curricula (atom [])}
+        {:keys [status]} (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                                     (mock/request :post (str "/learn/admin/module/" id)
+                                                   (content-params {:_method "PUT"
+                                                                    :title "Sound Architecture v2"})))]
+    (is (= 303 status))
+    (is (= "Sound Architecture v2" (:title (first @(:modules state)))))
+    (is (= published (:publish-at (first @(:modules state)))))))
+
+(deftest editing-a-curriculum-keeps-its-publish-date
+  (let [id (random-uuid)
+        published (java.time.LocalDateTime/of 2026 1 1 0 0)
+        state {:lessons (atom [])
+               :modules (atom [])
+               :curricula (atom [(stored-content id "Foundational")])}
+        {:keys [status]} (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                                     (mock/request :post (str "/learn/admin/curriculum/" id)
+                                                   (content-params {:_method "PUT"
+                                                                    :title "Foundational v2"})))]
+    (is (= 303 status))
+    (is (= "Foundational v2" (:title (first @(:curricula state)))))
+    (is (= published (:publish-at (first @(:curricula state)))))))
+
+(deftest edit-lesson-prefills-a-scheduled-publish-date
+  (let [row (assoc (stored-lesson 1)
+                   :publish-at (java.time.LocalDateTime/of 2030 1 1 9 0))
+        {:keys [status body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
+                                         {:user-id 1 :admin true} (atom [row]))]
+    (is (= 200 status))
+    (is (str/includes? body "name=\"publish-date\""))
+    (is (str/includes? body "value=\"2030-01-01\""))
+    (is (str/includes? body "name=\"publish-hour\""))
+    (is (str/includes? body "value=\"09:00\""))
+    (is (str/includes? body "&quot;publishTiming&quot;:&quot;scheduled&quot;"))))
+
+(deftest edit-lesson-prefills-immediate-for-a-published-lesson
+  (let [row (assoc (stored-lesson 1)
+                   :publish-at (java.time.LocalDateTime/of 2026 1 1 9 0))
+        {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
+                                  {:user-id 1 :admin true} (atom [row]))]
+    (is (str/includes? body "&quot;publishTiming&quot;:&quot;immediate&quot;"))))

@@ -12,7 +12,6 @@
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.module-repository :as mr]
             [galt.learn.domain.use-cases.content-form :as content-command]
-            [galt.learn.domain.use-cases.publish :as publish]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
             [galt.learn.domain.use-cases.publish :as publish]
             [ring.util.http-status :as http-status]))
@@ -98,18 +97,12 @@
      :video-key (when stored? video-key)}))
 
 (defn- publish-at-for
+  [existing params]
+  (publish/publish-at-for params existing (java.time.LocalDateTime/now)))
+
+(defn- lesson-publish-at
   [{:keys [lesson-repo]} params id]
-  (if (nil? (:publish-timing params))
-    [:ok nil]
-    (let [[status value] (publish/parse-timing params (java.time.LocalDateTime/now))
-          existing (some->> id (repo/find-lesson-by-id lesson-repo) :publish-at)]
-      (cond
-        (= :error status) [:error value]
-        (and (= "immediate" (:publish-timing params))
-             existing
-             (.isBefore ^java.time.LocalDateTime existing (java.time.LocalDateTime/now)))
-        [:ok existing]
-        :else [:ok value]))))
+  (publish-at-for (:publish-at (when id (repo/find-lesson-by-id lesson-repo id))) params))
 
 (defn- form-lesson
   [{:keys [asset-url]} lesson]
@@ -127,10 +120,10 @@
 (defn create-lesson
   [{:keys [lesson-repo gen-uuid galt-url] :as deps} req]
   (let [params (merge (:params req) (media-command deps (:params req)))
-        [status publish-at] (publish-at-for deps params nil)]
+        [status publish-at errors] (lesson-publish-at deps params nil)]
     (if (= :error status)
       (assoc (lesson-form-page deps {:lesson (lesson-command/parse-form params)
-                                     :errors [publish-at]
+                                     :errors errors
                                      :root-url galt-url
                                      :mode :new})
              :status http-status/unprocessable-entity)
@@ -160,10 +153,10 @@
   [{:keys [lesson-repo galt-url] :as deps} req]
   (let [id (parse-uuid (get-in req [:path-params :id]))
         params (merge (:params req) (media-command deps (:params req)))
-        [status publish-at] (publish-at-for deps params id)]
+        [status publish-at errors] (lesson-publish-at deps params id)]
     (if (= :error status)
       (assoc (lesson-form-page deps {:lesson (assoc (lesson-command/parse-form params) :id id)
-                                     :errors [publish-at]
+                                     :errors errors
                                      :root-url galt-url
                                      :mode :edit})
              :status http-status/unprocessable-entity)
@@ -203,16 +196,16 @@
      :body (render (into [:<>] (map admin-studio/topic-pill topics)))}))
 
 (defn publish-lesson
-  [{:keys [lesson-repo]} req]
-  (let [[status publish-at] (publish/parse-timing (:params req) (java.time.LocalDateTime/now))]
+  [{:keys [lesson-repo] :as deps} req]
+  (let [id (parse-uuid (get-in req [:path-params :id]))
+        [status publish-at errors] (lesson-publish-at deps (:params req) id)]
     (if (= :ok status)
       (do
-        (repo/update-lesson lesson-repo (parse-uuid (get-in req [:path-params :id]))
-                            {:publish-at publish-at})
+        (repo/update-lesson lesson-repo id {:publish-at publish-at})
         {:status http-status/see-other :headers {"Location" "/learn/admin?saved=1"}})
       {:status http-status/see-other
        :headers {"Location" (str "/learn/admin?error="
-                                 (java.net.URLEncoder/encode publish-at "UTF-8"))}})))
+                                 (java.net.URLEncoder/encode (first errors) "UTF-8"))}})))
 
 (defn unpublish-lesson
   [{:keys [lesson-repo]} req]
@@ -286,10 +279,6 @@
   [{:keys [layout render]} model]
   {:body (-> (content-form/present model) layout render)})
 
-(defn- publish-timing
-  [params]
-  (publish/parse-timing params (java.time.LocalDateTime/now)))
-
 (defn- create-content-form
   [kind deps _req]
   (assoc (content-page deps (form-model kind deps {:title "" :summary "" :topics [] :content ""} [] {:mode :new}))
@@ -309,10 +298,10 @@
   [kind deps req]
   (let [{:keys [create path]} (content-kinds kind)
         params (:params req)
-        [timing publish-at] (publish-timing params)
+        [timing publish-at publish-errors] (publish-at-for nil params)
         [status item errors] (if (= :ok timing)
                                (create deps (merge params (media-command deps params)) publish-at)
-                               [:error nil [publish-at]])]
+                               [:error nil publish-errors])]
     (if (= :ok status)
       {:status http-status/see-other
        :headers {"Location" (str path "/" (:id item) "/edit?saved=1")}}
@@ -330,16 +319,10 @@
       {:status http-status/not-found :body (str noun " not found")}
 
       :else
-      (let [[timing publish-at] (publish-timing params)
-            publish-at (if (and (= :ok timing)
-                                (= "immediate" (:publish-timing params))
-                                (:publish-at existing)
-                                (.isBefore ^java.time.LocalDateTime (:publish-at existing) (java.time.LocalDateTime/now)))
-                         (:publish-at existing)
-                         publish-at)
+      (let [[timing publish-at publish-errors] (publish-at-for (:publish-at existing) params)
             [status item errors] (if (= :ok timing)
                                    (update deps id (merge params (media-command deps params)) publish-at)
-                                   [:error nil [publish-at]])]
+                                   [:error nil publish-errors])]
         (if (= :ok status)
           {:status http-status/see-other :headers {"Location" (str path "/" id "/edit?saved=1")}}
           (assoc (content-page deps (form-model kind deps (assoc (merge (content-command/parse-form params) (select-keys params [:lesson-ids :module-ids])) :id id) errors {:mode :edit}))
@@ -349,14 +332,14 @@
   [kind deps req]
   (let [id (parse-uuid (get-in req [:path-params :id]))
         existing (find-content kind deps id)
-        [timing publish-at] (publish-timing (:params req))]
+        [timing publish-at errors] (publish-at-for (:publish-at existing) (:params req))]
     (cond
       (nil? existing)
       {:status http-status/not-found :body "Not found"}
 
       (= :error timing)
       {:status http-status/see-other
-       :headers {"Location" (str "/learn/admin?error=" (java.net.URLEncoder/encode publish-at "UTF-8"))}}
+       :headers {"Location" (str "/learn/admin?error=" (java.net.URLEncoder/encode (first errors) "UTF-8"))}}
 
       :else
       (do
