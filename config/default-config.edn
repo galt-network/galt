@@ -1,5 +1,7 @@
 {:galt-root-url "http://localhost:8081"
- :learn-admin-pubkeys ["03b526aede294875d5dab71cdc087272fa8e7c3d18c03f873fc53e1a6bc4881606" "0244f9886bcfd8745ebe0c2609d07a96fd4ad85acaeb448377c193e0470bb72a79"]
+ :learn-admin-pubkeys ["03b526aede294875d5dab71cdc087272fa8e7c3d18c03f873fc53e1a6bc4881606"
+                       "0244f9886bcfd8745ebe0c2609d07a96fd4ad85acaeb448377c193e0470bb72a79"
+                       "0200a3eb8f073bd7bfb3907292808c0c1369be802fee435d09e7954cbe6afda75c"]
  :file-storage-root "resources/uploads"
  :asset-store {:type :disk
                :storage-root "resources/uploads"

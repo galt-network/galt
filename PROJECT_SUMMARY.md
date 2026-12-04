@@ -30,7 +30,7 @@ Key principles:
 - `scripts/lnurl-login.bb` / `scripts/lnurl-login.edn` - LNURL login scratch script.
 - `scripts/design-sync.bb` - Prints the Tailwind `@theme` block from an exported Stitch screen HTML file. See `docs/design-sync.md`.
 - `scripts/dev.sh` - Local development on the operating system: Postgres container (docker or podman), migrations, run. `up | run | down | reset | geodata | geoip`. See `docs/development.md`.
-- `CONTEXT.md` - Domain language. Read it before naming things: Member ≠ User, Connect returns Hits, `activity_at` orders Hits, Near me is 100 km.
+- `GLOSSARY.md` - Domain language. Read it before naming things: Member ≠ User, Connect returns Hits, `activity_at` orders Hits, Near me is 100 km.
 
 ### System Configuration
 - `src/galt/core/system.clj` - Donut System dependency graph. Defines all components: DB, repositories, use cases, routes, web server. ~780 lines, the central wiring file. `get-config` reads an EDN file, then `env-overrides`: process env wins, then `.env`, then the EDN. Never invents a host port. Named systems `:dev` / `:staging` / `:prod` each load `config/<env>-galt.edn`; `:local` loads `config/default-config.edn`.
@@ -136,8 +136,7 @@ Each module follows the pattern: `adapters/`, `domain/` (with `entities/` and `u
 - `dev/lnurl_experiments.clj` - LNURL experimentation scratchpad
 
 ### Documentation
-- `CONTEXT.md` - Domain language (not a design doc)
-- `GLOSSARY.md` - Domain language, starting with the Learn content model: Curriculum, Module, Lesson, Topic, Draft, Scheduled, Published, OBJ, Learn Studio, Slug
+- `GLOSSARY.md` - Domain language (not a design doc), starting with the Learn content model: Curriculum, Module, Lesson, Topic, Draft, Scheduled, Published, OBJ, Learn Studio, Slug
 - `docs/adr/` - Architecture decision records, starting with `0001-learn-content-lives-in-the-database.md`
 - `docs/architecture.md` - Clean Architecture explanation with folder structure
 - `docs/development.md` - Dev setup and deployment instructions
@@ -551,6 +550,6 @@ Connect search is `galt.connect.domain.use-cases.search/search`, called from `ga
 - **Comments**: shared by both posts and events (extracted in commit `bc14af2`); `src/galt/comments/` is the canonical module, posts/events reuse it
 - **Members search**: infinite scroll via Datastar SSE (commit `4951d03`), not pagination
 - **Membership validity**: considers payment date, not just invoice status (commit `f712c45`)
-- **Connect**: one feed of Hits. Language is in `CONTEXT.md`. Search is handler-called, not a Donut use case, and returns `[:ok hits]`.
+- **Connect**: one feed of Hits. Language is in `GLOSSARY.md`. Search is handler-called, not a Donut use case, and returns `[:ok hits]`.
 - **Assets**: relative storage keys in the DB; URLs composed at render time via `:asset-url`. Same bytes + same visibility reuse one row.
 - **Secrets**: `config/*.edn` and `.env` may hold live credentials. Do not print them.
