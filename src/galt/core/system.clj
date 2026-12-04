@@ -72,6 +72,9 @@
    [galt.comments.adapters.db-comment-repository :refer [new-db-comment-repository]]
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
    [galt.learn.adapters.curriculum :refer [load-curriculum]]
+   [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
+   [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
+                                                             new-db-module-repository]]
    [galt.members.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
    [galt.payments.domain.payment-gateway :as pg]
@@ -135,6 +138,9 @@
        slurp
        clojure.edn/read-string
        env-overrides)))
+
+(defn- upload-body-limit [upload-config]
+  (apply max (vals upload-config)))
 
 (defonce galt-session-atom (atom {}))
 
@@ -200,6 +206,24 @@
      :post
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-post-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :lesson
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-lesson-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :module
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-module-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :curriculum
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-curriculum-repository (:db-access config)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -373,7 +397,7 @@
 
      :complete-lnurl-login-use-case
      #::ds{:start
-           (fn [{{:keys [session-store user-repo payment-repo member-repo]} ::ds/config}]
+           (fn [{{:keys [session-store user-repo payment-repo member-repo learn-admin-pubkeys]} ::ds/config}]
              (partial complete-lnurl-login-use-case
                       {:session-store session-store
                        :verify-signature verify-signature
@@ -381,12 +405,14 @@
                        :find-user-by-pub-key (partial ur/find-user-by-pub-key user-repo)
                        :find-member-by-user-id (partial mr/find-member-by-user-id member-repo)
                        :current-membership-payment (partial pr/current-membership-payment payment-repo)
-                       :add-user (partial ur/add-user user-repo)}))
+                       :add-user (partial ur/add-user user-repo)
+                       :learn-admin-pubkeys learn-admin-pubkeys}))
            :config
            {:session-store (ds/ref [:storage :session-store])
             :user-repo (ds/ref [:storage :user])
             :payment-repo (ds/ref [:storage :payment])
-            :member-repo (ds/ref [:storage :member])}}
+            :member-repo (ds/ref [:storage :member])
+            :learn-admin-pubkeys (ds/ref [:env :learn-admin-pubkeys])}}
 
      :watch-lnurl-login-use-case
      #::ds{:start
@@ -436,6 +462,9 @@
            :config
            {:group-repo (ds/ref [:storage :group])
             :post-repo (ds/ref [:storage :post])
+            :lesson-repo (ds/ref [:storage :lesson])
+            :module-repo (ds/ref [:storage :module])
+            :curriculum-repo (ds/ref [:storage :curriculum])
             :location-repo (ds/ref [:storage :location])}}
 
      :list-groups-use-case
@@ -590,6 +619,9 @@
                :location-repo (config :location-repo)
                :invitation-repo (config :invitation-repo)
                :post-repo (config :post-repo)
+               :lesson-repo (config :lesson-repo)
+               :module-repo (config :module-repo)
+               :curriculum-repo (config :curriculum-repo)
                :event-repo (config :event-repo)
                :comment-repo (config :comment-repo)
                :search-repo (config :search-repo)
@@ -757,22 +789,27 @@
      :route-handler
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (core.routes/handler (:session-store config) (:router config)))
+             (core.routes/handler (:session-store config)
+                                  (:router config)
+                                  {:max-upload-bytes (upload-body-limit (:upload-config config))}))
            :config
            {:session-store (ds/ref [:storage :session-store])
-            :router (ds/ref [:app :router])}}
+            :router (ds/ref [:app :router])
+            :upload-config (ds/ref [:env :asset-store :upload-config])}}
 
      :web-server
      #::ds{:start
-           (fn [opts]
-             (let [port (get-in opts [::ds/config :port])
-                   handler (get-in opts [::ds/config :handler])]
-               (web.server/start! handler {:port port :legacy-return-value? false})))
+           (fn [{:keys [::ds/config]}]
+             (let [{:keys [port handler upload-config]} config]
+               (web.server/start! handler {:port port
+                                           :max-body (+ (upload-body-limit upload-config) (* 1024 1024))
+                                           :legacy-return-value? false})))
            :stop (fn [{:keys [::ds/instance]}]
                    (web.server/stop! instance))
            :config
            {:port (ds/ref [:env :web-server-port])
-            :handler (ds/ref [:app :route-handler])}}}}})
+            :handler (ds/ref [:app :route-handler])
+            :upload-config (ds/ref [:env :asset-store :upload-config])}}}}})
 
 (defmethod ds/named-system :base [_] system)
 

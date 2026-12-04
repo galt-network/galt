@@ -12,23 +12,23 @@
   (let [{:keys [rank obj progress cleared streak evaluations]} member-stats
         [points unit] (str/split obj #" ")]
     [:section {:class ["relative" "overflow-hidden" "rounded-xl" "bg-surface-container-low" "shadow-[0_4px_24px_rgba(0,0,0,0.6)]" "p-5"]}
-     [:div {:class ["absolute" "-top-12" "-right-12" "w-48" "h-48" "rounded-full" "bg-primary-container/10" "blur-3xl" "pointer-events-none"]}]
+     [:div {:class ["absolute" "-top-12" "-right-12" "w-48" "h-48" "rounded-full" "bg-primary/10" "blur-3xl" "pointer-events-none"]}]
      [:div {:class ["absolute" "bottom-0" "left-1/4" "w-32" "h-16" "bg-secondary/5" "blur-2xl" "pointer-events-none"]}]
      [:div {:class ["relative" "z-10" "flex" "flex-col" "space-y-4"]}
       [:div {:class ["flex" "items-center" "justify-between" "gap-2"]}
        [:div {:class ["flex" "items-center" "gap-1.5"]}
-        [:span {:class ["w-1.5" "h-1.5" "rounded-full" "bg-primary-container" "shadow-[0_0_8px_#F5C242]"]}]
-        [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest" "text-primary-container" "font-semibold"]}
+        [:span {:class ["w-1.5" "h-1.5" "rounded-full" "bg-primary" "shadow-[0_0_8px_#F5C242]"]}]
+        [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest" "text-primary-fixed" "font-semibold"]}
          "Curriculum Ledger"]]
        [:div {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full" "bg-surface-container" "shadow-[0_0_12px_rgba(245,194,66,0.15)]"]}
-        (layout/icon ["text-[13px]" "text-primary"] "military_tech")
-        [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary" "font-semibold" "tracking-wider"]}
+        (layout/icon ["text-[13px]" "text-primary-fixed"] "military_tech")
+        [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed" "font-semibold" "tracking-wider"]}
          (str "Lvl 4 " rank)]]]
       [:div {:class ["flex" "items-baseline" "justify-between" "pt-1"]}
        [:div
         [:div {:class ["flex" "items-baseline" "gap-2"]}
          [:span {:class ["font-display-lg-mobile" "text-display-lg-mobile" "text-text-primary" "tracking-tight" "font-semibold"]} points]
-         [:span {:class ["font-label-md" "text-label-md" "text-primary" "tracking-wider" "uppercase" "font-semibold"]} (str unit " EARNED")]]
+         [:span {:class ["font-label-md" "text-label-md" "text-primary-fixed" "tracking-wider" "uppercase" "font-semibold"]} (str unit " EARNED")]]
         [:p {:class ["font-body-sm" "text-body-sm" "text-text-muted" "mt-0.5"]}
          "Next Title: "
          [:span {:class ["text-text-primary" "font-medium"]} "Austrian Praxeologist"]
@@ -38,19 +38,19 @@
         [:span {:class ["font-label-md" "text-label-md" "text-secondary" "font-semibold"]} (str cleared " Cleared")]]]
       [:div {:class ["flex" "flex-col" "space-y-1.5"]}
        [:div {:class ["w-full" "h-2" "rounded-full" "bg-surface-container-highest" "overflow-hidden" "p-0.5"]}
-        [:div {:class ["h-full" "rounded-full" "bg-primary-container" "shadow-[0_0_10px_rgba(245,194,66,0.5)]" "transition-all" "duration-700" "ease-out"]
+        [:div {:class ["h-full" "rounded-full" "bg-primary" "shadow-[0_0_10px_rgba(245,194,66,0.5)]" "transition-all" "duration-700" "ease-out"]
                :style (str "width: " progress "%;")}]]
        [:div {:class ["flex" "items-center" "justify-between" "font-label-sm" "text-label-sm" "text-text-muted"]}
         [:span (str "Tier Progress: " progress "%")]
         [:span {:class ["text-on-surface-variant"]} "1,150 OBJ to Rank Up"]]]
       [:div {:class ["grid" "grid-cols-2" "gap-3" "pt-1"]}
        [:div {:class ["flex" "flex-col" "p-3" "rounded-lg" "bg-surface-container" "border" "border-border-gold/20"]}
-        [:div {:class ["flex" "items-center" "gap-1.5" "text-primary"]}
+        [:div {:class ["flex" "items-center" "gap-1.5" "text-primary-fixed"]}
          (layout/icon ["text-[16px]"] "local_fire_department")
          [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-text-muted" "font-medium"]} "Streak"]]
         [:span {:class ["font-label-md" "text-label-md" "text-text-primary" "font-semibold" "mt-1.5"]} (str streak " Days")]]
        [:div {:class ["flex" "flex-col" "p-3" "rounded-lg" "bg-surface-container" "border" "border-border-gold/20"]}
-        [:div {:class ["flex" "items-center" "gap-1.5" "text-primary-container"]}
+        [:div {:class ["flex" "items-center" "gap-1.5" "text-primary-fixed"]}
          (layout/icon ["text-[16px]"] "verified")
          [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-text-muted" "font-medium"]} "Evaluations"]]
         [:span {:class ["font-label-md" "text-label-md" "text-text-primary" "font-semibold" "mt-1.5"]} evaluations]]]]]))
@@ -60,7 +60,7 @@
   [:button {:type "button"
             :class (into ["shrink-0" "flex" "items-center" "gap-1.5" "px-3" "py-1.5" "rounded-full" "cursor-pointer" "transition-colors"]
                          (if active?
-                           ["bg-primary-container" "text-on-primary" "shadow-[0_0_12px_rgba(245,194,66,0.3)]"]
+                           ["bg-primary" "text-on-primary" "shadow-[0_0_12px_rgba(245,194,66,0.3)]"]
                            ["bg-surface-container" "text-on-surface" "border" "border-border-gold/40"
                             "hover:bg-surface-container-highest" "hover:text-text-primary"]))}
    [:span {:class ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"]} text]])
@@ -75,7 +75,7 @@
   [:section {:class ["flex" "flex-col" "space-y-2"]}
    [:div {:class ["flex" "items-center" "justify-between"]}
     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-text-muted" "font-medium"]} "Knowledge Domains"]
-    [:span {:class ["font-label-sm" "text-label-sm" "text-primary" "uppercase" "tracking-wider"]} (:domains member-stats)]]
+    [:span {:class ["font-label-sm" "text-label-sm" "text-primary-fixed" "uppercase" "tracking-wider"]} (:domains member-stats)]]
    (pill-row
     (cons (pill (str "All Domains (" (count (mapcat :lessons (:modules curriculum))) ")") true)
           (for [{:keys [domain lessons]} (:modules curriculum)]
@@ -118,7 +118,7 @@
     [:section {:class ["flex" "flex-col" "space-y-2"]}
      [:div {:class ["flex" "items-center" "gap-2"]}
       [:span {:class ["w-2" "h-2" "rounded-full" "bg-secondary-fixed" "animate-ping"]}]
-      [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest" "text-primary" "font-semibold"]} "Active Session"]]
+      [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest" "text-primary-fixed" "font-semibold"]} "Active Session"]]
      [:div {:class ["relative" "overflow-hidden" "rounded-xl" "bg-surface-container-low" "shadow-[0_4px_20px_rgba(0,0,0,0.5)]" "border" "border-border-gold/30" "flex" "flex-col"]}
       [:div {:class ["relative" "w-full" "h-36" "overflow-hidden" "bg-surface-container-lowest"]}
        [:img {:alt (:summary lesson)
@@ -126,7 +126,7 @@
               :src (str "/assets/images/learn/" (:image module) ".jpg")}]
        [:div {:class ["absolute" "inset-0" "bg-gradient-to-t" "from-surface-container-low" "via-surface-container-low/40" "to-transparent"]}]
        [:div {:class ["absolute" "top-3" "left-3" "right-3" "flex" "items-center" "justify-between"]}
-        [:span {:class ["px-2" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "font-label-sm" "text-label-sm" "text-primary" "uppercase" "font-semibold" "border" "border-border-gold/30"]}
+        [:span {:class ["px-2" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "font-label-sm" "text-label-sm" "text-primary-fixed" "uppercase" "font-semibold" "border" "border-border-gold/30"]}
          (str "Module " (format "%02d" (:number module)) " • " (:track module))]
         [:div {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "text-secondary" "border" "border-border-gold/30"]}
          [:span {:class ["font-label-sm" "text-label-sm" "font-semibold" "tracking-wider"]} (str "+" (:obj lesson) " OBJ")]]]]
@@ -143,12 +143,12 @@
         [:div {:class ["flex" "items-center" "justify-between" "font-label-sm" "text-label-sm"]}
          [:span {:class ["text-text-muted"]}
           (str "Section " (:section lesson) " of " (:sections lesson) " (" (:progress lesson) "% Completed)")]
-         [:span {:class ["text-primary" "font-semibold"]} "Quiz Available"]]
+         [:span {:class ["text-primary-fixed" "font-semibold"]} "Quiz Available"]]
         [:div {:class ["w-full" "h-1.5" "rounded-full" "bg-surface-container-highest" "overflow-hidden"]}
-         [:div {:class ["h-full" "rounded-full" "bg-primary-container" "shadow-[0_0_8px_rgba(245,194,66,0.4)]" ]
+         [:div {:class ["h-full" "rounded-full" "bg-primary" "shadow-[0_0_8px_rgba(245,194,66,0.4)]" ]
                 :style (str "width: " (:progress lesson) "%;")}]]
         [:a {:href (data/lesson-href (:slug module) (:slug lesson))
-             :class ["w-full" "mt-1" "py-3" "px-4" "rounded-lg" "bg-primary-container" "text-on-primary" "font-label-md" "text-label-md" "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "shadow-[0_0_16px_rgba(245,194,66,0.25)]" "hover:bg-primary" "transition-all" "active:scale-[0.98]"]}
+             :class ["w-full" "mt-1" "py-3" "px-4" "rounded-lg" "bg-primary" "text-on-primary" "font-label-md" "text-label-md" "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "shadow-[0_0_16px_rgba(245,194,66,0.25)]" "hover:bg-primary" "transition-all" "active:scale-[0.98]"]}
          [:span "Resume Lesson"]
          (layout/icon ["text-[18px]"] "arrow_forward")]]]]]))
 
@@ -167,15 +167,15 @@
   [lesson]
   (case (:status lesson)
     :completed
-    [:div {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "text-primary" "font-semibold" "border" "border-border-gold/30"]}
-     (layout/icon ["text-[12px]" "text-primary"] "check_circle")
+    [:div {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "text-primary-fixed" "font-semibold" "border" "border-border-gold/30"]}
+     (layout/icon ["text-[12px]" "text-primary-fixed"] "check_circle")
      [:span {:class ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"]}
       (str "Completed • " (:questions lesson) "/" (:questions lesson))]]
     :in-progress
-    [:span {:class ["px-2.5" "py-0.5" "rounded-full" "bg-primary-container" "text-on-primary" "font-label-sm" "text-label-sm" "uppercase" "font-bold" "shadow-[0_0_8px_rgba(245,194,66,0.4)]"]}
+    [:span {:class ["px-2.5" "py-0.5" "rounded-full" "bg-primary" "text-on-primary" "font-label-sm" "text-label-sm" "uppercase" "font-bold" "shadow-[0_0_8px_rgba(245,194,66,0.4)]"]}
      (str "In Progress • " (:progress lesson) "%")]
     :available
-    [:div {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "text-primary" "font-semibold" "border" "border-border-gold/30"]}
+    [:div {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "text-primary-fixed" "font-semibold" "border" "border-border-gold/30"]}
      (layout/icon ["text-[12px]"] "lock_open")
      [:span {:class ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"]} "Unlocked"]]
     :locked
@@ -191,14 +191,14 @@
       :completed
       [(meta-chip "schedule" (str minutes " min"))
        (meta-chip "play_circle" (str clip-minutes " min clip"))
-       (meta-chip "verified" (str score "% Score") "text-primary")]
+       (meta-chip "verified" (str score "% Score") "text-primary-fixed")]
       :in-progress
       [(meta-chip "schedule" (str minutes " min read"))
        (meta-chip "play_circle" kind)
        (meta-chip "quiz" (str exam-prompts " Exam Prompts") "text-secondary")]
       :available
       [(meta-chip "schedule" (str minutes " min read"))
-       (meta-chip "quiz" (str questions " Questions") "text-primary")]
+       (meta-chip "quiz" (str questions " Questions") "text-primary-fixed")]
       :locked
       [(meta-chip "schedule" (str minutes " min read") "text-text-muted")
        (meta-chip "quiz" (str questions " Questions") "text-text-muted")])))
@@ -206,7 +206,7 @@
 (defn- lesson-action
   [lesson href]
   (let [secondary ["w-full" "mt-1" "py-3" "px-4" "rounded-lg" "bg-surface-container-high" "border" "border-border-gold/40" "text-text-primary" "font-label-md" "text-label-md" "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "transition-all" "active:scale-[0.98]"]
-        primary ["w-full" "mt-1" "py-3" "px-4" "rounded-lg" "bg-primary-container" "text-on-primary" "font-label-md" "text-label-md" "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "shadow-[0_0_16px_rgba(245,194,66,0.25)]" "transition-all" "active:scale-[0.98]"]]
+        primary ["w-full" "mt-1" "py-3" "px-4" "rounded-lg" "bg-primary" "text-on-primary" "font-label-md" "text-label-md" "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "shadow-[0_0_16px_rgba(245,194,66,0.25)]" "transition-all" "active:scale-[0.98]"]]
     (case (:status lesson)
       :completed
       [:a {:href href :class secondary}
@@ -243,7 +243,7 @@
          [:div {:class ["w-10" "h-10" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "flex" "items-center" "justify-center" "border" "border-border-subtle"]}
           (layout/icon ["text-text-muted" "text-[20px]"] "lock")]])
       [:div {:class ["absolute" "top-3" "left-3" "right-3" "flex" "items-center" "justify-between"]}
-       [:span {:class ["px-2" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "font-label-sm" "text-label-sm" "text-primary" "uppercase" "font-semibold" "border" "border-border-gold/30"]}
+       [:span {:class ["px-2" "py-0.5" "rounded-full" "bg-surface-container-lowest/90" "backdrop-blur-md" "font-label-sm" "text-label-sm" "text-primary-fixed" "uppercase" "font-semibold" "border" "border-border-gold/30"]}
         (str "Core • +" (:obj lesson) " OBJ")]
        (status-badge lesson)]]
      [:div {:class ["p-4" "flex" "flex-col" "space-y-3.5" "flex-1" "justify-between"]}
@@ -266,7 +266,7 @@
         total (count (:lessons module))
         [accent bg icon-name] (cond
                                 (every? #(= :completed (:status %)) (:lessons module))
-                                ["text-primary" "bg-primary-container/10" "check_circle"]
+                                ["text-primary-fixed" "bg-primary/10" "check_circle"]
 
                                 (pos? done)
                                 ["text-secondary" "bg-secondary-container/20" "hourglass_top"]
@@ -283,7 +283,7 @@
          (str "Module " (format "%02d" (:number module)) " • " (:track module))]
         [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary" "truncate"]} (:title module)]]]
       [:div {:class ["flex" "flex-col" "items-end" "shrink-0" "pl-2"]}
-       [:span {:class ["font-label-sm" "text-label-sm" "text-primary" "font-semibold"]}
+       [:span {:class ["font-label-sm" "text-label-sm" "text-primary-fixed" "font-semibold"]}
         (str done " / " total)]
        [:span {:class ["font-label-sm" "text-label-sm" "text-text-muted"]} (module-label module)]
        [:span {:class ["font-label-sm" "text-label-sm" "text-text-muted"]}
@@ -302,46 +302,46 @@
         [points unit] (str/split obj #" ")
         stat (fn [icon-name label value]
                [:div {:class ["flex" "flex-col" "p-4" "rounded-xl" "bg-surface-container" "border" "border-border-gold/30" "shadow-lg"]}
-                [:div {:class ["flex" "items-center" "gap-2" "text-primary"]}
+                [:div {:class ["flex" "items-center" "gap-2" "text-primary-fixed"]}
                  (layout/icon ["text-[20px]"] icon-name)
                  [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-text-muted" "font-medium"]} label]]
                 [:span {:class ["font-headline-md" "text-headline-md" "text-text-primary" "font-semibold" "mt-2"]} value]])]
     [:section#curriculum-header {:class ["relative" "overflow-hidden" "rounded-xl" "bg-surface-container-low" "shadow-[0_4px_24px_rgba(0,0,0,0.6)]" "border" "border-border-gold/30" "p-6" "md:p-8"]}
-     [:div {:class ["absolute" "-top-16" "-right-16" "w-80" "h-80" "rounded-full" "bg-primary-container/10" "blur-3xl" "pointer-events-none"]}]
+     [:div {:class ["absolute" "-top-16" "-right-16" "w-80" "h-80" "rounded-full" "bg-primary/10" "blur-3xl" "pointer-events-none"]}]
      [:div {:class ["absolute" "bottom-0" "left-1/3" "w-64" "h-32" "bg-secondary/5" "blur-3xl" "pointer-events-none"]}]
      [:div {:class ["relative" "z-10" "grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "items-center"]}
       [:div {:class ["lg:col-span-7" "flex" "flex-col" "space-y-5"]}
        [:div {:class ["flex" "flex-wrap" "items-center" "gap-3"]}
         [:div {:class ["flex" "items-center" "gap-1.5"]}
-         [:span {:class ["w-2" "h-2" "rounded-full" "bg-primary-container" "shadow-[0_0_8px_#F5C242]"]}]
-         [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest" "text-primary-container" "font-semibold"]}
+         [:span {:class ["w-2" "h-2" "rounded-full" "bg-primary" "shadow-[0_0_8px_#F5C242]"]}]
+         [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest" "text-primary-fixed" "font-semibold"]}
           "Curriculum Ledger"]]
         [:span {:class ["text-border-gold"]} "•"]
         [:div {:class ["inline-flex" "items-center" "gap-1.5" "px-3" "py-1" "rounded-full" "bg-surface-container" "border" "border-border-gold/30" "shadow-[0_0_12px_rgba(245,194,66,0.15)]"]}
-         (layout/icon ["text-[14px]" "text-primary"] "military_tech")
-         [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary" "font-semibold" "tracking-wider"]}
+         (layout/icon ["text-[14px]" "text-primary-fixed"] "military_tech")
+         [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed" "font-semibold" "tracking-wider"]}
           (str "Lvl 4 " rank)]]]
        [:div {:class ["space-y-1"]}
         [:div {:class ["flex" "items-baseline" "gap-3"]}
          [:span {:class ["font-display-lg" "text-[44px]" "md:text-[56px]" "text-text-primary" "tracking-tight" "font-semibold"]} points]
-         [:span {:class ["font-label-md" "text-label-md" "text-primary" "tracking-wider" "uppercase" "font-semibold"]} (str unit " EARNED")]]
+         [:span {:class ["font-label-md" "text-label-md" "text-primary-fixed" "tracking-wider" "uppercase" "font-semibold"]} (str unit " EARNED")]]
         [:p {:class ["font-body-md" "text-body-md" "text-text-muted"]}
          "Next Distinction: "
          [:span {:class ["text-text-primary" "font-semibold"]} "Austrian Praxeologist"]
          " (6,000 OBJ required to transcend tier)"]]
        [:div {:class ["flex" "flex-col" "space-y-2" "max-w-xl"]}
         [:div {:class ["w-full" "h-2.5" "rounded-full" "bg-surface-container-highest" "overflow-hidden" "p-0.5" "border" "border-border-gold/20"]}
-         [:div {:class ["h-full" "rounded-full" "bg-primary-container" "shadow-[0_0_12px_rgba(245,194,66,0.6)]" "transition-all" "duration-700" "ease-out"]
+         [:div {:class ["h-full" "rounded-full" "bg-primary" "shadow-[0_0_12px_rgba(245,194,66,0.6)]" "transition-all" "duration-700" "ease-out"]
                 :style (str "width: " progress "%;")}]]
         [:div {:class ["flex" "items-center" "justify-between" "font-label-sm" "text-label-sm" "text-text-muted"]}
          [:span (str "Curriculum Progress: " progress "% (" cleared " Modules Cleared)")]
-         [:span {:class ["text-primary" "font-medium"]} "1,150 OBJ to Next Rank"]]]]
+         [:span {:class ["text-primary-fixed" "font-medium"]} "1,150 OBJ to Next Rank"]]]]
       [:div {:class ["lg:col-span-5" "grid" "grid-cols-2" "gap-4"]}
        (stat "local_fire_department" "Study Streak" (str streak " Days"))
        (stat "verified" "Exam Accuracy" evaluations)
        [:div {:class ["col-span-2" "flex" "items-center" "justify-between" "p-4" "rounded-xl" "bg-surface-container-high/60" "border" "border-border-gold/20"]}
         [:div {:class ["flex" "items-center" "gap-3"]}
-         [:div {:class ["w-9" "h-9" "rounded-lg" "bg-primary-container/10" "flex" "items-center" "justify-center" "text-primary"]}
+         [:div {:class ["w-9" "h-9" "rounded-lg" "bg-primary/10" "flex" "items-center" "justify-center" "text-primary-fixed"]}
           (layout/icon ["text-[20px]"] "workspace_premium")]
          [:div
           [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-text-muted" "block"]} "Current Title"]
@@ -369,7 +369,7 @@
         total (count (:lessons module))
         [accent bg icon-name] (cond
                                 (every? #(= :completed (:status %)) (:lessons module))
-                                ["text-primary" "bg-primary-container/10" "check_circle"]
+                                ["text-primary-fixed" "bg-primary/10" "check_circle"]
 
                                 (pos? done)
                                 ["text-secondary" "bg-secondary-container/20" "hourglass_top"]
@@ -386,7 +386,7 @@
          (str "Module " (format "%02d" (:number module)) " • " (:track module))]
         [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary" "leading-tight"]} (:title module)]]]
       [:div {:class ["flex" "items-center" "flex-wrap" "gap-3" "sm:gap-6" "shrink-0" "sm:self-center"]}
-       [:span {:class ["font-label-md" "text-label-md" "font-semibold" (if (pos? done) "text-primary" "text-text-muted")]}
+       [:span {:class ["font-label-md" "text-label-md" "font-semibold" (if (pos? done) "text-primary-fixed" "text-text-muted")]}
         (str done " / " total)]
        [:span {:class ["font-label-md" "text-label-md" "font-semibold" (if (pos? done) "text-secondary" "text-text-muted")]}
         (module-label module)]

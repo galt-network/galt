@@ -22,7 +22,8 @@
            find-user-by-pub-key
            find-member-by-user-id
            current-membership-payment
-           add-user]}
+           add-user
+           learn-admin-pubkeys]}
    {:keys [pub-key session-id]}]
   (let [user (or
                (find-user-by-pub-key pub-key)
@@ -31,9 +32,11 @@
         payment (when-let [member-id (:id member)]
                   (current-membership-payment member-id))
         membership-active? (active-membership? payment)
-        updated-session {:user-id (:id user)
-                         :membership-active? membership-active?
-                         :member-id (:id member)}]
+        updated-session (cond-> {:user-id (:id user)
+                                 :membership-active? membership-active?
+                                 :member-id (:id member)}
+                          (contains? (set learn-admin-pubkeys) pub-key)
+                          (assoc :admin true))]
     (ss/write-session session-store session-id updated-session)
     {:user user :member member :session updated-session}))
 
@@ -44,13 +47,15 @@
 (s/def ::find-member-by-user-id fn?)
 (s/def ::current-membership-payment fn?)
 (s/def ::add-user fn?)
+(s/def ::learn-admin-pubkeys (s/coll-of string?))
 (s/def ::deps (s/keys :req-un [::session-store
                                ::verify-signature
                                ::gen-uuid
                                ::find-user-by-pub-key
                                ::find-member-by-user-id
                                ::current-membership-payment
-                               ::add-user]))
+                               ::add-user
+                               ::learn-admin-pubkeys]))
 
 (s/def ::challenge string?)
 (s/def ::signed-challenge string?)

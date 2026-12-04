@@ -1,6 +1,7 @@
 (ns galt.core.views.layout
   (:require
    [galt.core.infrastructure.version :as version]
+   [galt.core.views.assets :as assets]
    [hiccup2.core]))
 
 (def item-icons
@@ -104,7 +105,7 @@
     [:link {:rel "stylesheet" :href "https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css"}]
     [:link {:rel "stylesheet" :href "/assets/css/style.css"}]
     [:script {:type :module
-              :src "https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.2/bundles/datastar.js"}]
+              :src assets/datastar-bundle-url}]
     [:script {:src "https://kit.fontawesome.com/cb70718952.js" :crossorigin "anonymous"}]
     [:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.js"}]
     [:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.nrepl.js"}]

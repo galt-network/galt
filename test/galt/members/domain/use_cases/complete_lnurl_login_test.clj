@@ -18,10 +18,11 @@
 (defn- run-login
   "Runs the use case with a valid challenge and signature. Overrides let tests
    control the user, member and current membership payment."
-  [{:keys [user member payment challenge expires-at verify-signature]
+  [{:keys [user member payment challenge expires-at verify-signature learn-admin-pubkeys]
     :or {challenge k1
          expires-at (+ (System/currentTimeMillis) 60000)
-         verify-signature (fn [_ _ _] true)}}]
+         verify-signature (fn [_ _ _] true)
+         learn-admin-pubkeys []}}]
   (let [sessions (atom {:sid {:lnurl-auth {:k1 k1 :expires-at expires-at}}})
         deps {:session-store (mem-session-store sessions)
               :verify-signature verify-signature
@@ -29,7 +30,8 @@
               :find-user-by-pub-key (constantly user)
               :find-member-by-user-id (constantly member)
               :current-membership-payment (constantly payment)
-              :add-user (fn [id pub-key] {:id id :pub-key pub-key})}
+              :add-user (fn [id pub-key] {:id id :pub-key pub-key})
+              :learn-admin-pubkeys learn-admin-pubkeys}
         result (complete-lnurl-login-use-case
                 deps
                 {:challenge challenge
@@ -87,3 +89,15 @@
     (let [{:keys [result]} (run-login {:verify-signature (fn [_ _ _] false)})
           [status _] result]
       (is (= :error status)))))
+
+(deftest complete-lnurl-login-admin-flag-test
+  (testing "a listed pubkey logs in as an admin"
+    (let [{:keys [result]} (run-login {:learn-admin-pubkeys ["02somekey"]})
+          [status value] result]
+      (is (= :ok status))
+      (is (true? (get-in value [:session :admin])))))
+  (testing "an unlisted pubkey does not"
+    (let [{:keys [result]} (run-login {:learn-admin-pubkeys ["03otherkey"]})
+          [status value] result]
+      (is (= :ok status))
+      (is (nil? (get-in value [:session :admin]))))))

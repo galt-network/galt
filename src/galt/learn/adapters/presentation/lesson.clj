@@ -11,7 +11,7 @@
    :content [:div {:class ["max-w-7xl" "mx-auto" "px-4" "py-16"]}
              [:h1 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary"]}
               "Lesson not found"]
-             [:a {:href "/learn" :class ["text-primary-container" "hover:underline"]}
+             [:a {:href "/learn" :class ["text-primary-fixed" "hover:underline"]}
               "Back to the curriculum"]]})
 
 (defn- status-text
@@ -42,10 +42,10 @@
      [:span {:class ["text-on-surface-variant"]}
       (str "Module " (format "%02d" (:number module)) ": " (:track module))]
      [:span {:class ["text-border-gold"]} "/"]
-     [:span {:class ["text-primary" "font-semibold"]}
+     [:span {:class ["text-primary-fixed" "font-semibold"]}
       (str "Lesson " (format "%02d" number) ": " topic)]]
     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2" "sm:gap-3"]}
-     [:span {:class ["inline-flex" "items-center" "gap-1.5" "px-2.5" "py-1" "rounded" "bg-surface-container-high" "text-primary" "font-label-sm" "text-label-sm" "tracking-wider" "uppercase"]}
+     [:span {:class ["inline-flex" "items-center" "gap-1.5" "px-2.5" "py-1" "rounded" "bg-surface-container-high" "text-primary-fixed" "font-label-sm" "text-label-sm" "tracking-wider" "uppercase"]}
       [:span {:class ["w-1.5" "h-1.5" "rounded-full" "bg-secondary" "animate-pulse"]}]
       (status-text lesson)]
      (when-let [obj (:obj lesson)]
@@ -62,9 +62,9 @@
        (when (and section sections)
          [:span {:class ["text-on-surface" "font-medium"]}
           (str "Section " section " of " sections)])
-       [:span {:class ["text-primary" "font-semibold"]} (str percent "% COMPLETED")]]
+       [:span {:class ["text-primary-fixed" "font-semibold"]} (str percent "% COMPLETED")]]
       [:div {:class ["w-full" "h-1.5" "rounded-full" "bg-surface-container-high" "overflow-hidden"]}
-       [:div {:class ["h-full" "bg-primary-container" "rounded-full" "transition-all" "duration-500" "shadow-sm"]
+       [:div {:class ["h-full" "bg-primary" "rounded-full" "transition-all" "duration-500" "shadow-sm"]
               :style (str "width: " percent "%;")}]]]]))
 
 (defn- hero
@@ -84,7 +84,7 @@
   [{:keys [minutes questions obj]}]
   (let [entry (fn [icon-name text]
                 [:div {:class ["flex" "items-center" "gap-1.5"]}
-                 (layout/icon ["text-body-sm" "text-primary"] icon-name)
+                 (layout/icon ["text-body-sm" "text-primary-fixed"] icon-name)
                  [:span text]])]
     [:div {:class ["flex" "flex-wrap" "items-center" "gap-4" "sm:gap-6" "py-3" "px-4" "rounded" "bg-surface-container" "font-label-sm" "text-label-sm" "text-on-surface-variant"]}
      (entry "schedule" (str "Estimated Read: " minutes " min"))
@@ -115,7 +115,7 @@
      (layout/icon ["text-body-md"] "west")
      [:span "Back to the curriculum"]]]
    (when next-lesson
-     [:a {:class ["px-4" "py-2" "rounded" "bg-surface-container-high" "hover:bg-surface-bright" "text-primary" "font-headline-sm" "text-body-sm" "font-semibold" "flex" "items-center" "gap-2" "transition-colors"]
+     [:a {:class ["px-4" "py-2" "rounded" "bg-surface-container-high" "hover:bg-surface-bright" "text-primary-fixed" "font-headline-sm" "text-body-sm" "font-semibold" "flex" "items-center" "gap-2" "transition-colors"]
           :href (:href next-lesson)}
       [:span (str "Next: " (:title next-lesson))]
       (layout/icon ["text-body-sm"] "arrow_forward")])])
