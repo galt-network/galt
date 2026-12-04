@@ -1,4 +1,6 @@
-(ns galt.learn.adapters.presentation.admin.studio)
+(ns galt.learn.adapters.presentation.admin.studio
+  (:require [charred.api :as charred]
+            [galt.learn.domain.use-cases.publish :as publish]))
 
 (def ^:private lessons-per-page 5)
 
@@ -60,13 +62,16 @@
     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted"]} "Lessons"]
     [:span {:class ["font-label-md" "text-headline-sm" "font-bold" "text-text-primary"]} (str lesson-count)]]])
 
-(defn- draft-badge
-  []
-  [:span {:class ["px-2" "py-0.5" "rounded" "bg-surface-container-highest" "text-text-muted"
-                  "font-label-sm" "text-[11px]" "uppercase"]}
-   "Draft"])
+(defn- state-badge
+  [state]
+  (let [classes (case state
+                  :published ["bg-primary/10" "text-primary-fixed"]
+                  :scheduled ["bg-secondary-container/20" "text-secondary-fixed-dim"]
+                  ["bg-surface-container-highest" "text-text-muted"])]
+    [:span {:class (into ["px-2" "py-0.5" "rounded" "font-label-sm" "text-[11px]" "uppercase"] classes)}
+     (publish/state-label state)]))
 
-(defn- topic-pill
+(defn topic-pill
   [topic]
   [:span {:class ["px-2" "py-0.5" "bg-surface-container-high" "rounded"
                   "text-text-primary" "font-label-sm" "text-[11px]" "uppercase"]}
@@ -84,6 +89,34 @@
        :href (str "/learn/admin/lesson/" (:id lesson) "/edit")}
    [:span {:class ["material-symbols-outlined" "text-[16px]"]} "edit"]])
 
+(defn- delete-button
+  [lesson]
+  [:button {:type "button"
+            :title "Delete Lesson"
+            :class ["p-1.5" "rounded-lg" "text-text-muted" "hover:text-status-error" "transition-colors"]
+            :data-on:click (str "$deleteId = '" (:id lesson) "'")}
+   [:span {:class ["material-symbols-outlined" "text-[16px]"]} "delete"]])
+
+(defn- publish-toggle
+  [lesson]
+  (let [on? (not= :draft (:state lesson))
+        track (if on?
+                ["bg-primary" "justify-end"]
+                ["bg-surface-container-highest" "justify-start"])
+        classes (into ["inline-flex" "items-center" "w-9" "h-5" "p-0.5"
+                       "rounded-full" "transition-colors"] track)
+        knob [:span {:class ["block" "w-4" "h-4" "rounded-full" "bg-canvas-base"]}]]
+    [:div {:class ["flex" "items-center" "justify-center"]}
+     (if on?
+       [:form {:method "POST" :action (str "/learn/admin/lesson/" (:id lesson) "/unpublish")}
+        [:button {:type "submit" :role "switch" :aria-checked "true" :title "Unpublish"
+                  :class classes}
+         knob]]
+       [:button {:type "button" :role "switch" :aria-checked "false" :title "Publish"
+                 :class classes
+                 :data-on:click (str "$publishId = '" (:id lesson) "'")}
+        knob])]))
+
 (defn- lesson-row
   [lesson]
   [:tr {:class ["bg-surface-container-low/70" "hover:bg-surface-container" "transition-colors"]}
@@ -93,14 +126,17 @@
                    "hover:text-primary-fixed" "transition-colors"]
            :href (str "/learn/admin/lesson/" (:id lesson) "/edit")}
        (:title lesson)]
-      (when (nil? (:publish-at lesson)) (draft-badge))])
+      (state-badge (:state lesson))])
    (row-cell (into [:div {:class ["flex" "flex-wrap" "gap-1.5"]}]
                    (map topic-pill (:topics lesson))))
    (row-cell [:span {:class ["text-text-muted"]} "—"])
    (row-cell [:span {:class ["text-text-muted"]} (if (:video-url lesson) "Video" "Text only")])
    (row-cell [:span {:class ["font-label-md" "text-label-md" "text-text-primary"]}
               (str (:reward-obj lesson) " OBJ")])
-   (row-cell [:div {:class ["flex" "items-center" "justify-end"]} (edit-link lesson)])])
+   (row-cell (publish-toggle lesson))
+   (row-cell [:div {:class ["flex" "items-center" "justify-end" "gap-1.5"]}
+              (edit-link lesson)
+              (delete-button lesson)])])
 
 (defn- lessons-table
   [lessons]
@@ -115,6 +151,7 @@
        [:th {:class ["py-3.5" "px-4"]} "Found in Modules"]
        [:th {:class ["py-3.5" "px-4"]} "Media"]
        [:th {:class ["py-3.5" "px-4"]} "Reward"]
+       [:th {:class ["py-3.5" "px-4" "text-center"]} "Published"]
        [:th {:class ["py-3.5" "px-4" "text-right"]} "Actions"]]]
      (into [:tbody {:class ["divide-y" "divide-surface-container"]}]
            (map lesson-row lessons))]]])
@@ -151,17 +188,107 @@
    (section-header {:title title :intro intro})
    (empty-panel empty)])
 
+(defn- notice-banner
+  [notice]
+  [:div {:class ["px-4" "py-3" "rounded-lg" "bg-primary/10" "border" "border-primary/60"
+                 "font-label-md" "text-label-md" "uppercase" "tracking-wider" "text-primary-fixed"]}
+   notice])
+
+(defn- radio-card
+  [{:keys [value label hint]}]
+  [:label {:class ["flex" "items-start" "gap-2.5" "p-3" "rounded"
+                   "bg-surface-container-lowest" "border" "border-border-subtle"
+                   "hover:border-border-gold" "cursor-pointer" "transition-colors"]}
+   [:input {:type "radio" :name "publish-timing" :value value
+            :class ["accent-primary" "mt-0.5"]
+            :data-on:change (str "$publishTiming = '" value "'")}]
+   [:span {:class ["flex" "flex-col"]}
+    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-primary"]} label]
+    [:span {:class ["font-body-sm" "text-body-sm" "text-text-muted"]} hint]]])
+
+(defn- publish-modal
+  []
+  [:div {:id "publish-modal"
+         :class ["fixed" "inset-0" "z-50" "items-center" "justify-center"
+                 "bg-canvas-base/80" "p-4"]
+         :data-show "$publishId !== ''"}
+   [:div {:class ["w-full" "max-w-lg" "flex" "flex-col" "gap-4" "p-6" "rounded-lg"
+                  "bg-surface-container-low" "border" "border-border-gold/30"
+                  "border-t-2" "border-t-primary" "shadow-xl"]}
+    [:h2 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]}
+     "Publish Lesson"]
+    [:form {:method "POST"
+            :data-attr:action "'/learn/admin/lesson/' + $publishId + '/publish'"
+            :class ["flex" "flex-col" "gap-4"]}
+     [:div {:class ["grid" "gap-3" "md:grid-cols-2"]}
+      (radio-card {:value "immediate" :label "Publish immediately" :hint "Goes live now."})
+      (radio-card {:value "scheduled" :label "Schedule" :hint "Choose a date and hour (UTC)."})]
+     [:div {:class ["flex" "items-center" "gap-2.5"]
+            :data-show "$publishTiming === 'scheduled'"}
+      [:input {:type "date" :name "publish-date" :required true
+               :class ["bg-surface-container-lowest" "border" "border-border-subtle"
+                       "text-on-surface" "px-3" "py-2" "rounded"]}]
+      [:input {:type "time" :name "publish-hour" :required true
+               :class ["bg-surface-container-lowest" "border" "border-border-subtle"
+                       "text-on-surface" "px-3" "py-2" "rounded"]}]
+      [:span {:class ["font-label-sm" "text-label-sm" "text-text-muted"]} "UTC"]]
+     [:div {:class ["flex" "items-center" "justify-end" "gap-3"]}
+      [:button {:type "button"
+                :class ["px-4" "py-2" "rounded-lg" "border" "border-border-subtle"
+                        "font-label-md" "text-label-md" "uppercase" "text-on-surface-variant"
+                        "hover:border-border-gold"]
+                :data-on:click "$publishId = ''"}
+       "Cancel"]
+      [:button {:type "submit"
+                :class ["px-5" "py-2" "rounded-lg" "bg-primary" "hover:bg-primary-hover"
+                        "text-on-primary" "font-label-md" "text-label-md" "font-bold" "uppercase"]}
+       "Publish"]]]]])
+
+(defn- delete-modal
+  []
+  [:div {:id "delete-modal"
+         :class ["fixed" "inset-0" "z-50" "items-center" "justify-center"
+                 "bg-canvas-base/80" "p-4"]
+         :data-show "$deleteId !== ''"}
+   [:div {:class ["w-full" "max-w-md" "flex" "flex-col" "gap-4" "p-6" "rounded-lg"
+                  "bg-surface-container-low" "border" "border-border-gold/30"
+                  "border-t-2" "border-t-primary" "shadow-xl"]}
+    [:h2 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]}
+     "Delete Lesson"]
+    [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant"]}
+     "Deleting a Lesson cannot be undone."]
+    [:form {:method "POST"
+            :data-attr:action "'/learn/admin/lesson/' + $deleteId"
+            :class ["flex" "items-center" "justify-end" "gap-3"]}
+     [:input {:type "hidden" :name "_method" :value "DELETE"}]
+     [:button {:type "button"
+               :class ["px-4" "py-2" "rounded-lg" "border" "border-border-subtle"
+                       "font-label-md" "text-label-md" "uppercase" "text-on-surface-variant"
+                       "hover:border-border-gold"]
+               :data-on:click "$deleteId = ''"}
+      "Cancel"]
+     [:button {:type "submit"
+               :class ["px-5" "py-2" "rounded-lg" "bg-status-error"
+                       "text-canvas-base" "font-label-md" "text-label-md" "font-bold" "uppercase"]}
+      "Delete"]]]])
+
 (defn present
   [model]
   {:page-title "Learn Studio"
    :content
-   [:div {:class ["flex" "flex-col" "gap-10" "w-full" "py-10"]}
+   [:div {:class ["flex" "flex-col" "gap-10" "w-full" "py-10"]
+          :data-signals (charred/write-json-str {:publishId ""
+                                                 :deleteId ""
+                                                 :publishTiming "immediate"})}
     [:header {:class ["flex" "flex-col" "gap-2"]}
      [:h1 {:class ["font-display-lg" "text-display-lg" "font-bold"
                    "text-text-primary" "tracking-tight"]}
       "Learn Studio"]
      [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "max-w-3xl"]}
       "Create, edit and publish Lessons. Group them into Modules and build Curricula from Modules."]]
+    (when (:notice model) (notice-banner (:notice model)))
     (sub-nav)
     (lessons-section model)
-    (map pending-section (rest sections))]})
+    (map pending-section (rest sections))
+    (publish-modal)
+    (delete-modal)]})

@@ -1,92 +1,232 @@
 (ns galt.learn.adapters.presentation.admin.lesson-form
-  (:require [clojure.string :as str]))
-
-(def ^:private card-classes
-  ["flex" "flex-col" "gap-6" "w-full" "p-6" "lg:p-8"
-   "bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"])
-
-(def ^:private label-classes
-  ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"])
+  (:require
+    [clojure.string :as str]
+    [charred.api :as charred]
+    [galt.core.views.new-layout :refer [icon]]))
 
 (def ^:private input-classes
-  ["w-full" "px-3" "py-2" "font-body-md" "text-body-md"
-   "bg-surface-container-lowest" "border" "border-border-subtle"
-   "focus:border-border-gold" "text-on-surface" "rounded" "focus:outline-none"])
+  ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle" "text-on-surface"
+   "font-body-md" "text-body-md" "px-4" "py-3" "rounded" "focus:outline-none"
+   "focus:border-border-gold" "transition-all"])
 
-(def ^:private primary-button-classes
-  ["px-4" "py-2" "font-label-md" "text-label-md" "uppercase" "tracking-wider"
-   "bg-primary" "hover:bg-primary-hover" "text-on-primary" "rounded-lg"])
+(def ^:private label-classes
+  ["flex" "items-center" "justify-between" "font-label-sm" "text-label-sm" "uppercase"
+   "tracking-wider" "text-on-surface-variant"])
 
-(def ^:private secondary-button-classes
-  ["px-4" "py-2" "font-label-md" "text-label-md" "uppercase" "tracking-wider"
-   "bg-surface-container-high" "hover:bg-surface-container-highest"
-   "border" "border-border-gold/30" "text-text-primary" "rounded-lg"])
+(def ^:private button-secondary
+  ["px-4" "py-2" "rounded" "bg-surface-container-high" "hover:bg-surface-container-highest"
+   "border" "border-border-gold/30" "text-text-primary" "font-label-sm" "text-label-sm"
+   "uppercase" "tracking-wider" "transition-all"])
+
+(def ^:private button-primary
+  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-hover" "text-on-primary"
+   "font-label-sm" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
+   "shadow-[0_0_16px_rgba(245,194,66,0.35)]" "active:scale-[0.98]" "transition-all"
+   "flex" "items-center" "gap-2"])
 
 (defn- field
   [label control]
-  [:label {:class ["flex" "flex-col" "gap-2"]}
-   [:span {:class label-classes} label]
+  [:div {:class ["flex" "flex-col" "gap-2"]}
+   [:label {:class label-classes} label]
    control])
 
 (defn- error-list
-  [messages]
-  (when (seq messages)
-    [:ul {:class ["flex" "flex-col" "gap-1" "p-3" "font-body-sm" "text-body-sm" "text-status-error"
-                  "bg-error-container" "border" "border-status-error" "rounded"]}
-     (for [message messages]
-       [:li message])]))
+  [errors]
+  (when (seq errors)
+    [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body-sm" "text-body-sm"]}
+     (for [error errors] [:li error])]))
+
+(defn- slug-status
+  []
+  [:p {:id "slug-status"
+       :class ["font-mono" "text-[11px]" "text-status-error" "min-h-[16px]"]
+       :data-text "$slugStatus"}])
+
+(defn- canonical-uri
+  [root-url]
+  [:div {:class ["flex" "items-center" "bg-surface-container-lowest" "border" "border-border-subtle"
+                 "rounded" "px-3" "py-2" "text-xs" "font-mono"]}
+   [:span {:class ["text-outline"]} (str root-url "/learn/")]
+   [:input {:id "lesson-slug" :name "slug" :data-bind "slug"
+            :data-on:input__debounce.300ms "$slugEdited = true; @get('/learn/admin/lesson/slug-check')"
+            :class ["bg-transparent" "text-primary-fixed" "font-mono" "text-xs" "focus:outline-none" "flex-1"]}]
+   [:span {:class ["text-text-muted" "text-[11px]" "uppercase" "tracking-wider"]} "Canonical URI"]])
+
+(defn- topic-pill
+  [topic]
+  [:span {:class ["inline-flex" "items-center" "px-3" "py-1" "rounded"
+                  "bg-surface-container-high" "border" "border-border-gold/30"
+                  "text-primary-fixed" "font-mono" "text-[12px]"]}
+   topic])
+
+(defn- topics-field
+  [topics]
+  [:div {:class ["flex" "flex-col" "gap-2"]}
+   [:label {:class label-classes}
+    [:span "Topics"]
+    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "comma separated"]]
+   [:input {:id "lesson-topics" :name "topics" :data-bind "topics"
+            :placeholder "Austrian Econ, Praxeology"
+            :data-on:input__debounce.300ms "@get('/learn/admin/topics-preview')"
+            :class input-classes}]
+   [:div {:id "topics-preview" :class ["flex" "flex-wrap" "gap-2" "min-h-[28px]"]}
+    (for [topic topics] (topic-pill topic))]])
+
+(defn- thumbnail-field
+  [thumbnail-url]
+  [:div {:class ["flex" "flex-col" "gap-3"]}
+   [:label {:class label-classes}
+    [:span "Thumbnail"]]
+   [:div {:class ["relative" "rounded" "overflow-hidden" "aspect-video" "bg-surface-container-low"
+                  "border" "border-border-subtle" "flex" "items-center" "justify-center"]}
+    [:img {:id "thumbnail-preview" :alt "Lesson thumbnail"
+           :data-attr:src "$thumbnailUrl" :data-show "$thumbnailUrl !== ''"
+           :class ["w-full" "h-full" "object-cover"]}]
+    [:span {:id "thumbnail-empty" :data-show "$thumbnailUrl === ''"
+            :class ["material-symbols-outlined" "text-text-muted"]} "image"]]
+   [:div {:class ["flex" "items-center" "gap-2"]}
+    [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-1.5"])}
+     (icon ["text-[16px]"] "upload_file")
+     [:span "Replace"]
+     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
+              :data-on:change "$thumbnailUrl && @post('/files?module=thumbnail', {contentType: 'form'})"
+              :data-bind "thumbnailFile"}]]
+    [:button {:type "button" :class (into button-secondary ["!px-3"])
+              :data-on:click "$thumbnailUrl = ''"
+              :title "Remove thumbnail"}
+     (icon ["text-[16px]"] "close")]]
+   [:input {:type "hidden" :name "thumbnail-url" :data-bind "thumbnailUrl"}]])
+
+(defn- video-field
+  [video-url]
+  [:div {:class ["flex" "flex-col" "gap-3"]}
+   [:div {:class ["flex" "items-center" "justify-between"]}
+    [:label {:class label-classes} [:span "Video"]]
+    [:div {:class ["flex" "items-center" "p-0.5" "rounded" "bg-surface-container-lowest"
+                   "border" "border-border-subtle" "font-mono" "text-[11px]"]}
+     [:button {:type "button"
+               :class ["px-2" "py-1" "rounded" "data-[active=true]:bg-primary" "data-[active=true]:text-on-primary"]
+               :data-attr:data-active "$videoMode === 'url'"
+               :data-on:click "$videoMode = 'url'"}
+      "Video URL"]
+     [:button {:type "button"
+               :class ["px-2" "py-1" "rounded" "data-[active=true]:bg-primary" "data-[active=true]:text-on-primary"]
+               :data-attr:data-active "$videoMode === 'upload'"
+               :data-on:click "$videoMode = 'upload'"}
+      "Upload"]]]
+   [:div {:data-show "$videoMode === 'url'"}
+    [:input {:id "lesson-video" :placeholder "https://stream.example.com/treatise.mp4"
+             :data-bind "videoUrl" :class input-classes}]]
+   [:div {:class ["flex" "flex-col" "gap-2"] :data-show "$videoMode === 'upload'"}
+    [:label {:class (into ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
+                           "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
+                           "flex" "flex-col" "items-center" "gap-1"] [])}
+     (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
+     [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
+     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "mp4 or webm"]
+     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
+              :data-on:change "$videoUrl && @post('/files?module=video', {contentType: 'form'})"
+              :data-bind "videoFile"}]]
+    [:p {:class ["font-mono" "text-[11px]"] :data-text "$videoUrl"}]]
+   [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
+
+(defn- publish-field
+  []
+  [:div {:class ["flex" "flex-col" "gap-3" "pt-2" "border-t" "border-border-subtle"]}
+   [:label {:class label-classes} [:span "Publish"]]
+   [:div {:class ["flex" "flex-col" "md:flex-row" "gap-4" "p-4" "bg-surface-container-lowest"
+                  "border" "border-border-subtle" "rounded"]}
+    [:label {:class ["flex" "items-center" "gap-2" "font-mono" "text-xs"]}
+     [:input {:type "radio" :name "publish-timing" :value "draft" :data-bind "publishTiming"
+              :class ["accent-[#f5c242]" "w-4" "h-4"]}]
+     "Draft"]
+    [:label {:class ["flex" "items-center" "gap-2" "font-mono" "text-xs"]}
+     [:input {:type "radio" :name "publish-timing" :value "immediate" :data-bind "publishTiming"
+              :class ["accent-[#f5c242]" "w-4" "h-4"]}]
+     "Publish immediately"]
+    [:label {:class ["flex" "items-center" "gap-2" "font-mono" "text-xs"]}
+     [:input {:type "radio" :name "publish-timing" :value "scheduled" :data-bind "publishTiming"
+              :class ["accent-[#f5c242]" "w-4" "h-4"]}]
+     "Schedule"]
+    [:div {:class ["flex" "items-center" "gap-2"]
+           :data-show "$publishTiming === 'scheduled'"}
+     [:input {:type "date" :name "publish-date"
+              :class ["bg-surface-container-low" "border" "border-border-subtle" "rounded"
+                      "px-2" "py-1.5" "text-[11px]" "font-mono" "text-on-surface"]}]
+     [:input {:type "time" :name "publish-hour"
+              :class ["bg-surface-container-low" "border" "border-border-subtle" "rounded"
+                      "px-2" "py-1.5" "text-[11px]" "font-mono" "text-on-surface"]}]
+     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "UTC"]]]])
 
 (defn present
-  [{:keys [lesson errors root-url mode saved?]}]
-  (let [editing? (= :edit mode)
-        action (if editing?
-                 (str "/learn/admin/lesson/" (:id lesson))
-                 "/learn/admin/lesson")]
-    {:page-title (if editing? "Edit Lesson" "New Lesson")
+  [{:keys [lesson errors root-url saved? mode publish-at]}]
+  (let [{:keys [topics content summary reward-obj thumbnail-url video-url]} lesson
+        heading (if (= :new mode) "New Lesson" (str "Edit Lesson: " (:title lesson)))]
+    {:page-title heading
      :content
-     [:div {:class ["flex" "flex-col" "gap-6" "w-full" "max-w-[1040px]" "py-10"]}
-      [:header {:class ["flex" "flex-col" "gap-2"]}
-       [:a {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider"
-                    "text-primary-fixed" "hover:text-primary"]
-            :href "/learn/admin"}
-        "Back to Learn Studio"]
-       [:h1 {:class ["font-headline-lg" "text-headline-lg" "font-bold" "text-text-primary"]}
-        (if editing? (str "Edit Lesson: " (:title lesson)) "New Lesson")]]
+     [:div {:class ["w-full" "max-w-[1040px]" "mx-auto" "px-6" "lg:px-12" "py-10" "flex" "flex-col" "gap-6"]}
+      [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "bg-surface"
+                     "border" "border-border-subtle" "px-6" "py-4" "rounded"]}
+       [:div {:class ["flex" "flex-col" "gap-2"]}
+        [:a {:href "/learn/admin"
+             :class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-[12px]" "uppercase"
+                     "tracking-wider" "text-primary-fixed" "hover:text-primary"]}
+         (icon ["text-[16px]"] "arrow_back") "Back to Curriculum Studio"]
+        [:h1 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
+       [:div {:class ["flex" "items-center" "gap-3"]}
+        [:a {:href "/learn/admin" :class button-secondary} "Discard"]
+        [:button {:type "submit" :form "lesson-form" :class button-primary}
+         (icon ["text-[16px]"] "save") "Save"]]]
       (when saved?
-        [:p {:class ["px-4" "py-3" "font-body-sm" "text-body-sm" "text-primary-fixed"
-                     "bg-surface-container" "border" "border-border-gold/30" "rounded-lg"]}
-         "Saved"])
-      [:form {:class card-classes :method "POST" :action action}
-       (when editing?
+        [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
+                     "text-primary-fixed" "font-mono" "text-[12px]"]} "Saved"])
+      (error-list errors)
+      [:form {:id "lesson-form" :method "post" :enctype "multipart/form-data"
+              :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
+              :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
+              :data-signals (charred/write-json-str
+                              {:title (or (:title lesson) "")
+                               :slug (or (:slug lesson) "")
+                               :summary (or summary "")
+                               :content (or content "")
+                               :topics (str/join ", " topics)
+                               :slugEdited false
+                               :slugStatus ""
+                               :thumbnailUrl (or thumbnail-url "")
+                               :videoUrl (or video-url "")
+                               :videoMode "url"
+                               :publishTiming (if publish-at "scheduled" "draft")})}
+       (when (= :edit mode)
          [:input {:type "hidden" :name "_method" :value "PUT"}])
-       (error-list errors)
        (field "Title"
-              [:input {:class input-classes :type "text" :name "title" :required true
-                       :maxlength 120 :value (or (:title lesson) "")}])
-       (field "Slug"
-              [:div {:class ["flex" "items-center" "gap-2" "px-3" "py-2"
-                             "bg-surface-container-lowest" "border" "border-border-subtle" "rounded"]}
-               [:span {:class ["font-body-sm" "text-body-sm" "text-text-muted"]}
-                (str root-url "/learn/")]
-               [:input {:class ["w-full" "font-body-sm" "text-body-sm" "bg-transparent"
-                                "text-primary-fixed" "focus:outline-none"]
-                        :type "text" :name "slug" :maxlength 80
-                        :placeholder "generated from the title when empty"
-                        :value (or (:slug lesson) "")}]])
+              [:input {:id "lesson-title" :name "title" :required true :data-bind "title"
+                       :placeholder "The Subjective Theory of Value"
+                       :data-on:input__debounce.300ms "@get('/learn/admin/lesson/slug-check')"
+                       :class input-classes}])
+       [:div {:class ["flex" "flex-col" "gap-2"]}
+        [:label {:class label-classes} [:span "Slug"]]
+        (canonical-uri root-url)
+        (slug-status)]
+       (topics-field topics)
        (field "Summary"
-              [:textarea {:class input-classes :name "summary" :rows 3 :maxlength 320}
-               (or (:summary lesson) "")])
-       (field "Topics (comma separated)"
-              [:input {:class input-classes :type "text" :name "topics"
-                       :placeholder "Sound Money, Praxeology"
-                       :value (str/join ", " (:topics lesson))}])
+              [:textarea {:name "summary" :rows 3 :data-bind "summary" :class input-classes
+                          :placeholder "One or two sentences shown on the Studio and the lesson page."}
+               (or summary "")])
        (field "Content (Markdown)"
-              [:textarea {:class (into input-classes ["font-mono" "text-[13.5px]" "min-h-[220px]"])
-                          :name "content" :rows 12}
-               (or (:content lesson) "")])
-       (field "Reward (OBJ)"
-              [:input {:class input-classes :type "number" :name "reward-obj" :min 0 :step 1
-                       :value (or (:reward-obj lesson) 0)}])
-       [:div {:class ["flex" "items-center" "justify-end" "gap-3"]}
-        [:a {:class secondary-button-classes :href "/learn/admin"} "Discard"]
-        [:button {:class primary-button-classes :type "submit"} "Save"]]]]}))
+              [:textarea {:name "content" :rows 10 :data-bind "content"
+                          :class (into input-classes ["font-mono" "text-[13.5px]" "leading-relaxed" "min-h-[220px]"])
+                          :placeholder "# Heading"} (or content "")])
+       [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
+        (thumbnail-field (:thumbnail-url lesson))
+        (video-field (:video-url lesson))]
+       [:div {:class ["flex" "flex-col" "gap-2" "max-w-[240px]"]}
+        (field "Reward (OBJ)"
+               [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
+                        :class input-classes}])]
+       (publish-field)
+       [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "pt-4" "border-t" "border-border-subtle"]}
+        [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "Stored in the Learn catalogue"]
+        [:div {:class ["flex" "items-center" "gap-3"]}
+         [:a {:href "/learn/admin" :class button-secondary} "Discard"]
+         [:button {:type "submit" :class button-primary}
+          (icon ["text-[16px]"] "verified") "Save"]]]]]}))

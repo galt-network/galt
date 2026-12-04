@@ -21,7 +21,8 @@
 (deftest parse-form-test
   (testing "a blank slug is generated from the title and reward is parsed"
     (is (= {:title "Sound Money" :slug "sound-money" :summary "" :topics ["One"]
-            :content "" :reward-obj 5}
+            :content "" :reward-obj 5
+            :thumbnail-key nil :video-url nil :video-key nil}
            (form/parse-form {:title "Sound Money" :slug " " :topics "One"
                              :summary "" :content "" :reward-obj "5"}))))
   (testing "an explicit slug is kept"
@@ -43,3 +44,9 @@
     (testing "a slug conflict names the other lesson"
       (is (some #(clojure.string/includes? % "Other Lesson")
                 (form/validate valid {:slug-taken-by {:title "Other Lesson"}}))))))
+
+(deftest video-url-length-test
+  (is (= 1 (count (form/validate {:title "T" :slug "t" :summary "" :topics [] :content ""
+                                  :reward-obj 0
+                                  :video-url (apply str (repeat 2001 "a"))}
+                                 {})))))

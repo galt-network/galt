@@ -12,7 +12,8 @@
             [reitit.ring :as rr]
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
-            [ring.mock.request :as mock]))
+            [ring.mock.request :as mock]
+            [charred.api :as charred]))
 
 (def ^:private unlocked-lesson-hrefs
   ["/learn/sound-architecture/sound-money"
@@ -278,3 +279,77 @@
   (let [row (assoc (stored-lesson 1) :publish-at nil)
         {:keys [body]} (full-page "/learn/admin" {:user-id 1 :admin true} (atom [row]))]
     (is (str/includes? body "Draft"))))
+
+(defn- signal-request
+  [path signals]
+  (mock/request :get path {:datastar (charred/write-json-str signals)}))
+
+(deftest slug-check-suggests-and-flags-taken-slugs
+  (let [rows (atom [(stored-lesson 1)])
+        {:keys [status headers body]} (full-page "/learn/admin/lesson/slug-check"
+                                                 {:user-id 1 :admin true} rows
+                                                 (signal-request "/learn/admin/lesson/slug-check"
+                                                                 {:title "Lesson 2"}))
+        json (charred/read-json body)]
+    (is (= 200 status))
+    (is (= "application/json" (get headers "Content-Type")))
+    (is (= "lesson-2" (get json "slug")))
+    (is (= "" (get json "slugStatus")))
+    (let [json (-> (full-page "/learn/admin/lesson/slug-check" {:user-id 1 :admin true} rows
+                              (signal-request "/learn/admin/lesson/slug-check" {:title "Lesson 1"}))
+                   :body
+                   charred/read-json)]
+      (is (= "Already used by Lesson 1." (get json "slugStatus"))))))
+
+(deftest topics-preview-renders-pills
+  (let [{:keys [status headers body]} (full-page "/learn/admin/topics-preview" {:user-id 1 :admin true} (atom [])
+                                                (signal-request "/learn/admin/topics-preview"
+                                                                {:topics "Sound Money, Praxeology"}))]
+    (is (= 200 status))
+    (is (= "#topics-preview" (get headers "datastar-selector")))
+    (is (str/includes? body "Sound Money"))
+    (is (str/includes? body "Praxeology"))))
+
+(defn- created-lesson-id
+  [rows]
+  (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+             (mock/request :post "/learn/admin/lesson" (lesson-params)))
+  (:id (first @rows)))
+
+(deftest publish-immediately-and-schedule
+  (let [rows (atom [])
+        id (created-lesson-id rows)
+        publish (fn [params]
+                  (full-page (str "/learn/admin/lesson/" id "/publish") {:user-id 1 :admin true} rows
+                             (mock/request :post (str "/learn/admin/lesson/" id "/publish") params)))]
+    (is (= 303 (:status (publish {:publish-timing "immediate"}))))
+    (is (some? (:publish-at (first @rows))))
+    (is (= 303 (:status (publish {:publish-timing "scheduled"
+                                  :publish-date "2030-01-01"
+                                  :publish-hour "09:00"}))))
+    (is (= (java.time.LocalDateTime/of 2030 1 1 9 0) (:publish-at (first @rows))))
+    (is (str/includes? (get (:headers (publish {:publish-timing "scheduled"
+                                                :publish-date "2020-01-01"
+                                                :publish-hour "09:00"}))
+                            "Location")
+                       "error="))
+    (is (= (java.time.LocalDateTime/of 2030 1 1 9 0) (:publish-at (first @rows))))))
+
+(deftest unpublish-clears-the-publish-date
+  (let [rows (atom [])
+        id (created-lesson-id rows)]
+    (full-page (str "/learn/admin/lesson/" id "/publish") {:user-id 1 :admin true} rows
+               (mock/request :post (str "/learn/admin/lesson/" id "/publish") {:publish-timing "immediate"}))
+    (let [{:keys [status]} (full-page (str "/learn/admin/lesson/" id "/unpublish") {:user-id 1 :admin true} rows
+                                      (mock/request :post (str "/learn/admin/lesson/" id "/unpublish") {}))]
+      (is (= 303 status))
+      (is (nil? (:publish-at (first @rows)))))))
+
+(deftest delete-removes-the-lesson
+  (let [rows (atom [])
+        id (created-lesson-id rows)
+        {:keys [status headers]} (full-page (str "/learn/admin/lesson/" id) {:user-id 1 :admin true} rows
+                                            (mock/request :delete (str "/learn/admin/lesson/" id)))]
+    (is (= 303 status))
+    (is (= "/learn/admin?deleted=1" (get headers "Location")))
+    (is (empty? @rows))))
