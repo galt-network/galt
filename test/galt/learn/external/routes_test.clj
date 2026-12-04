@@ -5,6 +5,7 @@
             [galt.core.infrastructure.web.routes :as core-routes]
             [galt.learn.adapters.curriculum :as curriculum]
             [galt.learn.adapters.handlers :as handlers]
+            [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
@@ -110,24 +111,47 @@
     (is (= 404 status))
     (is (str/includes? body "Lesson not found"))))
 
-(defn- full-page
-  [path session]
+(defn- lesson-repo
+  [rows]
+  (reify repo/LessonRepository
+    (add-lesson [_ lesson] (swap! rows conj lesson) lesson)
+    (find-lesson-by-id [_ id] (first (filter #(= id (:id %)) @rows)))
+    (find-lesson-by-slug [_ slug] (first (filter #(= slug (:slug %)) @rows)))
+    (update-lesson [_ id attrs]
+      (let [updated (merge (first (filter #(= id (:id %)) @rows)) attrs)]
+        (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
+        updated))
+    (delete-lesson [_ id] (swap! rows (fn [rs] (remove #(= id (:id %)) rs))) nil)
+    (list-lessons [_ _] @rows)
+    (count-lessons [_] (count @rows))))
+
+(defn- app-handler
+  [rows]
   (let [store (memory/memory-store)
         deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] nil))
               :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
               :asset-url identity
               :render web-helpers/render-html
               :with-new-layout web-helpers/with-new-layout
-              :curriculum curriculum/load-curriculum}
-        handler (core-routes/handler store
-                                     (learn-routes/router deps)
-                                     {:max-upload-bytes 1048576})
-        request (mock/request :get path)]
-    (if session
-      (do
-        (ss/write-session store "test-session" session)
-        (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"})))
-      (handler request))))
+              :curriculum curriculum/load-curriculum
+              :lesson-repo (lesson-repo rows)
+              :gen-uuid random-uuid
+              :galt-url "http://localhost:8081"}]
+    {:handler (core-routes/handler store
+                                   (learn-routes/router deps)
+                                   {:max-upload-bytes 1048576})
+     :store store}))
+
+(defn- full-page
+  ([path session] (full-page path session (atom []) (mock/request :get path)))
+  ([path session rows] (full-page path session rows (mock/request :get path)))
+  ([path session rows request]
+   (let [{:keys [handler store]} (app-handler rows)]
+     (if session
+       (do
+         (ss/write-session store "test-session" session)
+         (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"})))
+       (handler request)))))
 
 (deftest admin-studio-is-admin-only
   (doseq [session [nil {:user-id 1}]]
@@ -139,3 +163,75 @@
     (is (str/includes? body "Learn Studio"))
     (doseq [id ["lessons-inventory" "module-architecture" "curriculums-section"]]
       (is (str/includes? body (str "id=\"" id "\""))))))
+
+(defn- lesson-params
+  ([] (lesson-params {}))
+  ([overrides]
+   (merge {:title "The Subjective Theory of Value" :slug "" :summary "Summary"
+           :topics "Austrian Econ, Praxeology" :content "# Body" :reward-obj "5"}
+          overrides)))
+
+(deftest create-lesson-redirects-and-persists
+  (let [rows (atom [])
+        {:keys [status headers]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                                            (mock/request :post "/learn/admin/lesson" (lesson-params)))]
+    (is (= 303 status))
+    (is (str/starts-with? (get headers "Location") "/learn/admin/lesson/"))
+    (let [saved (first @rows)]
+      (is (= "the-subjective-theory-of" (:slug saved)))
+      (is (= ["Austrian Econ" "Praxeology"] (:topics saved)))
+      (is (= 5 (:reward-obj saved))))))
+
+(deftest edit-lesson-renders-saved-values
+  (let [rows (atom [])
+        _ (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                     (mock/request :post "/learn/admin/lesson" (lesson-params)))
+        id (:id (first @rows))
+        {:keys [status body]} (full-page (str "/learn/admin/lesson/" id "/edit")
+                                         {:user-id 1 :admin true} rows)]
+    (is (= 200 status))
+    (is (str/includes? body "Edit Lesson: The Subjective Theory of Value"))
+    (is (str/includes? body "the-subjective-theory-of"))))
+
+(deftest update-lesson-persists
+  (let [rows (atom [])
+        _ (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                     (mock/request :post "/learn/admin/lesson" (lesson-params)))
+        id (:id (first @rows))
+        {:keys [status headers]} (full-page (str "/learn/admin/lesson/" id) {:user-id 1 :admin true} rows
+                                            (mock/request :post (str "/learn/admin/lesson/" id)
+                                                          (lesson-params {:title "New Title"
+                                                                          :slug "new-title"
+                                                                          :_method "PUT"})))]
+    (is (= 303 status))
+    (is (= (str "/learn/admin/lesson/" id "/edit?saved=1") (get headers "Location")))
+    (is (= "New Title" (:title (first @rows))))
+    (is (= "new-title" (:slug (first @rows))))))
+
+(deftest invalid-lesson-rerenders-with-errors
+  (doseq [[params message]
+          [[(lesson-params {:title ""}) "Title must be 1 to 120 characters."]
+           [(lesson-params {:slug "Bad Slug"}) "Slug must be lowercase"]
+           [(lesson-params {:topics (str/join ", " (map #(str "topic" %) (range 13)))}) "at most 12 topics"]
+           [(lesson-params {:reward-obj "-1"}) "whole number of OBJ"]]]
+    (let [{:keys [status body]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom [])
+                                          (mock/request :post "/learn/admin/lesson" params))]
+      (is (= 422 status))
+      (is (str/includes? body message)))))
+
+(deftest slug-conflict-is-rejected
+  (let [rows (atom [])
+        _ (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                     (mock/request :post "/learn/admin/lesson" (lesson-params)))
+        {:keys [status body]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                                         (mock/request :post "/learn/admin/lesson"
+                                                       (lesson-params {:title "Another"
+                                                                       :slug "the-subjective-theory-of"})))]
+    (is (= 422 status))
+    (is (str/includes? body "already used by The Subjective Theory of Value"))))
+
+(deftest foreign-origin-writes-are-forbidden
+  (let [request (-> (mock/request :post "/learn/admin/lesson" (lesson-params))
+                    (mock/header "origin" "https://evil.example"))
+        {:keys [status]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom []) request)]
+    (is (= 403 status))))

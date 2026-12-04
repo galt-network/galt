@@ -1,18 +1,54 @@
 (ns galt.learn.external.routes
-  (:require [galt.learn.adapters.handlers :as learn]
-            [reitit.ring :as rr]))
+  (:require
+    [clojure.string :as str]
+    [galt.learn.adapters.handlers :as learn]
+    [reitit.ring :as rr]
+    [ring.util.http-status :as http-status]))
+
+(defn- same-origin?
+  [root-url origin]
+  (or (nil? origin)
+      (= (str/replace root-url #"/$" "") origin)))
+
+(defn- wrap-same-origin
+  [root-url handler]
+  (fn [req]
+    (if (or (= :get (:request-method req))
+            (same-origin? root-url (get-in req [:headers "origin"])))
+      (handler req)
+      {:status http-status/forbidden :body "Forbidden"})))
 
 (defn router
   [deps]
   (let [with-layout (:with-new-layout deps)
-        with-deps-layout (partial with-layout deps)]
+        with-deps-layout (partial with-layout deps)
+        admin (partial wrap-same-origin (:galt-url deps))
+        admin-page {:id :learn/admin :min-role :admin :conflicting true}]
     (rr/router
       [["/learn" {:id :learn :name :learn :get (with-deps-layout learn/show-learn)}]
        ["/learn/admin"
-        {:id :learn
-         :name :learn/admin
-         :min-role :admin
-         :get (with-deps-layout learn/show-admin-studio)}]
+        (merge admin-page
+               {:name :learn/admin
+                :get (with-deps-layout learn/show-admin-studio)})]
+       ["/learn/admin/lesson/new"
+        (merge admin-page
+               {:name :learn/admin/lesson-new
+                :conflicting true
+                :get (admin (with-deps-layout learn/new-lesson))})]
+       ["/learn/admin/lesson"
+        (merge admin-page
+               {:name :learn/admin/lesson
+                :post (admin (with-deps-layout learn/create-lesson))})]
+       ["/learn/admin/lesson/:id/edit"
+        (merge admin-page
+               {:name :learn/admin/lesson-edit
+                :conflicting true
+                :get (admin (with-deps-layout learn/edit-lesson))})]
+       ["/learn/admin/lesson/:id"
+        (merge admin-page
+               {:name :learn/admin/lesson-by-id
+                :conflicting true
+                :put (admin (with-deps-layout learn/update-lesson))})]
        ["/learn/:module-slug/:lesson-slug"
         {:id :learn
          :name :learn/lesson

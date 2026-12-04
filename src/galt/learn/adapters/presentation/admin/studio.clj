@@ -4,6 +4,7 @@
   [{:id "lessons-inventory"
     :title "Lessons"
     :intro "Create, edit and publish Lessons."
+    :action {:href "/learn/admin/lesson/new" :label "New Lesson"}
     :empty "No Lessons yet."}
    {:id "module-architecture"
     :title "Modules"
@@ -28,14 +29,22 @@
         (map sub-nav-link sections)))
 
 (defn- section
-  [{:keys [id title intro empty]}]
+  [{:keys [id title intro action empty]}]
   [:section {:id id :class ["flex" "flex-col" "gap-4"]}
    [:div {:class ["flex" "flex-col" "gap-1"]}
-    [:h2 {:class ["font-headline-lg" "text-headline-lg" "font-bold" "text-text-primary"]} title]
-    [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant"]} intro]]
+    [:div {:class ["flex" "flex-col" "gap-3" "md:flex-row" "md:items-start" "md:justify-between"]}
+     [:div {:class ["flex" "flex-col" "gap-1"]}
+      [:h2 {:class ["font-headline-lg" "text-headline-lg" "font-bold" "text-text-primary"]} title]
+      [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant"]} intro]]
+     (when action
+       [:a {:class ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
+                    "font-label-md" "text-label-md" "uppercase" "tracking-wider"
+                    "bg-primary" "hover:bg-primary-hover" "text-on-primary" "rounded-lg"]
+            :href (:href action)}
+        (:label action)])]
    [:div {:class ["flex" "items-center" "justify-center" "p-10"
                   "bg-surface-container-lowest" "border" "border-border-subtle" "rounded-lg"]}
-    [:p {:class ["font-body-md" "text-body-md" "text-text-muted"]} empty]]])
+    [:p {:class ["font-body-md" "text-body-md" "text-text-muted"]} empty]]]])
 
 (defn present
   []
