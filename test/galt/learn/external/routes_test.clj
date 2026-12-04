@@ -353,3 +353,23 @@
     (is (= 303 status))
     (is (= "/learn/admin?deleted=1" (get headers "Location")))
     (is (empty? @rows))))
+
+(deftest lesson-preview-renders-content-and-state
+  (let [row (assoc (stored-lesson 1) :content "# Body" :publish-at nil)
+        {:keys [status body]} (full-page (str "/learn/admin/lesson/" (:id row) "/preview")
+                                         {:user-id 1 :admin true} (atom [row]))]
+    (is (= 200 status))
+    (is (str/includes? body "Preview: Lesson 1"))
+    (is (str/includes? body "Body"))
+    (is (str/includes? body "Draft"))))
+
+(deftest lesson-preview-unknown-id-is-404
+  (let [{:keys [status]} (full-page (str "/learn/admin/lesson/" (random-uuid) "/preview")
+                                    {:user-id 1 :admin true} (atom []))]
+    (is (= 404 status))))
+
+(deftest lesson-preview-is-admin-only
+  (let [row (stored-lesson 1)
+        {:keys [status]} (full-page (str "/learn/admin/lesson/" (:id row) "/preview")
+                                    {:user-id 1} (atom [row]))]
+    (is (= 302 status))))

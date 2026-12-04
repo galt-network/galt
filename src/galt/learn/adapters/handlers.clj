@@ -3,6 +3,7 @@
             [galt.core.infrastructure.web.helpers :as web]
             [galt.learn.adapters.curriculum :as data]
             [galt.learn.adapters.presentation.admin.lesson-form :as lesson-form]
+            [galt.learn.adapters.presentation.admin.preview :as preview]
             [galt.learn.adapters.presentation.admin.studio :as admin-studio]
             [galt.learn.adapters.presentation.learn :as learn]
             [galt.learn.adapters.presentation.lesson :as lesson]
@@ -207,3 +208,12 @@
   [{:keys [lesson-repo]} req]
   (repo/delete-lesson lesson-repo (parse-uuid (get-in req [:path-params :id])))
   {:status http-status/see-other :headers {"Location" "/learn/admin?deleted=1"}})
+
+(defn preview-lesson
+  [{:keys [lesson-repo layout render] :as deps} req]
+  (if-let [lesson (repo/find-lesson-by-id lesson-repo (parse-uuid (get-in req [:path-params :id])))]
+    {:status http-status/ok
+     :body (-> (preview/present {:lesson (form-lesson deps lesson)
+                                 :state (publish/state lesson (java.time.LocalDateTime/now))})
+               layout render)}
+    {:status http-status/not-found :body "Lesson not found"}))

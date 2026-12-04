@@ -49,6 +49,10 @@
                                               {:name :learn/admin/lesson-edit
                                                :conflicting true
                                                :get (admin (with-deps-layout learn/edit-lesson))})]
+       ["/learn/admin/lesson/:id/preview" (merge admin-page
+                                                 {:name :learn/admin/lesson-preview
+                                                  :conflicting true
+                                                  :get (admin (with-deps-layout learn/preview-lesson))})]
        ["/learn/admin/lesson/:id/publish" (merge admin-page
                                                  {:name :learn/admin/lesson-publish
                                                   :conflicting true

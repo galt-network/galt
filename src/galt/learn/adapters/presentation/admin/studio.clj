@@ -89,6 +89,15 @@
        :href (str "/learn/admin/lesson/" (:id lesson) "/edit")}
    [:span {:class ["material-symbols-outlined" "text-[16px]"]} "edit"]])
 
+(defn- preview-link
+  [lesson]
+  [:a {:class ["p-1.5" "rounded-lg" "text-text-muted" "hover:text-primary-fixed" "transition-colors"]
+       :title "Preview Lesson"
+       :target "_blank"
+       :rel "noreferrer"
+       :href (str "/learn/admin/lesson/" (:id lesson) "/preview")}
+   [:span {:class ["material-symbols-outlined" "text-[16px]"]} "visibility"]])
+
 (defn- delete-button
   [lesson]
   [:button {:type "button"
@@ -135,6 +144,7 @@
               (str (:reward-obj lesson) " OBJ")])
    (row-cell (publish-toggle lesson))
    (row-cell [:div {:class ["flex" "items-center" "justify-end" "gap-1.5"]}
+              (preview-link lesson)
               (edit-link lesson)
               (delete-button lesson)])])
 

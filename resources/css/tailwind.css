@@ -184,3 +184,62 @@ html.light {
     display: none;
   }
 }
+
+@layer components {
+  .lesson-article h1,
+  .lesson-article h2 {
+    font-family: var(--font-headline-lg);
+    font-size: var(--text-headline-lg);
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .lesson-article h3 {
+    font-family: var(--font-label-md);
+    font-size: var(--text-label-md);
+    text-transform: uppercase;
+    color: var(--color-primary-fixed);
+  }
+
+  .lesson-article p {
+    color: var(--color-on-surface-variant);
+    margin-top: 0.75rem;
+  }
+
+  .lesson-article ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+
+  .lesson-article ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+
+  .lesson-article blockquote {
+    border-left: 2px solid var(--color-primary);
+    padding-left: 1rem;
+    font-style: italic;
+    color: var(--color-text-primary);
+  }
+
+  .lesson-article code {
+    font-family: var(--font-label-sm);
+    background: var(--color-surface-container-high);
+    padding: 0.125rem 0.25rem;
+    border-radius: 2px;
+  }
+
+  .lesson-article pre {
+    background: var(--color-surface-container-lowest);
+    padding: 1rem;
+    border-radius: 0.25rem;
+    overflow-x: auto;
+  }
+
+  .lesson-article a {
+    color: var(--color-primary-fixed);
+    text-decoration: underline;
+  }
+}
