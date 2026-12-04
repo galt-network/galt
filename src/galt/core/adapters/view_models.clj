@@ -21,6 +21,7 @@
         logout-item {:id :logout :title "Log out" :data-on:click "@post('/members/logout')"}
         session-item (if logged-in? logout-item login-item)]
      {:user login-user
+      :admin? (boolean (get-in req [:session :admin]))
       :items [{:title "Connect" :href "/connect" :selected? (= :connect route-id)}
               {:title "Learn" :href "/learn" :selected? (= :learn route-id)}
               {:title "Members" :href "/members" :selected? (= :members route-id)}

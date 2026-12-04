@@ -8,6 +8,11 @@
         with-deps-layout (partial with-layout deps)]
     (rr/router
       [["/learn" {:id :learn :name :learn :get (with-deps-layout learn/show-learn)}]
+       ["/learn/admin"
+        {:id :learn
+         :name :learn/admin
+         :min-role :admin
+         :get (with-deps-layout learn/show-admin-studio)}]
        ["/learn/:module-slug/:lesson-slug"
         {:id :learn
          :name :learn/lesson

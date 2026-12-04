@@ -45,7 +45,9 @@
       (handler (merge deps
                       {:layout (partial layout-for-content
                                         new-layout/main-layout
-                                        (assoc layout-model :user (-> layout-model :navbar :user)))})
+                                        (assoc layout-model
+                                               :user (-> layout-model :navbar :user)
+                                               :admin? (-> layout-model :navbar :admin?)))})
                req))))
 
 (def ^:private bufSize 1024)

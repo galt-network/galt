@@ -1,4 +1,5 @@
 {:galt-root-url "https://galt.is"
+ :learn-admin-pubkeys []
  :asset-store {:type :s3
                :storage-root "resources/uploads"
                :root-url "https://galt.is"

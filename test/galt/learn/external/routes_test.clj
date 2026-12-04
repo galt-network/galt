@@ -2,12 +2,15 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [galt.core.infrastructure.web.helpers :as web-helpers]
+            [galt.core.infrastructure.web.routes :as core-routes]
             [galt.learn.adapters.curriculum :as curriculum]
             [galt.learn.adapters.handlers :as handlers]
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
             [reitit.ring :as rr]
+            [ring.middleware.session.memory :as memory]
+            [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock]))
 
 (def ^:private unlocked-lesson-hrefs
@@ -27,6 +30,8 @@
   ([path]
    (page path nil))
   ([path user]
+   (page path user (when user {:user-id 1})))
+  ([path user session]
    (let [deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] user))
                :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
                :asset-url identity
@@ -34,7 +39,7 @@
                :with-new-layout web-helpers/with-new-layout
                :curriculum curriculum/load-curriculum}
          request (cond-> (mock/request :get path)
-                   user (assoc :session {:user-id 1}))]
+                   session (assoc :session session))]
      ((rr/ring-handler (learn-routes/router deps)) request))))
 
 (deftest learn-page-links-every-unlocked-lesson
@@ -104,3 +109,33 @@
                                                    {})]
     (is (= 404 status))
     (is (str/includes? body "Lesson not found"))))
+
+(defn- full-page
+  [path session]
+  (let [store (memory/memory-store)
+        deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] nil))
+              :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
+              :asset-url identity
+              :render web-helpers/render-html
+              :with-new-layout web-helpers/with-new-layout
+              :curriculum curriculum/load-curriculum}
+        handler (core-routes/handler store
+                                     (learn-routes/router deps)
+                                     {:max-upload-bytes 1048576})
+        request (mock/request :get path)]
+    (if session
+      (do
+        (ss/write-session store "test-session" session)
+        (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"})))
+      (handler request))))
+
+(deftest admin-studio-is-admin-only
+  (doseq [session [nil {:user-id 1}]]
+    (let [{:keys [status headers]} (full-page "/learn/admin" session)]
+      (is (= 302 status))
+      (is (str/starts-with? (get headers "Location") "/members/login"))))
+  (let [{:keys [status body]} (full-page "/learn/admin" {:user-id 1 :admin true})]
+    (is (= 200 status))
+    (is (str/includes? body "Learn Studio"))
+    (doseq [id ["lessons-inventory" "module-architecture" "curriculums-section"]]
+      (is (str/includes? body (str "id=\"" id "\""))))))

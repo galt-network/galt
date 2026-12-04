@@ -1,5 +1,6 @@
 (ns galt.learn.adapters.handlers
   (:require [galt.learn.adapters.curriculum :as data]
+            [galt.learn.adapters.presentation.admin.studio :as admin-studio]
             [galt.learn.adapters.presentation.learn :as learn]
             [galt.learn.adapters.presentation.lesson :as lesson]
             [ring.util.http-status :as http-status]))
@@ -17,3 +18,8 @@
        :body (-> found lesson/present layout render)}
       {:status http-status/not-found
        :body (-> (lesson/not-found) layout render)})))
+
+(defn show-admin-studio
+  [{:keys [render layout]} _req]
+  {:status http-status/ok
+   :body (-> (admin-studio/present) layout render)})

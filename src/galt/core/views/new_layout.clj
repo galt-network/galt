@@ -4,10 +4,15 @@
             [galt.core.views.assets :as assets]
             [hiccup.util :as hu]))
 
-(def ^:private nav-items
+(def ^:private base-nav-items
   [{:title "Connect" :href "/connect" :icon "hub" :tab-icon "hub"}
    {:title "Learn" :href "/learn" :icon "school" :tab-icon "auto_stories"}
    {:title "Events" :href "/events" :icon "calendar_month" :tab-icon "calendar_month"}])
+
+(defn- nav-items
+  [model]
+  (cond-> base-nav-items
+    (:admin? model) (conj {:title "Admin" :href "/learn/admin" :icon "tune" :tab-icon "tune"})))
 
 ;; inactive and active anchors of the header nav, as in lesson.html
 (def ^:private nav-link-classes
@@ -39,9 +44,17 @@
    [:div {:class (into page-container-classes ["w-full"])}
     hiccup]])
 
+(defn- matches?
+  [path href]
+  (or (= path href) (str/starts-with? path (str href "/"))))
+
 (defn- current?
   [model item]
-  (str/starts-with? (or (:path model) "") (:href item)))
+  (let [path (or (:path model) "")]
+    (and (matches? path (:href item))
+         (not-any? #(and (matches? path (:href %))
+                         (> (count (:href %)) (count (:href item))))
+                   (nav-items model)))))
 
 (defn- brand
   []
@@ -99,7 +112,7 @@
     [:div {:class ["flex" "items-center" "gap-6" "lg:gap-8"]}
      (brand)
      (into [:nav {:class ["hidden" "md:flex" "items-center" "gap-6" "lg:gap-7"]}]
-           (map (partial nav-link model) nav-items))]
+           (map (partial nav-link model) (nav-items model)))]
     [:div {:class ["flex" "items-center" "gap-3" "shrink-0"]}
      (theme-toggle)
      [:a {:class ["group" "flex" "items-center" "gap-2" "shrink-0"]
@@ -143,7 +156,7 @@
                    "h-16" "bg-canvas-base/95" "backdrop-blur-xl" "border-t" "border-border-subtle"
                    "px-3" "pb-safe" "flex" "items-center" "justify-around"]}]
     (concat
-      (map (partial tab model) nav-items)
+      (map (partial tab model) base-nav-items)
       [(tab model {:title "Profile" :href (-> model :user :href) :tab-icon "person"})])))
 
 (defn- footer
