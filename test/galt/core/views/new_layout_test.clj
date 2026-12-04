@@ -36,7 +36,7 @@
   (let [html (render anonymous-user)]
     (is (= 3 (count (re-seq #"max-w-\[1440px\]" html))))
     (is (not (str/includes? html "max-w-7xl")))
-    (is (= 3 (count (re-seq #"px-6 lg:px-8" html))))))
+    (is (= 3 (count (re-seq #"px-6 lg:px-12" html))))))
 
 (deftest member-sees-name-and-profile-link
   (let [html (render {:name "Alice" :avatar "/a.png" :href "/members/profile/me"})]

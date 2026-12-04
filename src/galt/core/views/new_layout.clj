@@ -16,16 +16,16 @@
 
 (def ^:private nav-link-active-classes
   ["relative" "flex" "items-center" "gap-2" "py-2" "text-sm" "font-semibold" "tracking-wide"
-   "text-primary" "transition-all" "duration-200" "after:content-['']" "after:absolute"
+   "text-primary-fixed" "transition-all" "duration-200" "after:content-['']" "after:absolute"
    "after:bottom-0" "after:left-0" "after:right-0" "after:h-[2px]"
-   "after:bg-primary-container" "after:rounded-full" "after:shadow-[0_0_10px_#f5c242]"])
+   "after:bg-primary" "after:rounded-full" "after:shadow-[0_0_10px_#f5c242]"])
 
 (def ^:private tab-classes
   ["flex" "flex-col" "items-center" "gap-1" "min-h-11" "text-text-muted"
    "hover:text-text-primary" "transition-colors"])
 
 (def ^:private page-container-classes
-  ["max-w-[1440px]" "mx-auto" "px-6" "lg:px-8"])
+  ["max-w-[1440px]" "mx-auto" "px-6" "lg:px-12"])
 
 (defn icon
   [classes name]
@@ -46,12 +46,12 @@
   []
   [:a {:class ["flex" "items-center" "gap-3" "group"] :href "/"}
    [:span {:class ["flex" "items-center" "justify-center" "w-8" "h-8" "rounded"
-                   "bg-surface-container-high" "border" "border-border-gold" "text-primary"
+                   "bg-surface-container-high" "border" "border-border-gold" "text-primary-fixed"
                    "font-headline-md" "text-headline-sm" "transition-transform" "duration-300"
                    "group-hover:scale-105" "shadow-[0_0_8px_rgba(245,194,66,0.2)]"]}
     "G"]
    [:div {:class ["flex" "flex-col" "leading-none"]}
-    [:span {:class ["font-headline-sm" "text-headline-sm" "font-semibold" "tracking-wider" "text-primary"]}
+    [:span {:class ["font-headline-sm" "text-headline-sm" "font-semibold" "tracking-wider" "text-primary-fixed"]}
      "GALT"]
     [:span {:class ["font-label-sm" "text-[9px]" "tracking-widest" "uppercase" "text-secondary"
                     "font-medium" "-mt-0.5"]}
@@ -63,12 +63,12 @@
     [:a (cond-> {:href href
                  :class (if active? nav-link-active-classes nav-link-classes)}
           active? (assoc :aria-current "page"))
-     (icon ["text-[18px]" (if active? "text-primary" "text-text-muted group-hover:text-primary")]
+     (icon ["text-[18px]" (if active? "text-primary-fixed" "text-text-muted group-hover:text-primary")]
            icon-name)
      [:span title]
      (when-not active?
        [:span {:class ["pointer-events-none" "absolute" "bottom-0" "left-1/2" "-translate-x-1/2"
-                       "h-[2px]" "w-0" "rounded-full" "bg-primary-container/80"
+                       "h-[2px]" "w-0" "rounded-full" "bg-primary/80"
                        "shadow-[0_0_8px_rgba(245,194,66,0.5)]" "transition-all" "duration-300"
                        "group-hover:w-full"]}])]))
 
@@ -81,7 +81,7 @@
             :title "Switch theme"
             :class ["flex" "items-center" "gap-1.5" "px-3" "py-1.5" "shrink-0" "cursor-pointer"
                     "rounded-full" "bg-surface-container" "border" "border-border-gold/40"
-                    "text-primary" "font-label-sm" "text-[11px]" "uppercase" "tracking-widest"
+                    "text-primary-fixed" "font-label-sm" "text-[11px]" "uppercase" "tracking-widest"
                     "font-semibold" "shadow-[0_0_10px_rgba(245,194,66,0.1)]"
                     "hover:border-border-gold/60" "hover:bg-surface-container-high"
                     "transition-all" "duration-300"]}
@@ -111,7 +111,7 @@
                       "group-hover:border-primary/60" "group-hover:scale-105"
                       "transition-all"]}
        (if (-> model :user :placeholder?)
-         (icon ["text-[18px]" "text-primary"] "person")
+         (icon ["text-[18px]" "text-primary-fixed"] "person")
          [:img {:class ["w-full" "h-full" "object-cover"]
                 :src (-> model :user :avatar)
                 :alt ""}])]
@@ -124,7 +124,7 @@
   (let [active? (current? model item)]
     [:a (cond-> {:href href
                  :class (if active?
-                          (conj tab-classes "relative" "text-primary"
+                          (conj tab-classes "relative" "text-primary-fixed"
                                 "drop-shadow-[0_0_8px_rgba(245,194,66,0.35)]")
                           tab-classes)}
           active? (assoc :aria-current "page"))
@@ -132,7 +132,7 @@
      [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wide"]} title]
      (when active?
        [:span {:class ["pointer-events-none" "absolute" "bottom-1" "w-5" "h-0.5"
-                       "bg-primary-container" "rounded-full"
+                       "bg-primary" "rounded-full"
                        "shadow-[0_0_10px_#f5c242,0_0_16px_rgba(245,194,66,0.45)]"]}])]))
 
 (defn- tab-bar
@@ -193,7 +193,7 @@
     [:script {:type "module"
               :src "https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.2/bundles/datastar.js"}]]
    [:body {:class ["bg-canvas-base" "text-on-surface" "font-body-md" "text-body-md"
-                   "min-h-screen" "flex" "flex-col" "selection:bg-primary-container"
+                   "min-h-screen" "flex" "flex-col" "selection:bg-primary"
                    "selection:text-canvas-base"]}
     (header model)
     (content (:content model))

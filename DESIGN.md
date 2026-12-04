@@ -1,209 +1,211 @@
 ---
-name: Sovereign Gold & Obsidian
+name: 'Sovereign Unified (Gold & Obsidian / Parchment)'
+description: 'Obsidian dark and warm parchment light design system for GALT Sovereign Curriculum Architecture.'
+version: 2.0.0
+generated: true
 colors:
-  background: '#131315'
-  border-gold: '#4e4635'
-  border-subtle: '#2a2a32'
-  canvas-base: '#0a0a0c'
-  error: '#ffb4ab'
-  error-container: '#93000a'
-  inverse-on-surface: '#313032'
-  inverse-primary: '#785a00'
-  inverse-surface: '#e5e1e4'
-  on-background: '#e5e1e4'
-  on-error: '#690005'
-  on-error-container: '#ffdad6'
+  primary: '#f5c242'
   on-primary: '#3f2e00'
-  on-primary-container: '#6b5000'
-  on-primary-fixed: '#251a00'
-  on-primary-fixed-variant: '#5b4300'
-  on-secondary: '#412d00'
-  on-secondary-container: '#543b00'
-  on-secondary-fixed: '#261900'
-  on-secondary-fixed-variant: '#5d4200'
-  on-surface: '#e5e1e4'
-  on-surface-variant: '#d2c5ae'
-  on-tertiary: '#323200'
-  on-tertiary-container: '#575700'
-  on-tertiary-fixed: '#1d1d00'
-  on-tertiary-fixed-variant: '#494900'
-  outline: '#9b8f7b'
-  outline-variant: '#4e4635'
-  primary: '#ffe2a6'
-  primary-container: '#f5c242'
-  primary-fixed: '#ffdf9b'
+  primary-hover: '#ffe2a6'
+  primary-container: '#3b2d0b'
+  on-primary-container: '#ffe2a6'
+  primary-fixed: '#ffe2a6'
   primary-fixed-dim: '#f2bf40'
+  on-primary-fixed: '#d9d8d3'
+  on-primary-fixed-variant: '#5b4300'
+  inverse-primary: '#785a00'
   secondary: '#fbbc2b'
+  on-secondary: '#dbd8cf'
   secondary-container: '#dca100'
+  on-secondary-container: '#543b00'
   secondary-fixed: '#ffdea4'
   secondary-fixed-dim: '#fbbc2b'
-  status-error: '#ff453a'
-  surface: '#131316'
-  surface-bright: '#39393b'
-  surface-container: '#1f1f22'
-  surface-container-high: '#2a2a2c'
-  surface-container-highest: '#353438'
-  surface-container-low: '#1c1b1d'
-  surface-container-lowest: '#0e0e11'
-  surface-dim: '#131315'
-  surface-high: '#2a2a2d'
-  surface-tint: '#f2bf40'
-  surface-variant: '#353437'
+  on-secondary-fixed: '#261900'
+  on-secondary-fixed-variant: '#5d4200'
   tertiary: '#eded00'
+  on-tertiary: '#323200'
   tertiary-container: '#d0d000'
+  on-tertiary-container: '#575700'
   tertiary-fixed: '#eaea00'
   tertiary-fixed-dim: '#cdcd00'
-  text-muted: '#9e9ea8'
+  on-tertiary-fixed: '#1d1d00'
+  on-tertiary-fixed-variant: '#494900'
+  accent: '#f5c242'
+  neutral: '#131316'
+  canvas-base: '#0a0a0c'
+  background: '#131315'
+  on-background: '#757274'
+  surface: '#131316'
+  on-surface: '#e5e1e4'
+  on-surface-variant: '#d2c5ae'
+  surface-dim: '#131315'
+  surface-bright: '#39393b'
+  surface-variant: '#353437'
+  surface-tint: '#f2bf40'
+  surface-container-lowest: '#0e0e11'
+  surface-container-low: '#1b1b1e'
+  surface-container: '#1f1f22'
+  surface-high: '#2a2a2d'
+  surface-container-high: '#2a2a2c'
+  surface-container-highest: '#353438'
+  inverse-surface: '#e5e1e4'
+  inverse-on-surface: '#313032'
   text-primary: '#f5f5f7'
+  text-secondary: '#d2c5ae'
+  text-muted: '#9e9ea8'
+  border: '#2a2a32'
+  border-subtle: '#2a2a32'
+  border-gold: '#4e4635'
+  outline: '#9b8f7b'
+  outline-variant: '#4e4635'
+  error: '#ffb4ab'
+  on-error: '#690005'
+  error-container: '#93000a'
+  on-error-container: '#ffdad6'
+  status-error: '#ff453a'
+  success: '#10b981'
+light:
+  canvas-base: '#faf9f5'
+  background: '#faf9f5'
+  surface: '#ffffff'
+  on-surface: '#1a1a1e'
+  on-surface-variant: '#9c9c9f'
+  surface-container-lowest: '#f4f4f0'
+  surface-container-low: '#ffffff'
+  surface-container: '#f8f7f3'
+  surface-container-high: '#f8f7f3'
+  surface-container-highest: '#eeeeea'
+  primary: '#1b1b1f'
+  on-primary: '#ffffff'
+  primary-container: '#fff5e0'
+  on-primary-container: '#7c5800'
+  primary-fixed: '#7c5800'
+  secondary: '#7c5800'
+  secondary-container: '#fec24a'
+  text-primary: '#1a1a1e'
+  text-secondary: '#44444a'
+  text-muted: '#78767b'
+  border: '#e2e0d8'
+  border-subtle: '#dcdad2'
+  border-gold: '#e2e0d8'
 typography:
-  display-lg:
-    fontFamily: 'Playfair Display, serif'
-    fontSize: 56px
-    fontWeight: '600'
-    lineHeight: 64px
-    letterSpacing: -0.02em
-  display-lg-mobile:
-    fontFamily: 'Playfair Display, serif'
-    fontSize: 36px
-    fontWeight: '600'
-    lineHeight: 44px
-    letterSpacing: -0.01em
-  headline-lg:
-    fontFamily: 'Playfair Display, serif'
-    fontSize: 32px
-    fontWeight: '600'
-    lineHeight: 40px
-  headline-md:
-    fontFamily: 'Playfair Display, serif'
-    fontSize: 21.5px
-    fontWeight: '600'
-    lineHeight: 28px
-  headline-sm:
-    fontFamily: 'Plus Jakarta Sans, sans-serif'
-    fontSize: 24px
-    fontWeight: '600'
-    lineHeight: 32px
-  body-lg:
-    fontFamily: 'Plus Jakarta Sans, sans-serif'
-    fontSize: 16.5px
-    fontWeight: '400'
-    lineHeight: 25px
-  body-md:
-    fontFamily: 'Plus Jakarta Sans, sans-serif'
-    fontSize: 16px
-    fontWeight: '400'
-    lineHeight: 24px
-  body-sm:
-    fontFamily: 'Plus Jakarta Sans, sans-serif'
-    fontSize: 14px
-    fontWeight: '400'
-    lineHeight: 20px
-  label-md:
-    fontFamily: 'JetBrains Mono, monospace'
-    fontSize: 14.5px
-    fontWeight: '500'
-    lineHeight: 20px
-    letterSpacing: 0.05em
-  label-sm:
-    fontFamily: 'JetBrains Mono, monospace'
-    fontSize: 13px
-    fontWeight: '600'
-    lineHeight: 18px
-    letterSpacing: 0.06em
+  display-lg: {fontFamily: 'Playfair Display', fontSize: 56px, fontWeight: 600, lineHeight: 64px, letterSpacing: -0.02em}
+  display-lg-mobile: {fontFamily: 'Playfair Display', fontSize: 32px, fontWeight: 600, lineHeight: 40px, letterSpacing: -0.01em}
+  headline-lg: {fontFamily: 'Playfair Display', fontSize: 32px, fontWeight: 600, lineHeight: 40px}
+  headline-md: {fontFamily: 'Playfair Display', fontSize: 21.5px, fontWeight: 600, lineHeight: 28px}
+  headline-sm: {fontFamily: 'Plus Jakarta Sans', fontSize: 24px, fontWeight: 600, lineHeight: 32px}
+  body-lg: {fontFamily: 'Plus Jakarta Sans', fontSize: 16.5px, fontWeight: 400, lineHeight: 25px}
+  body-md: {fontFamily: 'Plus Jakarta Sans', fontSize: 16px, fontWeight: 400, lineHeight: 24px}
+  body-sm: {fontFamily: 'Plus Jakarta Sans', fontSize: 14px, fontWeight: 400, lineHeight: 20px}
+  label-md: {fontFamily: 'JetBrains Mono', fontSize: 14.5px, fontWeight: 500, lineHeight: 20px, letterSpacing: 0.05em}
+  label-sm: {fontFamily: 'JetBrains Mono', fontSize: 13px, fontWeight: 600, lineHeight: 18px, letterSpacing: 0.06em}
 rounded:
-  DEFAULT: 0.125rem
-  lg: 0.25rem
-  xl: 0.5rem
-  full: 9999px
+  sm: 2px
+  DEFAULT: 4px
+  md: 6px
+  lg: 8px
+  xl: 12px
+  full: 12px
 spacing:
-  gutter: 1.5rem
-  gutter-mobile: 0.75rem
-  margin: 2rem
-  margin-mobile: 1rem
-  space-xs: 0.25rem
-  space-sm: 0.5rem
-  space-md: 1rem
-  space-lg: 1.5rem
-  space-xl: 2.5rem
+  unit: 8px
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 40px
+  gutter: 24px
+  gutter-mobile: 12px
+  margin: 32px
+  margin-mobile: 16px
+motion:
+  fast: 150ms ease-out
+  standard: 250ms ease-in-out
 ---
 
-> **Design source:** the Google Stitch project `4874504084648683745`, screens
-> "Learn Admin - Studio" (`node_ba925a49da314d04b8c21369443f9a30`) and
-> "Learn Admin - Edit Lesson" (`node_77e29203665745018e67dc47449a5c11`). The
-> screens win when this document disagrees with them. Re-extract the tokens with
-> `scripts/design-sync.bb`; see `docs/design-sync.md`.
+# Design System Specification
 
-## Brand & Style
-
-This design system establishes a high-contrast aesthetic that merges the classical heritage of Austrian economics with cutting-edge sovereign technology. Crafted for institutional actors, capital allocators, and individualists building decentralized infrastructure, the visual language balances unyielding digital autonomy with bespoke private-banking pedigree.
-
-The design movement combines **Minimalism** with an **Architectural High-Contrast** baseline:
-- Matte obsidian planes and dense charcoal substrates provide an uncompromising foundation.
-- Fine, laser-sharp Austrian gold elements serve as structural dividers, key focus rings, and status beacons.
-- Restraint rules: gold is an instrument of precision, not sheer decoration. Surfaces emphasize darkness, depth, and spatial discipline to yield absolute focus and gravitas.
+## Overview
+Obsidian dark and warm parchment light design system for GALT Sovereign Curriculum Architecture. The interface pairs deep obsidian surfaces (`#0a0a0c` canvas, `#131316`–`#2a2a2c` surface containers) with warm gold accents (`#ffe2a6`, `#f5c242`, `#fbbc2b`) in dark mode, and warm archival parchment (`#faf9f5` canvas, `#ffffff` cards) with deep bronze-gold (`#7c5800`) and obsidian ink (`#1b1b1f`) in light mode.
 
 ## Colors
+- **Primary**: `#f5c242` (Dark) / `#1b1b1f` (Light)
+- **On-Primary**: `#3f2e00` (Dark) / `#ffffff` (Light)
+- **Primary Fixed (Text/Icon Gold)**: `#ffe2a6` (Dark) / `#7c5800` (Light)
+- **Primary Container (Tonal)**: `#3b2d0b` (Dark) / `#fff5e0` (Light)
+- **Secondary**: `#fbbc2b` (Dark) / `#7c5800` (Light)
+- **Canvas Base**: `#0a0a0c` (Dark) / `#faf9f5` (Light)
+- **Surface**: `#131316` (Dark) / `#ffffff` (Light)
+- **Accent**: `#f5c242`
 
-The palette is engineered exclusively for an immersive, zero-fatigue dark experience.
-
-- **Background & Canvas:** Pure obsidian (`#0A0A0C`) grounds the main viewport, while deep structured container panels rest at `#121215` and `#1A1A1E`. Interactive hover elevations peak at `#222228`.
-- **Primary & Accentuation:** `#F5C242` acts as the principal brand signifier—representing sound money, value custody, and active intent. Secondary gold (`#E5A910`) governs steady state indicators and borders, while `#FDFD00` is reserved strictly for high-voltage notifications, system alerts, and active cryptographic transaction states.
-- **Neutrals & Text:** Pure stark contrast text rests at `#F5F5F7`, secondary metadata and sub-captions render at `#9E9EA8`, and inactive states/borders dissolve cleanly into `#2A2A32`.
+### Color Palette (Obsidian Dark & Parchment Light)
+| Role | Token | Dark Hex | Light Hex | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| Primary Brand | `colors.primary` | `#f5c242` | `#1b1b1f` | Primary CTA button fills, active filter pills, progress bars, active nav underline |
+| On-Primary | `colors.on-primary` | `#3f2e00` | `#ffffff` | High-contrast text on `primary` surfaces |
+| Primary Fixed | `colors.primary-fixed` | `#ffe2a6` | `#7c5800` | Champagne gold text, wordmark, icons, checkmarks, and button hover highlights |
+| Primary Container | `colors.primary-container` | `#3b2d0b` | `#fff5e0` | Tonal gold containers and subtle highlight fills |
+| On-Primary Container | `colors.on-primary-container` | `#ffe2a6` | `#7c5800` | Text and icons inside `primary-container` surfaces |
+| Secondary | `colors.secondary` | `#fbbc2b` | `#7c5800` | Auxiliary badges, icons, secondary status highlights |
+| Canvas Base | `colors.canvas-base` | `#0a0a0c` | `#faf9f5` | Main viewport canvas background |
+| Surface | `colors.surface` | `#131316` | `#ffffff` | Base surface and form containers |
+| Surface Container Lowest | `colors.surface-container-lowest` | `#0e0e11` | `#f4f4f0` | Recessed media wells, footer, sub-navigation bar |
+| Surface Container Low | `colors.surface-container-low` | `#1b1b1e` | `#ffffff` | Primary cards, hero banners, module headers |
+| Surface Container | `colors.surface-container` | `#1f1f22` | `#f8f7f3` | Stat tiles, metadata chips, filter pills |
+| Surface Container High | `colors.surface-container-high` | `#2a2a2c` | `#f8f7f3` | Secondary buttons, elevated interactive rows |
+| Surface Container Highest | `colors.surface-container-highest` | `#353438` | `#eeeeea` | Progress bar tracks, hover fills |
+| Primary Text | `colors.text-primary` | `#f5f5f7` | `#1a1a1e` | Headings, primary readable content |
+| On-Surface Variant | `colors.on-surface-variant` | `#d2c5ae` | `#44444a` | Subtitles, treatise body copy, metadata labels |
+| Muted Text | `colors.text-muted` | `#9e9ea8` | `#78767b` | Helper text, inactive navigation items, placeholders |
+| Border Subtle | `colors.border-subtle` | `#2a2a32` | `#dcdad2` | Hairline dividers, header/footer borders |
+| Border Gold | `colors.border-gold` | `#4e4635` | `#e2e0d8` | Warm card borders, badge outlines |
+| Status Error | `colors.status-error` | `#ff453a` | `#ff453a` | Destructive actions, negative comparison indicators |
+| Success | `colors.success` | `#10b981` | `#10b981` | Positive status confirmation |
 
 ## Typography
+- **Display & Editorial Headline Font**: Playfair Display
+- **UI Headline & Body Font**: Plus Jakarta Sans
+- **Label & Telemetry Font**: JetBrains Mono
 
-The typographic hierarchy delivers an intentional juxtaposition:
-1. **Editorial Authority (Playfair Display):** Used for significant headers, portfolio balances, and institutional milestones. It invokes the classical liberal tradition of sound money and the intellectual heritage of Vienna and the Enlightenment.
-2. **Operational Ergonomics (Plus Jakarta Sans):** Drives all analytical workflows, UI copy, and body narratives. Highly legible across extreme pixel densities with neutral geometric purity.
-3. **Cryptographic Rigor (JetBrains Mono):** Drives transactional hashes, Bitcoin values, status tags, block heights, and telemetry parameters to emphasize mechanical verifiability.
+### Typography Scale
+| Level | Font Family | Size | Weight | Line Height | Usage |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Display LG | Playfair Display | 56px | 600 | 64px | Hero metrics and studio page titles |
+| Display LG Mobile | Playfair Display | 32px | 600 | 40px | Mobile hero metrics and compact display headers |
+| Headline LG | Playfair Display | 32px | 600 | 40px | Featured treatise titles, section headings |
+| Headline SM | Plus Jakarta Sans | 24px | 600 | 32px | Module headers, footer wordmark, sub-section titles |
+| Headline MD | Playfair Display | 21.5px | 600 | 28px | Lesson card titles, stat values |
+| Body LG | Plus Jakarta Sans | 16.5px | 400 | 25px | Longform treatise paragraphs |
+| Body MD | Plus Jakarta Sans | 16px | 400 | 24px | Standard descriptions, card summaries |
+| Body SM | Plus Jakarta Sans | 14px | 400 | 20px | Compact metadata descriptions, table cells |
+| Label MD | JetBrains Mono | 14.5px | 500 | 20px | Uppercase button labels, module progress counters |
+| Label SM | JetBrains Mono | 13px | 600 | 18px | Filter pills, telemetry tags, table headers |
 
 ## Layout & Spacing
-
-The layout model is anchored on an 8pt architectural rhythm using a fluid 12-column grid on desktop and a compact 4-column structure on mobile devices:
-
-- **Desktop (1024px+):** Max-width containment at 1440px with generous margins (`margin: 2rem`) and distinct column gutters (`gutter: 1.5rem`) allowing dense multi-pane financial charts and transaction streams to sit without cognitive strain.
-- **Tablet (768px - 1023px):** Adapts to an 8-column layout, collapsing peripheral telemetry into collapsible off-canvas sheets.
-- **Mobile / PWA (<768px):** Zero-waste margins (`margin-mobile: 1rem`) with a fixed bottom-anchored haptic navigation zone. Primary sovereign metrics sit top-level, while data grids reflow into vertically stacked card units.
+- **Desktop Container**: `max-w-[1440px]` for navigation/studio shells and `max-w-7xl` for curriculum views, with `px-6 lg:px-8` or `lg:px-12` horizontal padding.
+- **Mobile Margins**: `16px` (`margin-mobile`) with `12px` (`gutter-mobile`) gaps.
+- **Spacing Tokens**: `space-xs: 4px`, `space-sm: 8px`, `space-md: 16px`, `space-lg: 24px`, `space-xl: 40px`, `gutter: 24px`, `margin: 32px`.
 
 ## Elevation & Depth
-
-Visual hierarchy rejects blurry dropshadows in favor of **structural borders and tonal stratification**:
-
-- **Layer 0 (Canvas):** Flat obsidian `#0A0A0C`.
-- **Layer 1 (Cards & Structural Frames):** Matte charcoal `#121215` enclosed in crisp 1px borders colored `#2A2A32`.
-- **Layer 2 (Active Panels / Modals):** Elevated substrate `#1A1A1E` framed by an ultra-thin 1px gold hairline border (`rgba(245, 194, 66, 0.35)`).
-- **Luminosity (Status & Accents):** Soft amber and gold halos (`box-shadow: 0 0 16px rgba(245, 194, 66, 0.15)`) accompany active sovereign beacons, verification badges, and primary key states, communicating computational vitality against dead-black darkness.
+- **Tonal Layers**: Hierarchy relies primarily on stepped obsidian surfaces (`canvas-base` -> `surface-container-low` -> `surface-container` -> `surface-container-high`) paired with `border-subtle` or `border-gold` hairlines.
+- **Ambient Shadows & Gold Glows**: Featured cards and primary CTAs use deep ambient shadows (`shadow-[0_4px_24px_rgba(0,0,0,0.6)]`) and subtle gold glows (`shadow-[0_0_16px_rgba(245,194,66,0.3)]`) in dark mode, softening to crisp light shadows (`rgba(0,0,0,0.04)`) in parchment mode.
+- **Glassmorphism**: Fixed headers and floating image badges use `backdrop-blur-xl` / `backdrop-blur-md` over translucent surface fills.
 
 ## Shapes
+- **Sharp Architectural Radii**: Controls and containers favor crisp, restrained corners (`DEFAULT: 2px`, `lg: 4px`, `xl: 8px`, `full: 12px`), while pill badges and avatars explicitly apply `rounded-full` where circular or capsule geometry is intended.
 
-The design system enforces architectural firmness through **Soft (0.25rem)** geometric radiuses:
-- Base cards, data containers, button elements, and dialogs utilize an authoritative, barely-softened 4px (`0.25rem`) corner radius.
-- Badges, status nodes, and sovereign crypto pill tags employ a full rounded loop (`rounded-full`) to delineate system indicators from structural, sharp-cornered interactive surfaces.
-- All form inputs retain the signature 4px radius with razor-sharp focus bounds.
+## Motion & Micro-interaction
+- **Fast (`150ms ease-out`)**: Button hover states, focus rings, and theme toggle transitions.
+- **Standard (`250ms ease-in-out`)**: Surface transitions, progress bar fills, and tab switches.
 
-## Components
+## Voice & Content Strategy
+- **Clarity First**: Use concise, uppercase monospace labels for metadata and action controls (`Resume Lesson`, `Review Article`, `Publish Changes`).
+- **Consistent Terminology**: Post-lesson assessments are called **Quiz** (not Exam), and legacy OBJ token awards are omitted.
 
-### Buttons
-- **Primary Sovereign:** Solid `#F5C242` gold surface, `#0A0A0C` high-contrast typography in bold sans-serif, 4px border radius. Hover introduces a subtle warm glow (`box-shadow: 0 0 12px rgba(245, 194, 66, 0.35)`).
-- **Secondary (Ghost Obsidian):** Transparent base with a 1px border in `#2A2A32` transitioning to `#E5A910` on hover, paired with `#F5F5F7` text.
-- **Destructive/Critical:** Matte black fill with crisp crimson hairline border (`#FF453A`) and muted crimson text.
+## Do's and Don'ts
+- **Do**: Use semantic surface, gold-border, and typography tokens across both Obsidian Dark and Parchment Light modes.
+- **Don't**: Reintroduce OBJ reward badges or mismatched slate-navy surfaces.
 
-### Sovereign Badges & Chips
-- Monospaced JetBrains Mono typography at `label-sm` with letter spacing.
-- Bound in 1px borders (`rgba(245, 194, 66, 0.3)`) over `#1A1A1E`.
-- Integrated pulsing 6px gold/amber micro-LED dot indicators indicating live node status or on-chain finality.
-
-### Cards & Data Panels
-- High-contrast charcoal surfaces (`#121215` / `#1A1A1E`) bound by 1px subtle divider lines (`#2A2A32`).
-- Modular header areas that display classical serif values stacked directly above monospaced micro-captions.
-
-### Form Inputs
-- Background `#0E0E11` with a restful 1px border of `#222228`.
-- Focus state: Instantly transitions border to `#F5C242` accompanied by a 1px subtle inner hairline, completely free of generic browser outlines.
-
-### Checkboxes & Radio Controls
-- Geometric square and circular frames with sharp definition; selected states fill with `#F5C242` and display pitch-black `#0A0A0C` vector check indicators.
-
-### Mobile Navigation (PWA)
-- Bottom-docked translucent obsidian bar (`rgba(10, 10, 12, 0.85)` with `backdrop-filter: blur(16px)`).
-- 1px top border of `#2A2A32` with gold indicators marking the current sovereign workspace.
+## Component Guidelines
+- **Buttons**: Primary CTAs use `bg-primary hover:bg-primary-hover text-on-primary font-label-md uppercase tracking-wider rounded-lg`. Secondary buttons use `bg-surface-container-high hover:bg-surface-container-highest border border-border-gold/30 text-text-primary rounded-lg`.
+- **Cards**: Content cards use `bg-surface-container-low border border-border-gold/30 rounded-xl`.
+- **Inputs**: Form fields use `bg-surface-container-lowest border border-border-subtle focus:border-border-gold text-on-surface rounded`.
