@@ -6,6 +6,8 @@
             [galt.learn.adapters.curriculum :as curriculum]
             [galt.learn.adapters.handlers :as handlers]
             [galt.learn.domain.lesson-repository :as repo]
+            [galt.learn.domain.curriculum-repository :as curriculum-repo]
+            [galt.learn.domain.module-repository :as module-repo]
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
@@ -130,8 +132,51 @@
            (take limit)))
     (count-lessons [_] (count @rows))))
 
+(defn- fake-module-repo
+  [modules]
+  (reify module-repo/ModuleRepository
+    (add-module [_ module lesson-ids]
+      (let [saved (assoc module :lesson-ids lesson-ids :lessons [])]
+        (swap! modules conj saved)
+        saved))
+    (find-module-by-id [_ id] (first (filter #(= id (:id %)) @modules)))
+    (update-module [_ id attrs lesson-ids]
+      (let [updated (merge (first (filter #(= id (:id %)) @modules)) attrs {:lesson-ids lesson-ids})]
+        (swap! modules (fn [ms] (map #(if (= id (:id %)) updated %) ms)))
+        updated))
+    (delete-module [_ id] (swap! modules (fn [ms] (remove #(= id (:id %)) ms))) nil)
+    (list-modules [_ _] @modules)
+    (count-modules [_] (count @modules))
+    (module-titles-by-lesson [_ lesson-ids]
+      (into {}
+            (for [module @modules
+                  lesson (:lessons module)
+                  :when (contains? (set lesson-ids) (:id lesson))]
+              [(:id lesson) [(:title module)]])))))
+
+(defn- fake-curriculum-repo
+  [curricula]
+  (reify curriculum-repo/CurriculumRepository
+    (add-curriculum [_ curriculum module-ids]
+      (let [saved (assoc curriculum :module-ids module-ids :modules [])]
+        (swap! curricula conj saved)
+        saved))
+    (find-curriculum-by-id [_ id] (first (filter #(= id (:id %)) @curricula)))
+    (update-curriculum [_ id attrs module-ids]
+      (let [updated (merge (first (filter #(= id (:id %)) @curricula)) attrs {:module-ids module-ids})]
+        (swap! curricula (fn [cs] (map #(if (= id (:id %)) updated %) cs)))
+        updated))
+    (delete-curriculum [_ id] (swap! curricula (fn [cs] (remove #(= id (:id %)) cs))) nil)
+    (list-curricula [_ {:keys [limit offset] :or {limit 5 offset 0}}]
+      (->> @curricula
+           (sort-by :created-at (fn [a b] (compare b a)))
+           (drop offset)
+           (take limit)))
+    (count-curricula [_] (count @curricula))))
+
 (defn- app-handler
-  [rows]
+  ([rows] (app-handler rows (atom []) (atom [])))
+  ([rows modules curricula]
   (let [store (memory/memory-store)
         deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] nil))
               :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
@@ -140,12 +185,21 @@
               :with-new-layout web-helpers/with-new-layout
               :curriculum curriculum/load-curriculum
               :lesson-repo (lesson-repo rows)
+              :module-repo (fake-module-repo modules)
+              :curriculum-repo (fake-curriculum-repo curricula)
+              :asset-key identity
               :gen-uuid random-uuid
               :galt-url "http://localhost:8081"}]
     {:handler (core-routes/handler store
                                    (learn-routes/router deps)
                                    {:max-upload-bytes 1048576})
-     :store store}))
+     :store store})))
+
+(defn- full-page*
+  [path session {:keys [lessons modules curricula]} request]
+  (let [{:keys [handler store]} (app-handler lessons modules curricula)]
+    (ss/write-session store "test-session" session)
+    (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"}))))
 
 (defn- full-page
   ([path session] (full-page path session (atom []) (mock/request :get path)))
@@ -373,3 +427,98 @@
         {:keys [status]} (full-page (str "/learn/admin/lesson/" (:id row) "/preview")
                                     {:user-id 1} (atom [row]))]
     (is (= 302 status))))
+
+
+(defn- content-params
+  ([] (content-params {}))
+  ([overrides]
+   (merge {:title "Sound Architecture" :summary "Bitcoin basics"
+           :topics "Bitcoin, Scarcity" :content "# Body"}
+          overrides)))
+
+(defn- stored-content
+  [id title]
+  {:id id :title title :summary "Summary" :topics ["Bitcoin"]
+   :publish-at (java.time.LocalDateTime/of 2026 1 1 0 0) :created-at (java.time.LocalDateTime/of 2026 1 1 0 0)})
+
+(deftest modules-and-curricula-are-created
+  (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])}
+        {:keys [status headers]} (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                                             (mock/request :post "/learn/admin/module" (content-params)))
+        module-id (:id (first @(:modules state)))]
+    (is (= 303 status))
+    (is (str/includes? (get headers "Location") (str "/learn/admin/module/" module-id "/edit?saved=1")))
+    (is (= "Sound Architecture" (:title (first @(:modules state)))))
+    (is (= ["Bitcoin" "Scarcity"] (:topics (first @(:modules state))))))
+  (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])}
+        {:keys [status headers]} (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                                             (mock/request :post "/learn/admin/curriculum"
+                                                           (content-params {:title "Foundational"})))]
+    (is (= 303 status))
+    (is (str/includes? (get headers "Location") "/learn/admin/curriculum/"))
+    (is (= "Foundational" (:title (first @(:curricula state)))))))
+
+(deftest module-requires-a-summary
+  (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])}
+        {:keys [status body]} (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                                          (mock/request :post "/learn/admin/module"
+                                                        (content-params {:summary ""})))]
+    (is (= 422 status))
+    (is (str/includes? body "Summary must be 1 to 320 characters."))))
+
+(deftest studio-shows-modules-and-curricula
+  (let [lesson-id (random-uuid)
+        state {:lessons (atom [(assoc (stored-lesson 1) :id lesson-id)])
+               :modules (atom [(assoc (stored-content (random-uuid) "Sound Architecture")
+                                      :lessons [{:id lesson-id :title "Lesson 1"
+                                                 :publish-at (java.time.LocalDateTime/of 2026 1 1 0 0)}])])
+               :curricula (atom [(stored-content (random-uuid) "Foundational Praxeology")])}
+        {:keys [status body]} (full-page* "/learn/admin" {:user-id 1 :admin true} state
+                                          (mock/request :get "/learn/admin"))]
+    (is (= 200 status))
+    (is (str/includes? body "Sound Architecture"))
+    (is (str/includes? body "Foundational Praxeology"))
+    (is (str/includes? body "/learn/admin/module/new"))
+    (is (str/includes? body "/learn/admin/curriculum/new"))))
+
+(deftest modules-expand-after-three
+  (let [state {:lessons (atom [])
+               :modules (atom (map #(stored-content (random-uuid) (str "Module " %)) (range 1 5)))
+               :curricula (atom [])}
+        {:keys [body]} (full-page* "/learn/admin" {:user-id 1 :admin true} state
+                                   (mock/request :get "/learn/admin"))]
+    (is (str/includes? body "Show all (4)"))
+    (is (str/includes? body "<details"))))
+
+(deftest curricula-are-paginated
+  (let [state {:lessons (atom [])
+               :modules (atom [])
+               :curricula (atom (map #(stored-content (random-uuid) (str "Curriculum " %)) (range 1 7)))}
+        {:keys [body]} (full-page* "/learn/admin" {:user-id 1 :admin true} state
+                                   (mock/request :get "/learn/admin"))]
+    (is (str/includes? body "Page 1 of 2"))
+    (is (str/includes? body "curricula-page=2"))))
+
+(deftest module-publish-and-delete
+  (let [id (random-uuid)
+        state {:lessons (atom [])
+               :modules (atom [(assoc (stored-content id "Sound Architecture")
+                                      :publish-at nil
+                                      :created-at (java.time.LocalDateTime/of 2026 1 1 0 0))])
+               :curricula (atom [])}
+        {:keys [status headers]} (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                                             (mock/request :post (str "/learn/admin/module/" id "/publish")
+                                                           {:publish-timing "immediate"}))]
+    (is (= 303 status))
+    (is (str/includes? (get headers "Location") "/learn/admin?saved=1"))
+    (is (some? (:publish-at (first @(:modules state))))))
+  (let [id (random-uuid)
+        state {:lessons (atom [])
+               :modules (atom [(stored-content id "Sound Architecture")])
+               :curricula (atom [])}
+        {:keys [status headers]} (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                                             (mock/request :post (str "/learn/admin/module/" id)
+                                                           {:_method "DELETE"}))]
+    (is (= 303 status))
+    (is (str/includes? (get headers "Location") "/learn/admin?deleted=1"))
+    (is (empty? @(:modules state)))))

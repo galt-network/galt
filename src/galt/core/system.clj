@@ -73,6 +73,8 @@
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
    [galt.learn.adapters.curriculum :refer [load-curriculum]]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
+   [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
+                                                             new-db-module-repository]]
    [galt.members.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
    [galt.payments.domain.payment-gateway :as pg]
@@ -210,6 +212,18 @@
      :lesson
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-lesson-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :module
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-module-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :curriculum
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-curriculum-repository (:db-access config)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -449,6 +463,8 @@
            {:group-repo (ds/ref [:storage :group])
             :post-repo (ds/ref [:storage :post])
             :lesson-repo (ds/ref [:storage :lesson])
+            :module-repo (ds/ref [:storage :module])
+            :curriculum-repo (ds/ref [:storage :curriculum])
             :location-repo (ds/ref [:storage :location])}}
 
      :list-groups-use-case
@@ -604,6 +620,8 @@
                :invitation-repo (config :invitation-repo)
                :post-repo (config :post-repo)
                :lesson-repo (config :lesson-repo)
+               :module-repo (config :module-repo)
+               :curriculum-repo (config :curriculum-repo)
                :event-repo (config :event-repo)
                :comment-repo (config :comment-repo)
                :search-repo (config :search-repo)

@@ -1,0 +1,100 @@
+(ns galt.learn.domain.use-cases.content-form
+  (:require [clojure.string :as str]
+            [galt.learn.domain.curriculum-repository :as cr]
+            [galt.learn.domain.module-repository :as mr]
+            [galt.learn.domain.use-cases.lesson-form :as lesson-form]))
+
+(defn parse-form
+  [params]
+  {:title (str/trim (str (:title params)))
+   :summary (str/trim (str (:summary params)))
+   :topics (lesson-form/normalize-topics (:topics params))
+   :content (:content params)
+   :thumbnail-key (:thumbnail-key params)})
+
+(defn validate
+  [{:keys [title summary topics content]}]
+  (cond-> []
+    (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
+    (not (<= 1 (count summary) 320)) (conj "Summary must be 1 to 320 characters.")
+    (> (count topics) 12) (conj "A Module or Curriculum can have at most 12 topics.")
+    (some #(> (count %) 30) topics) (conj "A Topic must be at most 30 characters.")
+    (> (count (str content)) 200000) (conj "Content must be at most 200000 characters.")))
+
+(defn- ids
+  [value]
+  (->> (cond-> value (string? value) vector)
+       (keep parse-uuid)
+       vec))
+
+(defn ordered-ids
+  [params checked-key order-key]
+  (let [checked (set (ids (get params checked-key)))
+        order (ids (get params order-key))]
+    (->> (concat order (ids (get params checked-key)))
+         (filter checked)
+         (distinct)
+         vec)))
+
+(defn move-order
+  [params move order]
+  (let [[id direction] (str/split (str move) #":")
+        id (parse-uuid (str id))
+        index (.indexOf ^java.util.List order id)
+        target (if (= direction "up") (dec index) (inc index))]
+    (if (or (neg? index) (neg? target) (>= target (count order)))
+      order
+      (-> order
+          (assoc index (nth order target))
+          (assoc target (nth order index))))))
+
+(defn top-topics
+  "The three most common topics among items, by count then alphabetically."
+  [items]
+  (->> items
+       (mapcat :topics)
+       (map str/lower-case)
+       frequencies
+       (sort-by (fn [[topic n]] [(- n) topic]))
+       (take 3)
+       (mapv first)))
+
+(defn- finish
+  [errors result-fn]
+  (if (seq errors)
+    [:error nil errors]
+    [:ok (result-fn) nil]))
+
+(defn create-module
+  [{:keys [module-repo]} params publish-at]
+  (let [module (parse-form params)]
+    (finish (validate module)
+            #(mr/add-module module-repo (assoc module :publish-at publish-at)
+                           (ordered-ids params :lesson-ids :lesson-order)))))
+
+(defn update-module
+  [{:keys [module-repo]} id params publish-at]
+  (let [module (parse-form params)
+        lesson-ids (-> params
+                       (ordered-ids :lesson-ids :lesson-order)
+                       (cond-> (:move params) (move-order (:move params))))]
+    (finish (validate module)
+            #(do (mr/update-module module-repo id (assoc module :publish-at publish-at) lesson-ids)
+                 (assoc module :id id :lesson-ids lesson-ids)))))
+
+(defn create-curriculum
+  [{:keys [curriculum-repo]} params publish-at]
+  (let [curriculum (parse-form params)]
+    (finish (validate curriculum)
+            #(cr/add-curriculum curriculum-repo (assoc curriculum :publish-at publish-at)
+                               (ordered-ids params :module-ids :module-order)))))
+
+(defn update-curriculum
+  [{:keys [curriculum-repo]} id params publish-at]
+  (let [curriculum (parse-form params)
+        module-ids (-> params
+                       (ordered-ids :module-ids :module-order)
+                       (cond-> (:move params) (move-order (:move params))))]
+    (finish (validate curriculum)
+            #(do (cr/update-curriculum curriculum-repo id (assoc curriculum :publish-at publish-at) module-ids)
+                (assoc curriculum :id id :module-ids module-ids)))))

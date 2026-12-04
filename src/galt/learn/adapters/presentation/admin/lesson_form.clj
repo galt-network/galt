@@ -4,33 +4,33 @@
     [charred.api :as charred]
     [galt.core.views.new-layout :refer [icon]]))
 
-(def ^:private input-classes
+(def input-classes
   ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle" "text-on-surface"
    "font-body-md" "text-body-md" "px-4" "py-3" "rounded" "focus:outline-none"
    "focus:border-border-gold" "transition-all"])
 
-(def ^:private label-classes
+(def label-classes
   ["flex" "items-center" "justify-between" "font-label-sm" "text-label-sm" "uppercase"
    "tracking-wider" "text-on-surface-variant"])
 
-(def ^:private button-secondary
+(def button-secondary
   ["px-4" "py-2" "rounded" "bg-surface-container-high" "hover:bg-surface-container-highest"
    "border" "border-border-gold/30" "text-text-primary" "font-label-sm" "text-label-sm"
    "uppercase" "tracking-wider" "transition-all"])
 
-(def ^:private button-primary
+(def button-primary
   ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-hover" "text-on-primary"
    "font-label-sm" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
    "shadow-[0_0_16px_rgba(245,194,66,0.35)]" "active:scale-[0.98]" "transition-all"
    "flex" "items-center" "gap-2"])
 
-(defn- field
+(defn field
   [label control]
   [:div {:class ["flex" "flex-col" "gap-2"]}
    [:label {:class label-classes} label]
    control])
 
-(defn- error-list
+(defn error-list
   [errors]
   (when (seq errors)
     [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body-sm" "text-body-sm"]}
@@ -59,7 +59,7 @@
                   "text-primary-fixed" "font-mono" "text-[12px]"]}
    topic])
 
-(defn- topics-field
+(defn topics-field
   [topics]
   [:div {:class ["flex" "flex-col" "gap-2"]}
    [:label {:class label-classes}
@@ -72,7 +72,7 @@
    [:div {:id "topics-preview" :class ["flex" "flex-wrap" "gap-2" "min-h-[28px]"]}
     (for [topic topics] (topic-pill topic))]])
 
-(defn- thumbnail-field
+(defn thumbnail-field
   [thumbnail-url]
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:label {:class label-classes}
