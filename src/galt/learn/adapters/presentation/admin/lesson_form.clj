@@ -99,7 +99,7 @@
             :type "button"
             :data-show (str "$matches.length > " i)
             :data-attr:data-active (str "$highlight === " i)
-            :data-on:mousedown__prevent ""
+            :data-on:mousedown__prevent "evt.preventDefault()"
             :data-on:click__prevent
             (str "$topics.length < " max-topics " && !$topics.includes($matches[" i "])"
                  " && $topics.push($matches[" i "]); "

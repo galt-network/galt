@@ -1,5 +1,6 @@
 (ns galt.learn.adapters.db-topic-repository-test
   (:require [clojure.test :refer [deftest is testing]]
+            [galt.core.adapters.db-access :as db]
             [galt.learn.adapters.db-topic-repository :as repo]
             [galt.learn.adapters.fake-db :as fake]
             [galt.learn.domain.topic-repository :as topic-repo]))
@@ -30,6 +31,16 @@
         matches (topic-repo/search-topics repository "topic" [])]
     (is (= 8 (count matches)))
     (is (= (sort matches) matches))))
+
+(deftest search-reads-postgres-qualified-column-names
+  (let [rows [{:learn_topics/name "sound money"} {:learn_topics/name "money"}]
+        repository (repo/new-db-topic-repository
+                     (reify db/DbAccess
+                       (query [_ _] rows)
+                       (query-one [_ _] (first rows))
+                       (in-transaction [_ callback] (callback (fn [_] rows)))))]
+    (is (= ["money" "sound money"]
+           (topic-repo/search-topics repository "money" [])))))
 
 (deftest blank-search-has-no-matches
   (let [{:keys [db]} (seeded-db ["money"])
