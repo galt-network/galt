@@ -38,13 +38,13 @@
                                                 {:name :learn/admin/lesson-slug-check
                                                  :conflicting true
                                                  :get (admin (with-deps-layout learn/slug-check))})]
+       ["/learn/admin/topics/search" (merge admin-page
+                                              {:name :learn/admin/topics-search
+                                               :conflicting true
+                                               :get (admin (with-deps-layout learn/search-topics))})]
        ["/learn/admin/lesson" (merge admin-page
                                      {:name :learn/admin/lesson
                                       :post (admin (with-deps-layout learn/create-lesson))})]
-       ["/learn/admin/topics-preview" (merge admin-page
-                                             {:name :learn/admin/topics-preview
-                                              :conflicting true
-                                              :get (admin (with-deps-layout learn/topics-preview))})]
        ["/learn/admin/lesson/:id/edit" (merge admin-page
                                               {:name :learn/admin/lesson-edit
                                                :conflicting true

@@ -11,6 +11,8 @@
             [galt.learn.domain.curriculum-repository :as cr]
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.module-repository :as mr]
+            [galt.learn.domain.topic-repository :as topic-repo]
+            [galt.learn.domain.topics :as topics]
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
             [galt.learn.domain.use-cases.publish :as publish]
@@ -171,8 +173,8 @@
 
 (defn- slug-status
   [lesson-repo slug]
-  (when-let [other (repo/find-lesson-by-slug lesson-repo slug)]
-    (str "Already used by " (:title other) ".")))
+  (when-let [title (repo/find-lesson-title-by-slug lesson-repo slug)]
+    (str "Already used by " title ".")))
 
 (defn slug-check
   [{:keys [lesson-repo]} req]
@@ -186,14 +188,16 @@
      :body (web/->json {:slug slug
                         :slugStatus (or (slug-status lesson-repo slug) "")})}))
 
-(defn topics-preview
-  [{:keys [render]} req]
-  (let [topics (lesson-command/normalize-topics (:topics (web/get-signals req)))]
+(defn search-topics
+  [{:keys [topic-repo]} req]
+  (let [signals (web/get-signals req)
+        text (topics/normalize-name (get signals :topicInput))
+        chosen (topics/normalize (get signals :topics))]
     {:status http-status/ok
-     :headers {"Content-Type" "text/html"
-               "datastar-selector" "#topics-preview"
-               "datastar-mode" "inner"}
-     :body (render (into [:<>] (map admin-studio/topic-pill topics)))}))
+     :headers {"Content-Type" "application/json"}
+     :body (web/->json {:matches (if text
+                                   (vec (topic-repo/search-topics topic-repo text chosen))
+                                   [])})}))
 
 (defn publish-lesson
   [{:keys [lesson-repo] :as deps} req]
@@ -343,7 +347,7 @@
 
       :else
       (do
-        (save-content kind deps id (assoc existing :publish-at publish-at)
+        (save-content kind deps id (assoc (dissoc existing :topics) :publish-at publish-at)
                       (get existing (:child-ids (content-kinds kind))))
         {:status http-status/see-other :headers {"Location" "/learn/admin?saved=1"}}))))
 
@@ -352,7 +356,7 @@
   (let [id (parse-uuid (get-in req [:path-params :id]))
         existing (find-content kind deps id)]
     (when existing
-      (save-content kind deps id (assoc existing :publish-at nil)
+      (save-content kind deps id (assoc (dissoc existing :topics) :publish-at nil)
                     (get existing (:child-ids (content-kinds kind)))))
     {:status http-status/see-other :headers {"Location" "/learn/admin?saved=1"}}))
 

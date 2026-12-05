@@ -8,6 +8,8 @@
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
             [galt.learn.domain.module-repository :as module-repo]
+            [galt.learn.domain.topic-repository :as topic-repo]
+            [galt.learn.domain.topics :as topics]
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
@@ -120,6 +122,7 @@
     (add-lesson [_ lesson] (swap! rows conj lesson) lesson)
     (find-lesson-by-id [_ id] (first (filter #(= id (:id %)) @rows)))
     (find-lesson-by-slug [_ slug] (first (filter #(= slug (:slug %)) @rows)))
+    (find-lesson-title-by-slug [_ slug] (some-> (first (filter #(= slug (:slug %)) @rows)) :title))
     (update-lesson [_ id attrs]
       (let [updated (merge (first (filter #(= id (:id %)) @rows)) attrs)]
         (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
@@ -174,6 +177,33 @@
            (take limit)))
     (count-curricula [_] (count @curricula))))
 
+(def ^:private topic-names
+  ["austrian econ" "bitcoin" "economics" "money" "praxeology" "scarcity"
+   "sound money" "subjectivism" "time preference" "value theory" "zebra economics"
+   "topic 01" "topic 02" "topic 03" "topic 04" "topic 05"
+   "topic 06" "topic 07" "topic 08" "topic 09" "topic 10"])
+
+(defn- fake-topic-repo
+  [names]
+  (reify topic-repo/TopicRepository
+    (search-topics [_ text chosen]
+      (let [text (-> text str str/trim str/lower-case)
+            chosen (set (map #(-> % str str/trim str/lower-case) chosen))]
+        (if (str/blank? text)
+          []
+          (->> names
+               (remove chosen)
+               (filter #(str/includes? % text))
+               sort
+               (take 8)
+               vec))))))
+
+(defn- asset-key
+  [value]
+  (if (str/starts-with? value "http://localhost:8081/files/")
+    (subs value (count "http://localhost:8081/files/"))
+    value))
+
 (defn- app-handler
   ([rows] (app-handler rows (atom []) (atom [])))
   ([rows modules curricula]
@@ -187,7 +217,8 @@
               :lesson-repo (lesson-repo rows)
               :module-repo (fake-module-repo modules)
               :curriculum-repo (fake-curriculum-repo curricula)
-              :asset-key identity
+              :topic-repo (fake-topic-repo topic-names)
+              :asset-key asset-key
               :gen-uuid random-uuid
               :galt-url "http://localhost:8081"}]
     {:handler (core-routes/handler store
@@ -238,7 +269,7 @@
     (is (str/starts-with? (get headers "Location") "/learn/admin/lesson/"))
     (let [saved (first @rows)]
       (is (= "the-subjective-theory-of" (:slug saved)))
-      (is (= ["Austrian Econ" "Praxeology"] (:topics saved)))
+      (is (= ["austrian econ" "praxeology"] (:topics saved)))
       (is (= 5 (:reward-obj saved))))))
 
 (deftest edit-lesson-renders-saved-values
@@ -271,7 +302,8 @@
   (doseq [[params message]
           [[(lesson-params {:title ""}) "Title must be 1 to 120 characters."]
            [(lesson-params {:slug "Bad Slug"}) "Slug must be lowercase"]
-           [(lesson-params {:topics (str/join ", " (map #(str "topic" %) (range 13)))}) "at most 12 topics"]
+           [(lesson-params {:topics (str/join ", " (map #(str "topic" %) (range (inc topics/max-topics))))})
+            "at most 12 topics"]
            [(lesson-params {:reward-obj "-1"}) "whole number of OBJ"]]]
     (let [{:keys [status body]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom [])
                                           (mock/request :post "/learn/admin/lesson" params))]
@@ -355,14 +387,46 @@
                    charred/read-json)]
       (is (= "Already used by Lesson 1." (get json "slugStatus"))))))
 
-(deftest topics-preview-renders-pills
-  (let [{:keys [status headers body]} (full-page "/learn/admin/topics-preview" {:user-id 1 :admin true} (atom [])
-                                                (signal-request "/learn/admin/topics-preview"
-                                                                {:topics "Sound Money, Praxeology"}))]
+(defn- topic-search
+  [signals]
+  (full-page "/learn/admin/topics/search" {:user-id 1 :admin true}
+             (atom [])
+             (signal-request "/learn/admin/topics/search" signals)))
+
+(deftest topic-search-matches-ignore-case-exclude-chosen-and-sort
+  (let [{:keys [status headers body]} (topic-search {:topicInput "MONEY"
+                                                     :topics ["MONEY"]})
+        json (charred/read-json body)]
     (is (= 200 status))
-    (is (= "#topics-preview" (get headers "datastar-selector")))
-    (is (str/includes? body "Sound Money"))
-    (is (str/includes? body "Praxeology"))))
+    (is (= "application/json" (get headers "Content-Type")))
+    (is (= {"matches" ["sound money"]} json))
+    (is (not (contains? json "highlight"))))
+  (let [json (-> (topic-search {:topicInput "EcOn" :topics []})
+                 :body
+                 charred/read-json)]
+    (is (= {"matches" ["austrian econ" "economics" "zebra economics"]} json))))
+
+(deftest topic-search-caps-matches-at-eight
+  (let [json (-> (topic-search {:topicInput "topic" :topics []})
+                 :body
+                 charred/read-json)]
+    (is (= {"matches" ["topic 01" "topic 02" "topic 03" "topic 04"
+                       "topic 05" "topic 06" "topic 07" "topic 08"]}
+           json))))
+
+(deftest topic-search-with-empty-input-has-no-matches
+  (doseq [topic-input ["" "   " nil]]
+    (let [{:keys [status body]} (topic-search {:topicInput topic-input :topics ["money"]})]
+      (is (= 200 status))
+      (is (= {"matches" []} (charred/read-json body))))))
+
+(deftest topic-search-is-admin-only
+  (doseq [session [nil {:user-id 1}]]
+    (let [{:keys [status headers]} (full-page "/learn/admin/topics/search" session (atom [])
+                                              (signal-request "/learn/admin/topics/search"
+                                                              {:topicInput "money"}))]
+      (is (= 302 status))
+      (is (str/starts-with? (get headers "Location") "/members/login")))))
 
 (defn- created-lesson-id
   [rows]
@@ -449,7 +513,7 @@
     (is (= 303 status))
     (is (str/includes? (get headers "Location") (str "/learn/admin/module/" module-id "/edit?saved=1")))
     (is (= "Sound Architecture" (:title (first @(:modules state)))))
-    (is (= ["Bitcoin" "Scarcity"] (:topics (first @(:modules state))))))
+    (is (= ["bitcoin" "scarcity"] (:topics (first @(:modules state))))))
   (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])}
         {:keys [status headers]} (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
                                              (mock/request :post "/learn/admin/curriculum"
@@ -465,6 +529,15 @@
                                                         (content-params {:summary ""})))]
     (is (= 422 status))
     (is (str/includes? body "Summary must be 1 to 320 characters."))))
+
+(deftest studio-topic-pills-use-title-case
+  (let [row (assoc (stored-lesson 1) :topics ["austrian econ" "mixedCase"])
+        {:keys [body]} (full-page "/learn/admin" {:user-id 1 :admin true} (atom [row]))]
+    (doseq [topic ["austrian econ" "mixedCase"]]
+      (is (re-find (re-pattern (str "<span class=\"[^\"]*capitalize[^\"]*\">" topic "</span>"))
+                   body))
+      (is (not (re-find (re-pattern (str "<span class=\"[^\"]*uppercase[^\"]*\">" topic "</span>"))
+                        body))))))
 
 (deftest studio-shows-modules-and-curricula
   (let [lesson-id (random-uuid)
@@ -523,6 +596,36 @@
     (is (str/includes? (get headers "Location") "/learn/admin?deleted=1"))
     (is (empty? @(:modules state)))))
 
+(deftest publishing-content-do-not-pass-topics-to-the-repository
+  (let [module-id (random-uuid)
+        curriculum-id (random-uuid)
+        module-updates (atom [])
+        curriculum-updates (atom [])
+        module {:id module-id :title "Module" :summary "Summary" :topics ["kept"]
+                :publish-at nil :lesson-ids []}
+        curriculum {:id curriculum-id :title "Curriculum" :summary "Summary" :topics ["kept"]
+                    :publish-at nil :module-ids []}
+        module-repo (reify module-repo/ModuleRepository
+                      (find-module-by-id [_ _] module)
+                      (update-module [_ id attrs lesson-ids]
+                        (swap! module-updates conj {:id id :attrs attrs :lesson-ids lesson-ids})
+                        module))
+        curriculum-repo (reify curriculum-repo/CurriculumRepository
+                          (find-curriculum-by-id [_ _] curriculum)
+                          (update-curriculum [_ id attrs module-ids]
+                            (swap! curriculum-updates conj {:id id :attrs attrs :module-ids module-ids})
+                            curriculum))]
+    (handlers/publish-module {:module-repo module-repo}
+                             {:path-params {:id (str module-id)}
+                              :params {:publish-timing "immediate"}})
+    (handlers/publish-curriculum {:curriculum-repo curriculum-repo}
+                                 {:path-params {:id (str curriculum-id)}
+                                  :params {:publish-timing "immediate"}})
+    (is (not (contains? (:attrs (first @module-updates)) :topics)))
+    (is (not (contains? (:attrs (first @curriculum-updates)) :topics)))
+    (is (some? (:publish-at (:attrs (first @module-updates)))))
+    (is (some? (:publish-at (:attrs (first @curriculum-updates)))))))
+
 (deftest editing-a-module-keeps-its-publish-date
   (let [id (random-uuid)
         published (java.time.LocalDateTime/of 2026 1 1 0 0)
@@ -569,3 +672,197 @@
         {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
                                   {:user-id 1 :admin true} (atom [row]))]
     (is (str/includes? body "&quot;publishTiming&quot;:&quot;immediate&quot;"))))
+
+(deftest thumbnail-field-uploads-on-file-choice
+  (doseq [path ["/learn/admin/lesson/new"
+                "/learn/admin/module/new"
+                "/learn/admin/curriculum/new"]]
+    (let [{:keys [status body]} (full-page path {:user-id 1 :admin true})]
+      (is (= 200 status) path)
+      (is (str/includes? body "id=\"thumbnail-upload-form\"") path)
+      (is (str/includes? body "form=\"thumbnail-upload-form\"") path)
+      (is (str/includes? body "as=thumbnailUrl") path)
+      (is (str/includes? body "$thumbnailFile &amp;&amp; @post") path)
+      (is (str/includes? body "selector: &apos;#thumbnail-upload-form&apos;") path)
+      (is (str/includes? body "data-indicator:thumbnail-uploading") path)
+      (is (str/includes? body "Uploading…") path)
+      (is (str/includes? body "16:9") path)
+      (is (str/includes? body "data-show=\"$thumbnailUrl !== &apos;&apos;\"") path)
+      (is (str/includes? body "name=\"thumbnail-url\"") path)
+      (is (str/includes? body "$thumbnailUrl = &apos;&apos;") path))))
+
+(deftest video-field-uploads-on-file-choice
+  (let [row (stored-lesson 1)]
+    (doseq [path ["/learn/admin/lesson/new"
+                  (str "/learn/admin/lesson/" (:id row) "/edit")]]
+      (let [{:keys [status body]} (if (str/ends-with? path "/edit")
+                                    (full-page path {:user-id 1 :admin true} (atom [row]))
+                                    (full-page path {:user-id 1 :admin true}))]
+        (is (= 200 status) path)
+        (is (str/includes? body "id=\"video-upload-form\"") path)
+        (is (str/includes? body "form=\"video-upload-form\"") path)
+        (is (str/includes? body "as=videoUrl") path)
+        (is (str/includes? body "$videoFile &amp;&amp; @post") path)
+        (is (str/includes? body "selector: &apos;#video-upload-form&apos;") path)
+        (is (str/includes? body "data-indicator:video-uploading") path)
+        (is (str/includes? body "$videoMode = &apos;upload&apos;") path)
+        (is (str/includes? body "data-show=\"$videoUploading\"") path)
+        (is (str/includes? body "Uploading…") path)
+        (is (str/includes? body "MP4 or WebM") path)
+        (is (not (str/includes? body "data-text=\"$videoUrl\"")) path)
+        (is (str/includes? body "name=\"video-source\"") path)))))
+
+(deftest video-player-follows-the-url-signal
+  (let [{:keys [body]} (full-page "/learn/admin/lesson/new" {:user-id 1 :admin true})]
+    (is (re-find #"<video[^>]*controls" body))
+    (is (str/includes? body "data-attr:src=\"$videoUrl\""))
+    (is (str/includes? body "data-show=\"$videoUrl !== &apos;&apos;\""))))
+
+(deftest remove-video-clears-the-url
+  (let [{:keys [body]} (full-page "/learn/admin/lesson/new" {:user-id 1 :admin true})]
+    (is (str/includes? body "Remove video"))
+    (is (str/includes? body "$videoUrl = &apos;&apos;; $videoFile = &apos;&apos;"))))
+
+(deftest video-tab-defaults-to-upload-for-a-stored-file
+  (let [row (assoc (stored-lesson 1) :video-key "videos/treatise.mp4")
+        {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
+                                  {:user-id 1 :admin true} (atom [row]))]
+    (is (str/includes? body "&quot;videoMode&quot;:&quot;upload&quot;"))))
+
+(deftest video-tab-defaults-to-url-for-an-external-link
+  (let [row (assoc (stored-lesson 1) :video-url "https://stream.example.com/treatise.mp4")
+        {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
+                                  {:user-id 1 :admin true} (atom [row]))]
+    (is (str/includes? body "&quot;videoMode&quot;:&quot;url&quot;"))))
+
+(deftest lesson-video-source-round-trips
+  (let [rows (atom [])]
+    (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+               (mock/request :post "/learn/admin/lesson"
+                             (lesson-params {:video-source "https://stream.example.com/treatise.mp4"})))
+    (is (= "https://stream.example.com/treatise.mp4" (:video-url (first @rows))))
+    (is (nil? (:video-key (first @rows)))))
+  (let [rows (atom [])]
+    (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+               (mock/request :post "/learn/admin/lesson"
+                             (lesson-params {:video-source "http://localhost:8081/files/videos/treatise.mp4"})))
+    (is (= "videos/treatise.mp4" (:video-key (first @rows))))
+    (is (nil? (:video-url (first @rows))))))
+
+(defn- admin-get
+  [path state]
+  (full-page* path {:user-id 1 :admin true} state (mock/request :get path)))
+
+(defn- topic-form-state
+  []
+  (let [lesson (assoc (stored-lesson 1)
+                      :topics ["austrian econ" "praxeology"])
+        module (assoc (stored-content (random-uuid) "Sound Architecture")
+                      :topics ["bitcoin" "scarcity"])
+        curriculum (assoc (stored-content (random-uuid) "Foundational")
+                          :topics ["praxeology"])]
+    {:lesson lesson :module module :curriculum curriculum
+     :lessons (atom [lesson]) :modules (atom [module]) :curricula (atom [curriculum])}))
+
+(defn- topic-combobox
+  [body]
+  (is (str/includes? body "id=\"topics-combobox\""))
+  (is (str/includes? body "id=\"topics-input\""))
+  (is (str/includes? body "placeholder=\"Add topic and press Enter…\""))
+  (is (= topics/max-topics (count (re-seq #"id=\"topic-pill-\d+\"" body))))
+  (is (= topics/max-matches (count (re-seq #"id=\"topic-suggestion-\d+\"" body))))
+  (is (re-find #"class=\"[^\"]*capitalize[^\"]*\"[^>]*id=\"topic-suggestion-0\"" body))
+  (is (= topics/max-topics (count (re-seq #"name=\"topics\"" body))))
+  (is (str/includes? body "&quot;topicInput&quot;:&quot;&quot;"))
+  (is (str/includes? body "&quot;matches&quot;:[]"))
+  (is (str/includes? body "&quot;highlight&quot;:-1"))
+  (is (str/includes? body (str "&quot;maxTopics&quot;:" topics/max-topics)))
+  (is (str/includes? body (str "&quot;maxTopicLength&quot;:" topics/max-topic-length)))
+  (is (str/includes? body (str "&quot;maxMatches&quot;:" topics/max-matches)))
+  (is (str/includes? body "$topics.length &lt; $maxTopics"))
+  (is (str/includes? body "t.length &lt;= $maxTopicLength"))
+  (is (str/includes? body "$matches[0].length &lt;= $maxTopicLength"))
+  (is (not (str/includes? body (str "$topics.length &lt; " topics/max-topics))))
+  (is (not (str/includes? body (str "t.length &lt;= " topics/max-topic-length))))
+  (is (str/includes? body "@get(&apos;/learn/admin/topics/search&apos;"))
+  (is (str/includes? body "data-on:keydown"))
+  (is (str/includes? body "data-on:mousedown__prevent=\"evt.preventDefault()\""))
+  (is (str/includes? body "$topics.splice("))
+  (is (str/includes? body "Active)"))
+  (is (not (str/includes? body "id=\"lesson-topics\"")))
+  (is (not (str/includes? body "comma separated")))
+  (is (not (str/includes? body "topics-preview")))
+  (is (not (str/includes? body "&lt;&lt;&gt;&gt;")))
+  (is (not (re-find #"(?i)\btags?\b" body))))
+
+(deftest all-content-forms-share-the-topic-combobox
+  (let [{:keys [lesson module curriculum] :as state} (topic-form-state)
+        pages [["/learn/admin/lesson/new" state]
+               [(str "/learn/admin/lesson/" (:id lesson) "/edit") state]
+               ["/learn/admin/module/new" state]
+               [(str "/learn/admin/module/" (:id module) "/edit") state]
+               ["/learn/admin/curriculum/new" state]
+               [(str "/learn/admin/curriculum/" (:id curriculum) "/edit") state]]]
+    (doseq [[path state] pages]
+      (let [{:keys [status body]} (admin-get path state)]
+        (is (= 200 status) path)
+        (topic-combobox body)))))
+
+(deftest topics-preview-endpoint-is-gone
+  (let [{:keys [status]} (admin-get "/learn/admin/topics-preview" (topic-form-state))]
+    (is (= 404 status))))
+
+(defn- empty-topic-state
+  []
+  {:lessons (atom []) :modules (atom []) :curricula (atom [])})
+
+(defn- save-topic-content!
+  [kind topics]
+  (let [state (empty-topic-state)]
+    (case kind
+      :lesson
+      (do (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (:lessons state)
+                     (mock/request :post "/learn/admin/lesson"
+                                   (lesson-params {:topics topics})))
+          (:topics (first @(:lessons state))))
+      :module
+      (do (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                      (mock/request :post "/learn/admin/module"
+                                    (content-params {:topics topics})))
+          (:topics (first @(:modules state))))
+      :curriculum
+      (do (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                      (mock/request :post "/learn/admin/curriculum"
+                                    (content-params {:topics topics})))
+          (:topics (first @(:curricula state)))))))
+
+(deftest saving-topics-normalises-comma-joined-and-repeated-values
+  (let [comma " Praxeology , praxeology , Austrian Econ "
+        repeated [" Praxeology " "praxeology" " Austrian Econ "]]
+    (doseq [kind [:lesson :module :curriculum]
+            topics [comma repeated]]
+      (is (= ["praxeology" "austrian econ"]
+             (save-topic-content! kind topics))
+          (str kind " " (pr-str topics))))))
+
+(deftest saved-topics-round-trip-as-pills
+  (let [state (empty-topic-state)
+        topics [" Praxeology " "praxeology" " Austrian Econ "]]
+    (full-page* "/learn/admin/lesson" {:user-id 1 :admin true} state
+                (mock/request :post "/learn/admin/lesson"
+                              (lesson-params {:topics topics})))
+    (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                (mock/request :post "/learn/admin/module"
+                              (content-params {:topics topics})))
+    (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                (mock/request :post "/learn/admin/curriculum"
+                              (content-params {:topics topics})))
+    (doseq [k [:lessons :modules :curricula]]
+      (swap! (get state k)
+             (partial mapv #(if (:id %) % (assoc % :id (random-uuid))))))
+    (doseq [path [(str "/learn/admin/lesson/" (:id (first @(:lessons state))) "/edit")
+                  (str "/learn/admin/module/" (:id (first @(:modules state))) "/edit")
+                  (str "/learn/admin/curriculum/" (:id (first @(:curricula state))) "/edit")]]
+      (let [{:keys [status body]} (admin-get path state)]
+        (is (= 200 status) path)
+        (is (str/includes? body "&quot;topics&quot;:[&quot;praxeology&quot;,&quot;austrian econ&quot;]") path)))))

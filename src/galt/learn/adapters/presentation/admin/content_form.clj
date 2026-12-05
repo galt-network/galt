@@ -60,14 +60,15 @@
         title (str (if (= mode :new) "New " (str "Edit " noun ": ")) (if (= mode :new) noun (:title item)))
         path (if module? "/learn/admin/module" "/learn/admin/curriculum")]
     [:div {:class ["flex" "flex-col" "gap-8" "w-full" "py-10" "max-w-[1040px]"]
-           :data-signals (charred/write-json-str {:title (or (:title item) "")
-                                                  :summary (or (:summary item) "")
-                                                  :topics (str/join ", " (:topics item))
-                                                  :content (or (:content item) "")
-                                                  :thumbnailUrl (or (:thumbnail-url item) "")
-                                                  :thumbnailFile ""})}
+           :data-signals (charred/write-json-str
+                           (merge (lesson-form/topic-signals (:topics item))
+                                  {:title (or (:title item) "")
+                                   :summary (or (:summary item) "")
+                                   :content (or (:content item) "")
+                                   :thumbnailUrl (or (:thumbnail-url item) "")
+                                   :thumbnailFile ""}))}
      [:div {:class ["flex" "flex-col" "gap-3"]}
-      [:a {:class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-label-sm"
+      [:a {:class ["inline-flex" "items-center" "gap-2" "font-label-sm" "text-label-sm"
                    "uppercase" "tracking-wider" "text-primary-fixed" "hover:text-primary"
                    "transition-colors"]
            :href "/learn/admin"}
@@ -78,6 +79,7 @@
         [:p {:class ["p-3" "rounded" "bg-surface-container-high" "text-primary-fixed"
                      "font-body-sm" "text-body-sm"]} "Saved."])]
      (lesson-form/error-list errors)
+     (lesson-form/thumbnail-upload-form)
      [:form {:id "content-form" :method "POST" :enctype "multipart/form-data"
              :action (if (= mode :new) path (str path "/" (:id item)))
              :class ["flex" "flex-col" "gap-6" "bg-surface-container-low" "border" "border-border-gold/30"

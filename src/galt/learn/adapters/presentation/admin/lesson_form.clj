@@ -1,8 +1,8 @@
 (ns galt.learn.adapters.presentation.admin.lesson-form
   (:require
-    [clojure.string :as str]
     [charred.api :as charred]
     [galt.core.views.new-layout :refer [icon]]
+    [galt.learn.domain.topics :as topics]
     [java-time.api :as jt]))
 
 (def input-classes
@@ -20,7 +20,7 @@
    "uppercase" "tracking-wider" "transition-all"])
 
 (def button-primary
-  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-hover" "text-on-primary"
+  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-fixed" "text-on-primary"
    "font-label-sm" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
    "shadow-[0_0_16px_rgba(245,194,66,0.35)]" "active:scale-[0.98]" "transition-all"
    "flex" "items-center" "gap-2"])
@@ -53,31 +53,138 @@
             :class ["bg-transparent" "text-primary-fixed" "font-mono" "text-xs" "focus:outline-none" "flex-1"]}]
    [:span {:class ["text-text-muted" "text-[11px]" "uppercase" "tracking-wider"]} "Canonical URI"]])
 
-(defn- topic-pill
-  [topic]
-  [:span {:class ["inline-flex" "items-center" "px-3" "py-1" "rounded"
-                  "bg-surface-container-high" "border" "border-border-gold/30"
-                  "text-primary-fixed" "font-mono" "text-[12px]"]}
-   topic])
+(defn topic-signals
+  [names]
+  {:topics (vec (or names []))
+   :topicInput ""
+   :matches []
+   :highlight -1
+   :maxTopics topics/max-topics
+   :maxTopicLength topics/max-topic-length
+   :maxMatches topics/max-matches})
+
+(def ^:private topic-search-action
+  (str "$highlight = -1; @get('/learn/admin/topics/search', "
+       "{filterSignals: {include: /^(topicInput|topics)$/}})"))
+
+(def ^:private topic-keydown
+  (str "if (evt.key === 'Enter') { evt.preventDefault(); "
+       "if ($matches.length > 0) { const t = $matches[($highlight >= 0 && $highlight < $matches.length) ? $highlight : 0]; "
+       "$topics.length < $maxTopics && t.length <= $maxTopicLength"
+       " && !$topics.includes(t) && $topics.push(t) "
+       "} else { const t = $topicInput.trim().toLowerCase(); "
+       "t !== '' && t.length <= $maxTopicLength && $topics.length < $maxTopics"
+       " && !$topics.includes(t) && $topics.push(t) } "
+       "$topicInput = ''; $matches = []; $highlight = -1 "
+       "} else if (evt.key === 'ArrowDown') { "
+       "$highlight = $matches.length > 0 ? Math.min($highlight + 1, $matches.length - 1) : -1 "
+       "} else if (evt.key === 'ArrowUp') { "
+       "$highlight = $matches.length > 0 ? Math.max($highlight - 1, 0) : -1 "
+       "} else if (evt.key === 'Escape') { $matches = [] }"))
+
+(def ^:private combobox-classes
+  ["flex" "flex-wrap" "items-center" "gap-1" "w-full"
+   "px-3" "py-2" "border" "border-border-subtle" "bg-surface-container-lowest"
+   "rounded" "transition-all" "focus-within:border-border-gold"])
+
+(def ^:private topic-suggestion-classes
+  ["w-full" "text-left" "px-3" "py-2" "font-body-sm" "text-body-sm" "capitalize"
+   "text-on-surface" "transition-colors" "hover:bg-surface-container-high"
+   "data-[active=true]:bg-surface-container-high"
+   "data-[active=true]:text-primary-fixed"])
+
+(defn- topic-pill-slot
+  [i]
+  [:div {:id (str "topic-pill-" i)
+         :data-show (str "$topics.length > " i)
+         :class ["inline-flex" "items-center" "gap-1" "px-2" "py-1"
+                 "font-mono" "text-label-sm"
+                 "bg-surface-container-high" "border" "border-border-gold/30"
+                 "text-primary-fixed" "rounded-full"]}
+   [:span {:class ["capitalize"]
+           :data-text (str "$topics.length > " i " ? $topics[" i "] : ''")}]
+   [:button {:type "button" :title "Remove topic" :aria-label "Remove topic"
+             :data-on:click__prevent (str "$topics.splice(" i ", 1)")
+             :class ["text-body-sm" "leading-none" "text-text-muted"
+                     "transition-colors" "hover:text-primary-fixed"]}
+    "×"]
+   [:input {:type "hidden" :name "topics"
+            :data-attr:value (str "$topics.length > " i " ? $topics[" i "] : ''")}]])
+
+(defn- topic-suggestion-slot
+  [i]
+  [:button {:id (str "topic-suggestion-" i)
+            :type "button"
+            :data-show (str "$matches.length > " i)
+            :data-attr:data-active (str "$highlight === " i)
+            :data-on:mousedown__prevent "evt.preventDefault()"
+            :data-on:click__prevent
+            (str "$topics.length < $maxTopics"
+                 " && $matches[" i "].length <= $maxTopicLength"
+                 " && !$topics.includes($matches[" i "])"
+                 " && $topics.push($matches[" i "]); "
+                 "$topicInput = ''; $matches = []; $highlight = -1")
+            :class topic-suggestion-classes}
+   [:span {:data-text (str "$matches.length > " i " ? $matches[" i "] : ''")}]])
 
 (defn topics-field
-  [topics]
-  [:div {:class ["flex" "flex-col" "gap-2"]}
+  [_names]
+  [:div {:id "topics-combobox" :class ["flex" "flex-col" "gap-2"]}
    [:label {:class label-classes}
     [:span "Topics"]
-    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "comma separated"]]
-   [:input {:id "lesson-topics" :name "topics" :data-bind "topics"
-            :placeholder "Austrian Econ, Praxeology"
-            :data-on:input__debounce.300ms "@get('/learn/admin/topics-preview')"
-            :class input-classes}]
-   [:div {:id "topics-preview" :class ["flex" "flex-wrap" "gap-2" "min-h-[28px]"]}
-    (for [topic topics] (topic-pill topic))]])
+    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]}
+     "(" [:span {:id "topics-count" :data-text "$topics.length"}] " Active)"]]
+   [:div {:class ["relative"]}
+    [:div {:class combobox-classes}
+     [:span {:class ["font-mono" "text-body-sm" "text-primary-fixed"]} "+"]
+     (for [i (range topics/max-topics)] (topic-pill-slot i))
+     [:input {:id "topics-input" :data-bind "topicInput" :autocomplete "off"
+              :placeholder "Add topic and press Enter…"
+              :data-on:keydown topic-keydown
+              :data-on:input__debounce.300ms topic-search-action
+              :data-on:blur__delay.200ms "$matches = []"
+              :class ["flex-1" "min-w-48" "px-1" "py-1"
+                      "font-body-md" "text-body-md"
+                      "bg-transparent" "border-none" "text-on-surface"
+                      "focus:outline-none"]}]]
+    [:div {:id "topics-suggestions"
+           :data-show "$topicInput.length > 0 && $matches.length > 0"
+           :class ["absolute" "left-0" "right-0" "top-full" "mt-1" "z-30"
+                   "flex" "flex-col" "border" "border-border-subtle"
+                   "bg-surface-container" "rounded" "shadow-lg" "overflow-hidden"]}
+     (for [i (range topics/max-matches)] (topic-suggestion-slot i))]]])
+
+(def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
+
+(def ^:private thumbnail-upload-action
+  (str "$thumbnailFile && @post('/files?module=thumbnail&as=thumbnailUrl', "
+       "{contentType: 'form', selector: '#" thumbnail-upload-form-id "'})"))
+
+(defn thumbnail-upload-form
+  []
+  [:form {:id thumbnail-upload-form-id
+          :method "post"
+          :enctype "multipart/form-data"}])
+
+(def ^:private video-upload-form-id "video-upload-form")
+
+(def ^:private video-upload-action
+  (str "$videoFile && @post('/files?module=video&as=videoUrl', "
+       "{contentType: 'form', selector: '#" video-upload-form-id "'}); "
+       "$videoFile && ($videoMode = 'upload')"))
+
+(defn- video-upload-form
+  []
+  [:form {:id video-upload-form-id
+          :method "post"
+          :enctype "multipart/form-data"}])
 
 (defn thumbnail-field
   [thumbnail-url]
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:label {:class label-classes}
-    [:span "Thumbnail"]]
+    [:span "Thumbnail"]
+    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "16:9"]]
    [:div {:class ["relative" "rounded" "overflow-hidden" "aspect-video" "bg-surface-container-low"
                   "border" "border-border-subtle" "flex" "items-center" "justify-center"]}
     [:img {:id "thumbnail-preview" :alt "Lesson thumbnail"
@@ -86,20 +193,24 @@
     [:span {:id "thumbnail-empty" :data-show "$thumbnailUrl === ''"
             :class ["material-symbols-outlined" "text-text-muted"]} "image"]]
    [:div {:class ["flex" "items-center" "gap-2"]}
-    [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-1.5"])}
+    [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-2"])}
      (icon ["text-[16px]"] "upload_file")
      [:span "Replace"]
-     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
-              :data-on:change "$thumbnailUrl && @post('/files?module=thumbnail', {contentType: 'form'})"
-              :data-bind "thumbnailFile"}]]
+     [:input {:data-indicator:thumbnail-uploading ""
+              :type "file" :name "uploaded-file" :form thumbnail-upload-form-id
+              :data-on:change thumbnail-upload-action
+              :data-bind "thumbnailFile"
+              :class ["sr-only"]}]]
     [:button {:type "button" :class (into button-secondary ["!px-3"])
               :data-on:click "$thumbnailUrl = ''"
               :title "Remove thumbnail"}
      (icon ["text-[16px]"] "close")]]
+   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+           :data-show "$thumbnailUploading"} "Uploading…"]
    [:input {:type "hidden" :name "thumbnail-url" :data-bind "thumbnailUrl"}]])
 
 (defn- video-field
-  [video-url]
+  []
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:div {:class ["flex" "items-center" "justify-between"]}
     [:label {:class label-classes} [:span "Video"]]
@@ -119,16 +230,28 @@
     [:input {:id "lesson-video" :placeholder "https://stream.example.com/treatise.mp4"
              :data-bind "videoUrl" :class input-classes}]]
    [:div {:class ["flex" "flex-col" "gap-2"] :data-show "$videoMode === 'upload'"}
-    [:label {:class (into ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
-                           "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
-                           "flex" "flex-col" "items-center" "gap-1"] [])}
+    [:label {:class ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
+                     "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
+                     "flex" "flex-col" "items-center" "gap-1"]}
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
      [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
-     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "mp4 or webm"]
-     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
-              :data-on:change "$videoUrl && @post('/files?module=video', {contentType: 'form'})"
-              :data-bind "videoFile"}]]
-    [:p {:class ["font-mono" "text-[11px]"] :data-text "$videoUrl"}]]
+     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
+     [:input {:type "file" :name "uploaded-file" :form video-upload-form-id
+              :data-indicator:video-uploading ""
+              :data-on:change video-upload-action
+              :data-bind "videoFile"
+              :class ["sr-only"]}]]]
+   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+           :data-show "$videoUploading"} "Uploading…"]
+   [:video {:controls true
+            :class ["w-full" "aspect-video" "rounded" "border" "border-border-subtle"
+                    "bg-surface-container-low"]
+            :data-attr:src "$videoUrl"
+            :data-show "$videoUrl !== ''"}]
+   [:div {:class ["flex" "items-center" "gap-2"] :data-show "$videoUrl !== ''"}
+    [:button {:type "button" :class (into button-secondary ["!px-3"])
+              :data-on:click "$videoUrl = ''; $videoFile = ''"}
+     (icon ["text-[16px]"] "delete") "Remove video"]]
    [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
 
 (defn- publish-field
@@ -172,9 +295,9 @@
                      "border" "border-border-subtle" "px-6" "py-4" "rounded"]}
        [:div {:class ["flex" "flex-col" "gap-2"]}
         [:a {:href "/learn/admin"
-             :class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-[12px]" "uppercase"
+             :class ["inline-flex" "items-center" "gap-2" "font-label-sm" "text-label-sm" "uppercase"
                      "tracking-wider" "text-primary-fixed" "hover:text-primary"]}
-         (icon ["text-[16px]"] "arrow_back") "Back to Curriculum Studio"]
+         (icon ["text-[16px]"] "arrow_back") "Back to Learn Studio"]
         [:h1 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
        [:div {:class ["flex" "items-center" "gap-3"]}
         [:a {:href "/learn/admin" :class button-secondary} "Discard"]
@@ -182,26 +305,28 @@
          (icon ["text-[16px]"] "save") "Save"]]]
       (when saved?
         [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
-                     "text-primary-fixed" "font-mono" "text-[12px]"]} "Saved"])
+                     "font-mono" "text-label-sm" "text-primary-fixed"]} "Saved"])
       (error-list errors)
+      (thumbnail-upload-form)
+      (video-upload-form)
       [:form {:id "lesson-form" :method "post" :enctype "multipart/form-data"
               :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
               :data-signals (charred/write-json-str
-                              {:title (or (:title lesson) "")
-                               :slug (or (:slug lesson) "")
-                               :summary (or summary "")
-                               :content (or content "")
-                               :topics (str/join ", " topics)
-                               :slugEdited false
-                               :slugStatus ""
-                               :thumbnailUrl (or thumbnail-url "")
-                               :videoUrl (or video-url "")
-                               :videoMode "url"
-                               :publishTiming (cond
-                                                (nil? publish-at) "draft"
-                                                (jt/after? publish-at (jt/local-date-time)) "scheduled"
-                                                :else "immediate")})}
+                              (merge (topic-signals topics)
+                                     {:title (or (:title lesson) "")
+                                      :slug (or (:slug lesson) "")
+                                      :summary (or summary "")
+                                      :content (or content "")
+                                      :slugEdited false
+                                      :slugStatus ""
+                                      :thumbnailUrl (or thumbnail-url "")
+                                      :videoUrl (or video-url "")
+                                      :videoMode (if (:video-key lesson) "upload" "url")
+                                      :publishTiming (cond
+                                                       (nil? publish-at) "draft"
+                                                       (jt/after? publish-at (jt/local-date-time)) "scheduled"
+                                                       :else "immediate")}))}
        (when (= :edit mode)
          [:input {:type "hidden" :name "_method" :value "PUT"}])
        (field "Title"
@@ -224,7 +349,7 @@
                           :placeholder "# Heading"} (or content "")])
        [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
         (thumbnail-field (:thumbnail-url lesson))
-        (video-field (:video-url lesson))]
+        (video-field)]
        [:div {:class ["flex" "flex-col" "gap-2" "max-w-[240px]"]}
         (field "Reward (OBJ)"
                [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
