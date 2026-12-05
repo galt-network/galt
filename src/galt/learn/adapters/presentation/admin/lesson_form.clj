@@ -53,12 +53,91 @@
             :class ["bg-transparent" "text-primary-fixed" "font-mono" "text-xs" "focus:outline-none" "flex-1"]}]
    [:span {:class ["text-text-muted" "text-[11px]" "uppercase" "tracking-wider"]} "Canonical URI"]])
 
-(defn- topic-pill
-  [topic]
-  [:span {:class ["inline-flex" "items-center" "px-3" "py-1" "rounded"
-                  "bg-surface-container-high" "border" "border-border-gold/30"
-                  "text-primary-fixed" "font-mono" "text-[12px]"]}
-   topic])
+(def ^:private max-topics 12)
+(def ^:private max-topic-length 30)
+(def ^:private max-topic-matches 8)
+
+(def ^:private topic-search-action
+  (str "$highlight = -1; @get('/learn/admin/topics/search', "
+       "{filterSignals: {include: /^(topicInput|topics)$/}})"))
+
+(def ^:private topic-keydown
+  (str "if (evt.key === 'Enter') { evt.preventDefault(); "
+       "if ($matches.length > 0) { const t = $matches[($highlight >= 0 && $highlight < $matches.length) ? $highlight : 0]; "
+       "$topics.length < " max-topics " && t.length <= " max-topic-length
+       " && !$topics.includes(t) && $topics.push(t) "
+       "} else { const t = $topicInput.trim().toLowerCase(); "
+       "t !== '' && t.length <= " max-topic-length " && $topics.length < " max-topics
+       " && !$topics.includes(t) && $topics.push(t) } "
+       "$topicInput = ''; $matches = []; $highlight = -1 "
+       "} else if (evt.key === 'ArrowDown') { "
+       "$highlight = $matches.length > 0 ? Math.min($highlight + 1, $matches.length - 1) : -1 "
+       "} else if (evt.key === 'ArrowUp') { "
+       "$highlight = $matches.length > 0 ? Math.max($highlight - 1, 0) : -1 "
+       "} else if (evt.key === 'Escape') { $matches = [] }"))
+
+(defn- topic-pill-slot
+  [i]
+  [:div {:id (str "topic-pill-" i)
+         :data-show (str "$topics.length > " i)
+         :class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-1" "rounded-full"
+                 "bg-surface-container-high" "border" "border-border-gold/30"
+                 "text-primary-fixed" "font-mono" "text-[12px]"]}
+   [:span {:class ["capitalize"]
+           :data-text (str "$topics.length > " i " ? $topics[" i "] : ''")}]
+   [:button {:type "button" :title "Remove topic" :aria-label "Remove topic"
+             :data-on:click__prevent (str "$topics.splice(" i ", 1)")
+             :class ["text-text-muted" "hover:text-primary-fixed" "text-[14px]"
+                     "leading-none" "transition-colors"]}
+    "×"]
+   [:input {:type "hidden" :name "topics"
+            :data-attr:value (str "$topics.length > " i " ? $topics[" i "] : ''")}]])
+
+(defn- topic-suggestion-slot
+  [i]
+  [:button {:id (str "topic-suggestion-" i)
+            :type "button"
+            :data-show (str "$matches.length > " i)
+            :data-attr:data-active (str "$highlight === " i)
+            :data-on:mousedown__prevent ""
+            :data-on:click__prevent
+            (str "$topics.length < " max-topics " && !$topics.includes($matches[" i "])"
+                 " && $topics.push($matches[" i "]); "
+                 "$topicInput = ''; $matches = []; $highlight = -1")
+            :class ["w-full" "text-left" "px-3" "py-2" "font-body-sm" "text-body-sm"
+                    "text-on-surface" "capitalize" "hover:bg-surface-container-high"
+                    "data-[active=true]:bg-surface-container-high"
+                    "data-[active=true]:text-primary-fixed" "transition-colors"]}
+   [:span {:data-text (str "$matches.length > " i " ? $matches[" i "] : ''")}]])
+
+(defn topics-field
+  [topics]
+  [:div {:id "topics-combobox" :class ["flex" "flex-col" "gap-2"]}
+   [:label {:class label-classes}
+    [:span "Topics"]
+    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]}
+     "(" [:span {:id "topics-count" :data-text "$topics.length"}] " Active)"]]
+   [:div {:class ["relative"]}
+    [:div {:class ["flex" "flex-wrap" "items-center" "gap-1.5" "w-full"
+                   "bg-surface-container-lowest" "border" "border-border-subtle"
+                   "rounded" "px-3" "py-2" "focus-within:border-border-gold"
+                   "transition-all"]}
+     [:span {:class ["text-primary-fixed" "font-mono" "text-[14px]"]} "+"]
+     (for [i (range max-topics)] (topic-pill-slot i))
+     [:input {:id "topics-input" :data-bind "topicInput" :autocomplete "off"
+              :placeholder "Add topic and press Enter…"
+              :data-on:keydown topic-keydown
+              :data-on:input__debounce.300ms topic-search-action
+              :data-on:blur__delay.200ms "$matches = []"
+              :class ["flex-1" "min-w-[180px]" "bg-transparent" "border-none"
+                      "text-on-surface" "font-body-md" "text-body-md" "px-1" "py-1"
+                      "focus:outline-none"]}]]
+    [:div {:id "topics-suggestions"
+           :data-show "$topicInput.length > 0 && $matches.length > 0"
+           :class ["absolute" "left-0" "right-0" "top-full" "mt-1" "z-30"
+                   "flex" "flex-col" "bg-surface-container" "border"
+                   "border-border-subtle" "rounded" "shadow-lg" "overflow-hidden"]}
+     (for [i (range max-topic-matches)] (topic-suggestion-slot i))]]])
 
 (def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
 
@@ -83,19 +162,6 @@
   [:form {:id video-upload-form-id
           :method "post"
           :enctype "multipart/form-data"}])
-
-(defn topics-field
-  [topics]
-  [:div {:class ["flex" "flex-col" "gap-2"]}
-   [:label {:class label-classes}
-    [:span "Topics"]
-    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "comma separated"]]
-   [:input {:id "lesson-topics" :name "topics" :data-bind "topics"
-            :placeholder "Austrian Econ, Praxeology"
-            :data-on:input__debounce.300ms "@get('/learn/admin/topics-preview')"
-            :class input-classes}]
-   [:div {:id "topics-preview" :class ["flex" "flex-wrap" "gap-2" "min-h-[28px]"]}
-    (for [topic topics] (topic-pill topic))]])
 
 (defn thumbnail-field
   [thumbnail-url]
@@ -215,7 +281,7 @@
         [:a {:href "/learn/admin"
              :class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-[12px]" "uppercase"
                      "tracking-wider" "text-primary-fixed" "hover:text-primary"]}
-         (icon ["text-[16px]"] "arrow_back") "Back to Curriculum Studio"]
+         (icon ["text-[16px]"] "arrow_back") "Back to Learn Studio"]
         [:h1 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
        [:div {:class ["flex" "items-center" "gap-3"]}
         [:a {:href "/learn/admin" :class button-secondary} "Discard"]
@@ -235,7 +301,10 @@
                                :slug (or (:slug lesson) "")
                                :summary (or summary "")
                                :content (or content "")
-                               :topics (str/join ", " topics)
+                               :topics (mapv str/lower-case (or topics []))
+                               :topicInput ""
+                               :matches []
+                               :highlight -1
                                :slugEdited false
                                :slugStatus ""
                                :thumbnailUrl (or thumbnail-url "")

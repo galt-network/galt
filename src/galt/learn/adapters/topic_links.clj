@@ -6,6 +6,10 @@
    :module {:table :learn_module_topics :item-column :module_id}
    :curriculum {:table :learn_curriculum_topics :item-column :curriculum_id}})
 
+(defn- unqualified
+  [row]
+  (into {} (map (fn [[k v]] [(keyword (name k)) v])) row))
+
 (defn normalize-names
   [names]
   (->> names
@@ -23,6 +27,7 @@
                :join [[:learn_topics :t] [:= :t.id :lt.topic_id]]
                :where [:in item-column (vec ids)]
                :order-by [[item-column :asc] [:t.name :asc]]})
+           (map unqualified)
            (reduce (fn [acc row]
                      (update acc (get row item-column) (fnil conj []) (:topic_name row)))
                    {})
@@ -39,13 +44,12 @@
   (let [{:keys [table item-column]} (link-tables kind)]
     (q {:delete-from [table] :where [:= item-column item-id]})
     (doseq [name (normalize-names names)]
-      (let [topic-id (-> (q {:insert-into [:learn_topics]
+      (let [topic (first (q {:insert-into [:learn_topics]
                              :values [{:name name}]
                              :on-conflict [:name]
                              :do-update-set {:name :excluded.name}
-                             :returning [:id]})
-                         first
-                         :id)]
+                             :returning [:id]}))
+            topic-id (:id (unqualified topic))]
         (q {:insert-into [table]
             :values [{item-column item-id :topic_id topic-id}]
             :on-conflict [item-column :topic_id]
