@@ -59,7 +59,9 @@
 (deftest store-file-signal-name
   (testing "the as query parameter names the signal"
     (is (= {:thumbnailUrl "http://localhost:8081/files/public/abc.png"}
-           (upload-signals {:as "thumbnailUrl"}))))
+           (upload-signals {:as "thumbnailUrl"})))
+    (is (= {:videoUrl "http://localhost:8081/files/public/abc.png"}
+           (upload-signals {:as "videoUrl"}))))
   (testing "the default signal is used when as is absent"
     (is (= {:uploaded-url "http://localhost:8081/files/public/abc.png"}
            (upload-signals {}))))

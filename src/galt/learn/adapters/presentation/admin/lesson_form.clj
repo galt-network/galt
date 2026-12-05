@@ -72,6 +72,18 @@
           :method "post"
           :enctype "multipart/form-data"}])
 
+(def ^:private video-upload-form-id "video-upload-form")
+
+(def ^:private video-upload-action
+  (str "$videoFile && @post('/files?module=video&as=videoUrl', "
+       "{contentType: 'form', selector: '#" video-upload-form-id "'})"))
+
+(defn- video-upload-form
+  []
+  [:form {:id video-upload-form-id
+          :method "post"
+          :enctype "multipart/form-data"}])
+
 (defn topics-field
   [topics]
   [:div {:class ["flex" "flex-col" "gap-2"]}
@@ -116,7 +128,7 @@
    [:input {:type "hidden" :name "thumbnail-url" :data-bind "thumbnailUrl"}]])
 
 (defn- video-field
-  [video-url]
+  []
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:div {:class ["flex" "items-center" "justify-between"]}
     [:label {:class label-classes} [:span "Video"]]
@@ -136,16 +148,28 @@
     [:input {:id "lesson-video" :placeholder "https://stream.example.com/treatise.mp4"
              :data-bind "videoUrl" :class input-classes}]]
    [:div {:class ["flex" "flex-col" "gap-2"] :data-show "$videoMode === 'upload'"}
-    [:label {:class (into ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
-                           "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
-                           "flex" "flex-col" "items-center" "gap-1"] [])}
+    [:label {:class ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
+                     "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
+                     "flex" "flex-col" "items-center" "gap-1"]}
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
      [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
-     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "mp4 or webm"]
-     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
-              :data-on:change "$videoUrl && @post('/files?module=video', {contentType: 'form'})"
-              :data-bind "videoFile"}]]
-    [:p {:class ["font-mono" "text-[11px]"] :data-text "$videoUrl"}]]
+     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
+     [:input {:type "file" :name "uploaded-file" :form video-upload-form-id
+              :data-indicator:video-uploading ""
+              :data-on:change video-upload-action
+              :data-bind "videoFile"
+              :class ["sr-only"]}]]]
+   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+           :data-show "$videoUploading"} "Uploading…"]
+   [:video {:controls true
+            :class ["w-full" "aspect-video" "rounded" "border" "border-border-subtle"
+                    "bg-surface-container-low"]
+            :data-attr:src "$videoUrl"
+            :data-show "$videoUrl !== ''"}]
+   [:div {:class ["flex" "items-center" "gap-2"] :data-show "$videoUrl !== ''"}
+    [:button {:type "button" :class (into button-secondary ["!px-3"])
+              :data-on:click "$videoUrl = ''; $videoFile = ''"}
+     (icon ["text-[16px]"] "delete") "Remove video"]]
    [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
 
 (defn- publish-field
@@ -202,6 +226,7 @@
                      "text-primary-fixed" "font-mono" "text-[12px]"]} "Saved"])
       (error-list errors)
       (thumbnail-upload-form)
+      (video-upload-form)
       [:form {:id "lesson-form" :method "post" :enctype "multipart/form-data"
               :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
@@ -215,7 +240,7 @@
                                :slugStatus ""
                                :thumbnailUrl (or thumbnail-url "")
                                :videoUrl (or video-url "")
-                               :videoMode "url"
+                               :videoMode (if (:video-key lesson) "upload" "url")
                                :publishTiming (cond
                                                 (nil? publish-at) "draft"
                                                 (jt/after? publish-at (jt/local-date-time)) "scheduled"
@@ -242,7 +267,7 @@
                           :placeholder "# Heading"} (or content "")])
        [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
         (thumbnail-field (:thumbnail-url lesson))
-        (video-field (:video-url lesson))]
+        (video-field)]
        [:div {:class ["flex" "flex-col" "gap-2" "max-w-[240px]"]}
         (field "Reward (OBJ)"
                [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
