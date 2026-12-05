@@ -4,8 +4,8 @@
  :asset-store {:type :s3
                :storage-root "/home/madis/www/staging.galt.is/uploads"
                :root-url "https://staging.galt.is"
-               :bucket "<R2_BUCKET>"
-               :endpoint "https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+               :bucket "galt-media-staging"
+               :endpoint "https://e58cb0720ecc0a067ef67e87eede2b3b.r2.cloudflarestorage.com"
                :region "auto"
                :public-base-url "https://media.galt.is"
                :public-prefix "public"
