@@ -244,7 +244,7 @@
     (is (str/starts-with? (get headers "Location") "/learn/admin/lesson/"))
     (let [saved (first @rows)]
       (is (= "the-subjective-theory-of" (:slug saved)))
-      (is (= ["Austrian Econ" "Praxeology"] (:topics saved)))
+      (is (= ["austrian econ" "praxeology"] (:topics saved)))
       (is (= 5 (:reward-obj saved))))))
 
 (deftest edit-lesson-renders-saved-values
@@ -367,8 +367,8 @@
                                                                 {:topics "Sound Money, Praxeology"}))]
     (is (= 200 status))
     (is (= "#topics-preview" (get headers "datastar-selector")))
-    (is (str/includes? body "Sound Money"))
-    (is (str/includes? body "Praxeology"))))
+    (is (str/includes? body "sound money"))
+    (is (str/includes? body "praxeology"))))
 
 (defn- created-lesson-id
   [rows]
@@ -455,7 +455,7 @@
     (is (= 303 status))
     (is (str/includes? (get headers "Location") (str "/learn/admin/module/" module-id "/edit?saved=1")))
     (is (= "Sound Architecture" (:title (first @(:modules state)))))
-    (is (= ["Bitcoin" "Scarcity"] (:topics (first @(:modules state))))))
+    (is (= ["bitcoin" "scarcity"] (:topics (first @(:modules state))))))
   (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])}
         {:keys [status headers]} (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
                                              (mock/request :post "/learn/admin/curriculum"

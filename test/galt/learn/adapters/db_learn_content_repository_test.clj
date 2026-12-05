@@ -1,27 +1,71 @@
 (ns galt.learn.adapters.db-learn-content-repository-test
   (:require [clojure.test :refer [deftest is]]
-            [galt.core.adapters.db-access :as db]
             [galt.learn.adapters.db-learn-content-repository :as content-repo]
+            [galt.learn.adapters.fake-db :as fake]
+            [galt.learn.domain.curriculum-repository :as cr]
             [galt.learn.domain.module-repository :as mr]))
 
-(defn- recording-db
-  [writes tx?]
-  (reify db/DbAccess
-    (query [_ q]
-      (when (and (not @tx?) (or (:delete-from q) (:insert-into q)))
-        (swap! writes conj [:outside q]))
-      q)
-    (query-one [_ q] q)
-    (in-transaction [_ cb]
-      (reset! tx? true)
-      (try
-        (cb (fn [q] (swap! writes conj [:inside q]) q))
-        (finally (reset! tx? false))))))
+(defn- content
+  [title topics]
+  {:title title
+   :summary "Summary"
+   :topics topics
+   :content "Body"})
 
-(deftest module-lesson-links-are-saved-in-a-transaction
-  (let [writes (atom [])
-        tx? (atom false)
-        repo (content-repo/new-db-module-repository (recording-db writes tx?))]
-    (mr/update-module repo (random-uuid) {:title "Sound Architecture"} [(random-uuid)])
-    (is (not-any? #(= :outside (first %)) @writes))
-    (is (= 2 (count (filter #(= :inside (first %)) @writes))))))
+(defn- lesson-ids
+  []
+  [(random-uuid) (random-uuid)])
+
+(defn- module-ids
+  []
+  [(random-uuid) (random-uuid)])
+
+(defn- all-writes-inside?
+  [state]
+  (every? #(= :inside (first %)) (fake/writes state)))
+
+(deftest module-saves-lesson-links-and-topics-in-one-transaction
+  (let [{:keys [db state]} (fake/new-db)
+        repository (content-repo/new-db-module-repository db)
+        children (lesson-ids)
+        saved (mr/add-module repository (content "Sound Architecture" ["zulu" "alpha"]) children)]
+    (is (= ["alpha" "zulu"] (:topics saved)))
+    (is (= (set children) (set (:lesson-ids saved))))
+    (is (all-writes-inside? state))
+    (is (= ["alpha" "zulu"] (:topics (mr/find-module-by-id repository (:id saved)))))
+    (is (= (set children) (set (:lesson-ids (mr/find-module-by-id repository (:id saved))))))))
+
+(deftest curriculum-saves-module-links-and-topics-in-one-transaction
+  (let [{:keys [db state]} (fake/new-db)
+        repository (content-repo/new-db-curriculum-repository db)
+        children (module-ids)
+        saved (cr/add-curriculum repository (content "Foundational" ["zulu" "alpha"]) children)]
+    (is (= ["alpha" "zulu"] (:topics saved)))
+    (is (= (set children) (set (:module-ids saved))))
+    (is (all-writes-inside? state))
+    (is (= ["alpha" "zulu"] (:topics (cr/find-curriculum-by-id repository (:id saved)))))
+    (is (= (set children) (set (:module-ids (cr/find-curriculum-by-id repository (:id saved))))))))
+
+(deftest reads-return-content-topics-alphabetically
+  (let [{:keys [db]} (fake/new-db)
+        modules (content-repo/new-db-module-repository db)
+        curricula (content-repo/new-db-curriculum-repository db)
+        module (mr/add-module modules (content "Module" ["zulu" "alpha" "mike"]) [])
+        curriculum (cr/add-curriculum curricula (content "Curriculum" ["zulu" "alpha" "mike"]) [])]
+    (is (= ["alpha" "mike" "zulu"] (:topics (mr/find-module-by-id modules (:id module)))))
+    (is (= ["alpha" "mike" "zulu"] (:topics (first (mr/list-modules modules {})))))
+    (is (= ["alpha" "mike" "zulu"] (:topics (cr/find-curriculum-by-id curricula (:id curriculum)))))
+    (is (= ["alpha" "mike" "zulu"] (:topics (first (cr/list-curricula curricula {})))))))
+
+(deftest updating-content-replaces-its-topics
+  (let [{:keys [db state]} (fake/new-db)
+        modules (content-repo/new-db-module-repository db)
+        curricula (content-repo/new-db-curriculum-repository db)
+        module (mr/add-module modules (content "Module" ["old"]) [])
+        curriculum (cr/add-curriculum curricula (content "Curriculum" ["old"]) [])]
+    (swap! state assoc :writes [])
+    (mr/update-module modules (:id module) (content "Module" ["Beta" "alpha"]) [])
+    (cr/update-curriculum curricula (:id curriculum) (content "Curriculum" ["Beta" "alpha"]) [])
+    (is (= ["alpha" "beta"] (:topics (mr/find-module-by-id modules (:id module)))))
+    (is (= ["alpha" "beta"] (:topics (cr/find-curriculum-by-id curricula (:id curriculum)))))
+    (is (all-writes-inside? state))))
