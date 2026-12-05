@@ -3,6 +3,7 @@
     [clojure.test :refer [deftest is testing]]
     [ring.mock.request :as mock]
     [galt.core.adapters.handlers :as handlers]
+    [galt.core.adapters.sse-helpers :as sse]
     [galt.core.infrastructure.asset-stores :as asset-stores]))
 
 (defn- disk-deps [upload-stub]
@@ -35,3 +36,35 @@
           res (handlers/store-file deps req)]
       (is (= 400 (:status res)))
       (is (= {:errors ["File too large (max 10 MB)"]} (:body res))))))
+
+(defn- capture-sse
+  [_req send-callback]
+  (let [sent (atom [])]
+    (send-callback (fn [& args] (swap! sent conj (vec args))))
+    {:status 200 :body @sent}))
+
+(defn- upload-signals
+  [params]
+  (let [deps (disk-deps (fn [_command] [:ok {:key "public/abc.png"} nil]))
+        req (-> (mock/request :post "/files")
+                (mock/header "datastar-request" "true")
+                (assoc :params params)
+                (assoc :multipart-params {"uploaded-file" {:filename "a.png"
+                                                           :content-type "image/png"
+                                                           :size 10
+                                                           :tempfile (java.io.File. "/tmp/a.png")}}))]
+    (with-redefs [sse/with-sse capture-sse]
+      (-> (handlers/store-file deps req) :body first second))))
+
+(deftest store-file-signal-name
+  (testing "the as query parameter names the signal"
+    (is (= {:thumbnailUrl "http://localhost:8081/files/public/abc.png"}
+           (upload-signals {:as "thumbnailUrl"}))))
+  (testing "the default signal is used when as is absent"
+    (is (= {:uploaded-url "http://localhost:8081/files/public/abc.png"}
+           (upload-signals {}))))
+  (testing "unsafe as values fall back to the default signal"
+    (doseq [as ["thumbnail-url" "thumbnailUrl;" "9lives" "<script>" ""]]
+      (is (= {:uploaded-url "http://localhost:8081/files/public/abc.png"}
+             (upload-signals {:as as}))
+          (str "as=" as)))))

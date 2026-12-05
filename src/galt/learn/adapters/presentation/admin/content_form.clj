@@ -78,6 +78,7 @@
         [:p {:class ["p-3" "rounded" "bg-surface-container-high" "text-primary-fixed"
                      "font-body-sm" "text-body-sm"]} "Saved."])]
      (lesson-form/error-list errors)
+     (lesson-form/thumbnail-upload-form)
      [:form {:id "content-form" :method "POST" :enctype "multipart/form-data"
              :action (if (= mode :new) path (str path "/" (:id item)))
              :class ["flex" "flex-col" "gap-6" "bg-surface-container-low" "border" "border-border-gold/30"
