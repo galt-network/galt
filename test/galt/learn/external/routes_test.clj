@@ -174,6 +174,12 @@
            (take limit)))
     (count-curricula [_] (count @curricula))))
 
+(defn- asset-key
+  [value]
+  (if (str/starts-with? value "http://localhost:8081/files/")
+    (subs value (count "http://localhost:8081/files/"))
+    value))
+
 (defn- app-handler
   ([rows] (app-handler rows (atom []) (atom [])))
   ([rows modules curricula]
@@ -187,7 +193,7 @@
               :lesson-repo (lesson-repo rows)
               :module-repo (fake-module-repo modules)
               :curriculum-repo (fake-curriculum-repo curricula)
-              :asset-key identity
+              :asset-key asset-key
               :gen-uuid random-uuid
               :galt-url "http://localhost:8081"}]
     {:handler (core-routes/handler store
@@ -466,6 +472,15 @@
     (is (= 422 status))
     (is (str/includes? body "Summary must be 1 to 320 characters."))))
 
+(deftest studio-topic-pills-use-title-case
+  (let [row (assoc (stored-lesson 1) :topics ["austrian econ" "mixedCase"])
+        {:keys [body]} (full-page "/learn/admin" {:user-id 1 :admin true} (atom [row]))]
+    (doseq [topic ["austrian econ" "mixedCase"]]
+      (is (re-find (re-pattern (str "<span class=\"[^\"]*capitalize[^\"]*\">" topic "</span>"))
+                   body))
+      (is (not (re-find (re-pattern (str "<span class=\"[^\"]*uppercase[^\"]*\">" topic "</span>"))
+                        body))))))
+
 (deftest studio-shows-modules-and-curricula
   (let [lesson-id (random-uuid)
         state {:lessons (atom [(assoc (stored-lesson 1) :id lesson-id)])
@@ -569,3 +584,78 @@
         {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
                                   {:user-id 1 :admin true} (atom [row]))]
     (is (str/includes? body "&quot;publishTiming&quot;:&quot;immediate&quot;"))))
+
+(deftest thumbnail-field-uploads-on-file-choice
+  (doseq [path ["/learn/admin/lesson/new"
+                "/learn/admin/module/new"
+                "/learn/admin/curriculum/new"]]
+    (let [{:keys [status body]} (full-page path {:user-id 1 :admin true})]
+      (is (= 200 status) path)
+      (is (str/includes? body "id=\"thumbnail-upload-form\"") path)
+      (is (str/includes? body "form=\"thumbnail-upload-form\"") path)
+      (is (str/includes? body "as=thumbnailUrl") path)
+      (is (str/includes? body "$thumbnailFile &amp;&amp; @post") path)
+      (is (str/includes? body "selector: &apos;#thumbnail-upload-form&apos;") path)
+      (is (str/includes? body "data-indicator:thumbnail-uploading") path)
+      (is (str/includes? body "Uploading…") path)
+      (is (str/includes? body "16:9") path)
+      (is (str/includes? body "data-show=\"$thumbnailUrl !== &apos;&apos;\"") path)
+      (is (str/includes? body "name=\"thumbnail-url\"") path)
+      (is (str/includes? body "$thumbnailUrl = &apos;&apos;") path))))
+
+(deftest video-field-uploads-on-file-choice
+  (let [row (stored-lesson 1)]
+    (doseq [path ["/learn/admin/lesson/new"
+                  (str "/learn/admin/lesson/" (:id row) "/edit")]]
+      (let [{:keys [status body]} (if (str/ends-with? path "/edit")
+                                    (full-page path {:user-id 1 :admin true} (atom [row]))
+                                    (full-page path {:user-id 1 :admin true}))]
+        (is (= 200 status) path)
+        (is (str/includes? body "id=\"video-upload-form\"") path)
+        (is (str/includes? body "form=\"video-upload-form\"") path)
+        (is (str/includes? body "as=videoUrl") path)
+        (is (str/includes? body "$videoFile &amp;&amp; @post") path)
+        (is (str/includes? body "selector: &apos;#video-upload-form&apos;") path)
+        (is (str/includes? body "data-indicator:video-uploading") path)
+        (is (str/includes? body "data-show=\"$videoUploading\"") path)
+        (is (str/includes? body "Uploading…") path)
+        (is (str/includes? body "MP4 or WebM") path)
+        (is (not (str/includes? body "data-text=\"$videoUrl\"")) path)
+        (is (str/includes? body "name=\"video-source\"") path)))))
+
+(deftest video-player-follows-the-url-signal
+  (let [{:keys [body]} (full-page "/learn/admin/lesson/new" {:user-id 1 :admin true})]
+    (is (re-find #"<video[^>]*controls" body))
+    (is (str/includes? body "data-attr:src=\"$videoUrl\""))
+    (is (str/includes? body "data-show=\"$videoUrl !== &apos;&apos;\""))))
+
+(deftest remove-video-clears-the-url
+  (let [{:keys [body]} (full-page "/learn/admin/lesson/new" {:user-id 1 :admin true})]
+    (is (str/includes? body "Remove video"))
+    (is (str/includes? body "$videoUrl = &apos;&apos;; $videoFile = &apos;&apos;"))))
+
+(deftest video-tab-defaults-to-upload-for-a-stored-file
+  (let [row (assoc (stored-lesson 1) :video-key "videos/treatise.mp4")
+        {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
+                                  {:user-id 1 :admin true} (atom [row]))]
+    (is (str/includes? body "&quot;videoMode&quot;:&quot;upload&quot;"))))
+
+(deftest video-tab-defaults-to-url-for-an-external-link
+  (let [row (assoc (stored-lesson 1) :video-url "https://stream.example.com/treatise.mp4")
+        {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
+                                  {:user-id 1 :admin true} (atom [row]))]
+    (is (str/includes? body "&quot;videoMode&quot;:&quot;url&quot;"))))
+
+(deftest lesson-video-source-round-trips
+  (let [rows (atom [])]
+    (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+               (mock/request :post "/learn/admin/lesson"
+                             (lesson-params {:video-source "https://stream.example.com/treatise.mp4"})))
+    (is (= "https://stream.example.com/treatise.mp4" (:video-url (first @rows))))
+    (is (nil? (:video-key (first @rows)))))
+  (let [rows (atom [])]
+    (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+               (mock/request :post "/learn/admin/lesson"
+                             (lesson-params {:video-source "http://localhost:8081/files/videos/treatise.mp4"})))
+    (is (= "videos/treatise.mp4" (:video-key (first @rows))))
+    (is (nil? (:video-url (first @rows))))))

@@ -20,7 +20,7 @@
    "uppercase" "tracking-wider" "transition-all"])
 
 (def button-primary
-  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-hover" "text-on-primary"
+  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-fixed" "text-on-primary"
    "font-label-sm" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
    "shadow-[0_0_16px_rgba(245,194,66,0.35)]" "active:scale-[0.98]" "transition-all"
    "flex" "items-center" "gap-2"])
@@ -60,6 +60,30 @@
                   "text-primary-fixed" "font-mono" "text-[12px]"]}
    topic])
 
+(def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
+
+(def ^:private thumbnail-upload-action
+  (str "$thumbnailFile && @post('/files?module=thumbnail&as=thumbnailUrl', "
+       "{contentType: 'form', selector: '#" thumbnail-upload-form-id "'})"))
+
+(defn thumbnail-upload-form
+  []
+  [:form {:id thumbnail-upload-form-id
+          :method "post"
+          :enctype "multipart/form-data"}])
+
+(def ^:private video-upload-form-id "video-upload-form")
+
+(def ^:private video-upload-action
+  (str "$videoFile && @post('/files?module=video&as=videoUrl', "
+       "{contentType: 'form', selector: '#" video-upload-form-id "'})"))
+
+(defn- video-upload-form
+  []
+  [:form {:id video-upload-form-id
+          :method "post"
+          :enctype "multipart/form-data"}])
+
 (defn topics-field
   [topics]
   [:div {:class ["flex" "flex-col" "gap-2"]}
@@ -77,7 +101,8 @@
   [thumbnail-url]
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:label {:class label-classes}
-    [:span "Thumbnail"]]
+    [:span "Thumbnail"]
+    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "16:9"]]
    [:div {:class ["relative" "rounded" "overflow-hidden" "aspect-video" "bg-surface-container-low"
                   "border" "border-border-subtle" "flex" "items-center" "justify-center"]}
     [:img {:id "thumbnail-preview" :alt "Lesson thumbnail"
@@ -89,17 +114,21 @@
     [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-1.5"])}
      (icon ["text-[16px]"] "upload_file")
      [:span "Replace"]
-     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
-              :data-on:change "$thumbnailUrl && @post('/files?module=thumbnail', {contentType: 'form'})"
-              :data-bind "thumbnailFile"}]]
+     [:input {:data-indicator:thumbnail-uploading ""
+              :type "file" :name "uploaded-file" :form thumbnail-upload-form-id
+              :data-on:change thumbnail-upload-action
+              :data-bind "thumbnailFile"
+              :class ["sr-only"]}]]
     [:button {:type "button" :class (into button-secondary ["!px-3"])
               :data-on:click "$thumbnailUrl = ''"
               :title "Remove thumbnail"}
      (icon ["text-[16px]"] "close")]]
+   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+           :data-show "$thumbnailUploading"} "Uploading…"]
    [:input {:type "hidden" :name "thumbnail-url" :data-bind "thumbnailUrl"}]])
 
 (defn- video-field
-  [video-url]
+  []
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:div {:class ["flex" "items-center" "justify-between"]}
     [:label {:class label-classes} [:span "Video"]]
@@ -119,16 +148,28 @@
     [:input {:id "lesson-video" :placeholder "https://stream.example.com/treatise.mp4"
              :data-bind "videoUrl" :class input-classes}]]
    [:div {:class ["flex" "flex-col" "gap-2"] :data-show "$videoMode === 'upload'"}
-    [:label {:class (into ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
-                           "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
-                           "flex" "flex-col" "items-center" "gap-1"] [])}
+    [:label {:class ["border-2" "border-dashed" "border-border-subtle" "hover:border-border-gold/50"
+                     "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
+                     "flex" "flex-col" "items-center" "gap-1"]}
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
      [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
-     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "mp4 or webm"]
-     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
-              :data-on:change "$videoUrl && @post('/files?module=video', {contentType: 'form'})"
-              :data-bind "videoFile"}]]
-    [:p {:class ["font-mono" "text-[11px]"] :data-text "$videoUrl"}]]
+     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
+     [:input {:type "file" :name "uploaded-file" :form video-upload-form-id
+              :data-indicator:video-uploading ""
+              :data-on:change video-upload-action
+              :data-bind "videoFile"
+              :class ["sr-only"]}]]]
+   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+           :data-show "$videoUploading"} "Uploading…"]
+   [:video {:controls true
+            :class ["w-full" "aspect-video" "rounded" "border" "border-border-subtle"
+                    "bg-surface-container-low"]
+            :data-attr:src "$videoUrl"
+            :data-show "$videoUrl !== ''"}]
+   [:div {:class ["flex" "items-center" "gap-2"] :data-show "$videoUrl !== ''"}
+    [:button {:type "button" :class (into button-secondary ["!px-3"])
+              :data-on:click "$videoUrl = ''; $videoFile = ''"}
+     (icon ["text-[16px]"] "delete") "Remove video"]]
    [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
 
 (defn- publish-field
@@ -184,6 +225,8 @@
         [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
                      "text-primary-fixed" "font-mono" "text-[12px]"]} "Saved"])
       (error-list errors)
+      (thumbnail-upload-form)
+      (video-upload-form)
       [:form {:id "lesson-form" :method "post" :enctype "multipart/form-data"
               :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
@@ -197,7 +240,7 @@
                                :slugStatus ""
                                :thumbnailUrl (or thumbnail-url "")
                                :videoUrl (or video-url "")
-                               :videoMode "url"
+                               :videoMode (if (:video-key lesson) "upload" "url")
                                :publishTiming (cond
                                                 (nil? publish-at) "draft"
                                                 (jt/after? publish-at (jt/local-date-time)) "scheduled"
@@ -224,7 +267,7 @@
                           :placeholder "# Heading"} (or content "")])
        [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
         (thumbnail-field (:thumbnail-url lesson))
-        (video-field (:video-url lesson))]
+        (video-field)]
        [:div {:class ["flex" "flex-col" "gap-2" "max-w-[240px]"]}
         (field "Reward (OBJ)"
                [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)

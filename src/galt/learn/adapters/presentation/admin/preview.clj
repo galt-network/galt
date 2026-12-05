@@ -6,7 +6,7 @@
   [state]
   (let [classes (case state
                   :published ["bg-primary/10" "text-primary-fixed"]
-                  :scheduled ["bg-secondary-container/20" "text-secondary-fixed-dim"]
+                  :scheduled ["bg-secondary-container/20" "text-secondary"]
                   ["bg-surface-container-highest" "text-text-muted"])]
     [:span {:class (into ["px-2" "py-0.5" "rounded" "font-label-sm" "text-[11px]" "uppercase"] classes)}
      (publish/state-label state)]))
