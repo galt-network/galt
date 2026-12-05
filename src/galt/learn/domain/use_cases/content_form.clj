@@ -2,13 +2,13 @@
   (:require [clojure.string :as str]
             [galt.learn.domain.curriculum-repository :as cr]
             [galt.learn.domain.module-repository :as mr]
-            [galt.learn.domain.use-cases.lesson-form :as lesson-form]))
+            [galt.learn.domain.topics :as topics]))
 
 (defn parse-form
   [params]
   {:title (str/trim (str (:title params)))
    :summary (str/trim (str (:summary params)))
-   :topics (lesson-form/normalize-topics (:topics params))
+   :topics (topics/normalize (:topics params))
    :content (:content params)
    :thumbnail-key (:thumbnail-key params)})
 
@@ -17,8 +17,10 @@
   (cond-> []
     (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
     (not (<= 1 (count summary) 320)) (conj "Summary must be 1 to 320 characters.")
-    (> (count topics) 12) (conj "A Module or Curriculum can have at most 12 topics.")
-    (some #(> (count %) 30) topics) (conj "A Topic must be at most 30 characters.")
+    (> (count topics) topics/max-topics)
+    (conj (str "A Module or Curriculum can have at most " topics/max-topics " topics."))
+    (some #(> (count %) topics/max-topic-length) topics)
+    (conj (str "A Topic must be at most " topics/max-topic-length " characters."))
     (> (count (str content)) 200000) (conj "Content must be at most 200000 characters.")))
 
 (defn- ids

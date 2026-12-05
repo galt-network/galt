@@ -1,5 +1,4 @@
-(ns galt.learn.adapters.topic-links
-  (:require [clojure.string :as str]))
+(ns galt.learn.adapters.topic-links)
 
 (def ^:private link-tables
   {:lesson {:table :learn_lesson_topics :item-column :lesson_id}
@@ -9,14 +8,6 @@
 (defn- unqualified
   [row]
   (into {} (map (fn [[k v]] [(keyword (name k)) v])) row))
-
-(defn normalize-names
-  [names]
-  (->> names
-       (map #(-> % str str/trim str/lower-case))
-       (remove str/blank?)
-       distinct
-       vec))
 
 (defn topics-by-item
   [q kind ids]
@@ -31,19 +22,27 @@
            (reduce (fn [acc row]
                      (update acc (get row item-column) (fnil conj []) (:topic_name row)))
                    {})
-           (into {}
-                 (map (fn [[id names]] [id (vec (sort names))]))))
+           (into {}))
       {})))
 
 (defn topics-for
   [q kind id]
   (get (topics-by-item q kind [id]) id []))
 
-(defn save-links!
+(defn with-topics
+  [q kind item]
+  (when item
+    (assoc item :topics (topics-for q kind (:id item)))))
+
+(defn- clear-links!
+  [q table parent-column parent-id]
+  (q {:delete-from [table] :where [:= parent-column parent-id]}))
+
+(defn save-topic-links!
   [q kind item-id names]
   (let [{:keys [table item-column]} (link-tables kind)]
-    (q {:delete-from [table] :where [:= item-column item-id]})
-    (doseq [name (normalize-names names)]
+    (clear-links! q table item-column item-id)
+    (doseq [name names]
       (let [topic (first (q {:insert-into [:learn_topics]
                              :values [{:name name}]
                              :on-conflict [:name]
@@ -54,3 +53,10 @@
             :values [{item-column item-id :topic_id topic-id}]
             :on-conflict [item-column :topic_id]
             :do-nothing true})))))
+
+(defn save-child-links!
+  [q table parent-column parent-id child-column child-ids]
+  (clear-links! q table parent-column parent-id)
+  (doseq [[position child-id] (map-indexed vector (distinct child-ids))]
+    (q {:insert-into [table]
+        :values [{parent-column parent-id child-column child-id :position (inc position)}]})))

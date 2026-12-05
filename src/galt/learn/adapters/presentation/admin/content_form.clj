@@ -60,17 +60,15 @@
         title (str (if (= mode :new) "New " (str "Edit " noun ": ")) (if (= mode :new) noun (:title item)))
         path (if module? "/learn/admin/module" "/learn/admin/curriculum")]
     [:div {:class ["flex" "flex-col" "gap-8" "w-full" "py-10" "max-w-[1040px]"]
-           :data-signals (charred/write-json-str {:title (or (:title item) "")
-                                                  :summary (or (:summary item) "")
-                                                  :topics (mapv str/lower-case (or (:topics item) []))
-                                                  :topicInput ""
-                                                  :matches []
-                                                  :highlight -1
-                                                  :content (or (:content item) "")
-                                                  :thumbnailUrl (or (:thumbnail-url item) "")
-                                                  :thumbnailFile ""})}
+           :data-signals (charred/write-json-str
+                           (merge (lesson-form/topic-signals (:topics item))
+                                  {:title (or (:title item) "")
+                                   :summary (or (:summary item) "")
+                                   :content (or (:content item) "")
+                                   :thumbnailUrl (or (:thumbnail-url item) "")
+                                   :thumbnailFile ""}))}
      [:div {:class ["flex" "flex-col" "gap-3"]}
-      [:a {:class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-label-sm"
+      [:a {:class ["inline-flex" "items-center" "gap-2" "font-label-sm" "text-label-sm"
                    "uppercase" "tracking-wider" "text-primary-fixed" "hover:text-primary"
                    "transition-colors"]
            :href "/learn/admin"}

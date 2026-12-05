@@ -9,6 +9,7 @@
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
             [galt.learn.domain.module-repository :as module-repo]
             [galt.learn.domain.topic-repository :as topic-repo]
+            [galt.learn.domain.topics :as topics]
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
@@ -121,6 +122,7 @@
     (add-lesson [_ lesson] (swap! rows conj lesson) lesson)
     (find-lesson-by-id [_ id] (first (filter #(= id (:id %)) @rows)))
     (find-lesson-by-slug [_ slug] (first (filter #(= slug (:slug %)) @rows)))
+    (find-lesson-title-by-slug [_ slug] (some-> (first (filter #(= slug (:slug %)) @rows)) :title))
     (update-lesson [_ id attrs]
       (let [updated (merge (first (filter #(= id (:id %)) @rows)) attrs)]
         (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
@@ -300,7 +302,8 @@
   (doseq [[params message]
           [[(lesson-params {:title ""}) "Title must be 1 to 120 characters."]
            [(lesson-params {:slug "Bad Slug"}) "Slug must be lowercase"]
-           [(lesson-params {:topics (str/join ", " (map #(str "topic" %) (range 13)))}) "at most 12 topics"]
+           [(lesson-params {:topics (str/join ", " (map #(str "topic" %) (range (inc topics/max-topics))))})
+            "at most 12 topics"]
            [(lesson-params {:reward-obj "-1"}) "whole number of OBJ"]]]
     (let [{:keys [status body]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom [])
                                           (mock/request :post "/learn/admin/lesson" params))]
@@ -593,6 +596,36 @@
     (is (str/includes? (get headers "Location") "/learn/admin?deleted=1"))
     (is (empty? @(:modules state)))))
 
+(deftest publishing-content-do-not-pass-topics-to-the-repository
+  (let [module-id (random-uuid)
+        curriculum-id (random-uuid)
+        module-updates (atom [])
+        curriculum-updates (atom [])
+        module {:id module-id :title "Module" :summary "Summary" :topics ["kept"]
+                :publish-at nil :lesson-ids []}
+        curriculum {:id curriculum-id :title "Curriculum" :summary "Summary" :topics ["kept"]
+                    :publish-at nil :module-ids []}
+        module-repo (reify module-repo/ModuleRepository
+                      (find-module-by-id [_ _] module)
+                      (update-module [_ id attrs lesson-ids]
+                        (swap! module-updates conj {:id id :attrs attrs :lesson-ids lesson-ids})
+                        module))
+        curriculum-repo (reify curriculum-repo/CurriculumRepository
+                          (find-curriculum-by-id [_ _] curriculum)
+                          (update-curriculum [_ id attrs module-ids]
+                            (swap! curriculum-updates conj {:id id :attrs attrs :module-ids module-ids})
+                            curriculum))]
+    (handlers/publish-module {:module-repo module-repo}
+                             {:path-params {:id (str module-id)}
+                              :params {:publish-timing "immediate"}})
+    (handlers/publish-curriculum {:curriculum-repo curriculum-repo}
+                                 {:path-params {:id (str curriculum-id)}
+                                  :params {:publish-timing "immediate"}})
+    (is (not (contains? (:attrs (first @module-updates)) :topics)))
+    (is (not (contains? (:attrs (first @curriculum-updates)) :topics)))
+    (is (some? (:publish-at (:attrs (first @module-updates)))))
+    (is (some? (:publish-at (:attrs (first @curriculum-updates)))))))
+
 (deftest editing-a-module-keeps-its-publish-date
   (let [id (random-uuid)
         published (java.time.LocalDateTime/of 2026 1 1 0 0)
@@ -672,6 +705,7 @@
         (is (str/includes? body "$videoFile &amp;&amp; @post") path)
         (is (str/includes? body "selector: &apos;#video-upload-form&apos;") path)
         (is (str/includes? body "data-indicator:video-uploading") path)
+        (is (str/includes? body "$videoMode = &apos;upload&apos;") path)
         (is (str/includes? body "data-show=\"$videoUploading\"") path)
         (is (str/includes? body "Uploading…") path)
         (is (str/includes? body "MP4 or WebM") path)
@@ -735,12 +769,21 @@
   (is (str/includes? body "id=\"topics-combobox\""))
   (is (str/includes? body "id=\"topics-input\""))
   (is (str/includes? body "placeholder=\"Add topic and press Enter…\""))
-  (is (= 12 (count (re-seq #"id=\"topic-pill-\d+\"" body))))
-  (is (= 8 (count (re-seq #"id=\"topic-suggestion-\d+\"" body))))
-  (is (= 12 (count (re-seq #"name=\"topics\"" body))))
+  (is (= topics/max-topics (count (re-seq #"id=\"topic-pill-\d+\"" body))))
+  (is (= topics/max-matches (count (re-seq #"id=\"topic-suggestion-\d+\"" body))))
+  (is (re-find #"class=\"[^\"]*capitalize[^\"]*\"[^>]*id=\"topic-suggestion-0\"" body))
+  (is (= topics/max-topics (count (re-seq #"name=\"topics\"" body))))
   (is (str/includes? body "&quot;topicInput&quot;:&quot;&quot;"))
   (is (str/includes? body "&quot;matches&quot;:[]"))
   (is (str/includes? body "&quot;highlight&quot;:-1"))
+  (is (str/includes? body (str "&quot;maxTopics&quot;:" topics/max-topics)))
+  (is (str/includes? body (str "&quot;maxTopicLength&quot;:" topics/max-topic-length)))
+  (is (str/includes? body (str "&quot;maxMatches&quot;:" topics/max-matches)))
+  (is (str/includes? body "$topics.length &lt; $maxTopics"))
+  (is (str/includes? body "t.length &lt;= $maxTopicLength"))
+  (is (str/includes? body "$matches[0].length &lt;= $maxTopicLength"))
+  (is (not (str/includes? body (str "$topics.length &lt; " topics/max-topics))))
+  (is (not (str/includes? body (str "t.length &lt;= " topics/max-topic-length))))
   (is (str/includes? body "@get(&apos;/learn/admin/topics/search&apos;"))
   (is (str/includes? body "data-on:keydown"))
   (is (str/includes? body "data-on:mousedown__prevent=\"evt.preventDefault()\""))

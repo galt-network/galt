@@ -16,15 +16,18 @@
                       (if (instance? Timestamp v) (.toLocalDateTime v) v)]))
               row))))
 
-(defn- lesson->row
-  [lesson]
-  (select-keys lesson [:id :title :slug :summary :content :thumbnail-key
-                       :video-url :video-key :publish-at :reward-obj]))
+(def ^:private update-columns
+  [:title :slug :summary :content :thumbnail-key
+   :video-url :video-key :publish-at :reward-obj])
 
-(defn- with-topics
-  [q lesson]
-  (when lesson
-    (assoc lesson :topics (topic-links/topics-for q :lesson (:id lesson)))))
+(defn- update-row
+  [attrs]
+  (select-keys attrs update-columns))
+
+(defn- insert-row
+  [lesson]
+  (cond-> (update-row lesson)
+    (:id lesson) (assoc :id (:id lesson))))
 
 (defrecord DbLessonRepository [db-access]
   LessonRepository
@@ -33,36 +36,41 @@
      db-access
      (fn [q]
        (let [row (-> (q {:insert-into [:learn_lessons]
-                         :values [(lesson->row lesson)]
+                         :values [(insert-row lesson)]
                          :returning [:*]})
                      first
                      row->lesson)]
-         (topic-links/save-links! q :lesson (:id row) (:topics lesson))
-         (with-topics q row)))))
+         (topic-links/save-topic-links! q :lesson (:id row) (:topics lesson))
+         (topic-links/with-topics q :lesson row)))))
 
   (find-lesson-by-id [_ id]
     (when-let [lesson (-> (query-one db-access {:select [:*] :from [:learn_lessons] :where [:= :id id]})
                           row->lesson)]
-      (with-topics (partial query db-access) lesson)))
+      (topic-links/with-topics (partial query db-access) :lesson lesson)))
 
   (find-lesson-by-slug [_ slug]
     (when-let [lesson (-> (query-one db-access {:select [:*] :from [:learn_lessons] :where [:= :slug slug]})
                           row->lesson)]
-      (with-topics (partial query db-access) lesson)))
+      (topic-links/with-topics (partial query db-access) :lesson lesson)))
+
+  (find-lesson-title-by-slug [_ slug]
+    (some-> (query-one db-access {:select [:title] :from [:learn_lessons] :where [:= :slug slug]})
+            row->lesson
+            :title))
 
   (update-lesson [_ id attrs]
     (in-transaction
      db-access
      (fn [q]
        (let [row (-> (q {:update [:learn_lessons]
-                         :set (assoc (dissoc (lesson->row attrs) :id) :updated_at (jt/local-date-time))
+                         :set (assoc (update-row attrs) :updated_at (jt/local-date-time))
                          :returning [:*]
                          :where [:= :id id]})
                      first
                      row->lesson)]
          (when (contains? attrs :topics)
-           (topic-links/save-links! q :lesson id (:topics attrs)))
-         (with-topics q row)))))
+           (topic-links/save-topic-links! q :lesson id (:topics attrs)))
+         (topic-links/with-topics q :lesson row)))))
 
   (delete-lesson [_ id]
     (query db-access {:delete-from [:learn_lessons] :where [:= :id id]}))
@@ -78,7 +86,7 @@
 
   (count-lessons [_]
     (->> {:select [[[:count :*] :count]] :from [:learn_lessons]}
-         (query-one db-access ,,,)
+         (query-one db-access)
          :count)))
 
 (defn new-db-lesson-repository

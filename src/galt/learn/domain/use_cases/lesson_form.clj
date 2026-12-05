@@ -1,9 +1,9 @@
 (ns galt.learn.domain.use-cases.lesson-form
   (:require
     [clojure.string :as str]
-    [galt.learn.domain.lesson-repository :as repo]))
+    [galt.learn.domain.lesson-repository :as repo]
+    [galt.learn.domain.topics :as topics]))
 
-(def ^:private max-topics 12)
 (def ^:private max-slug-length 80)
 
 (defn- fetch
@@ -17,17 +17,6 @@
         (str/replace #"[^a-z0-9-]" "-")
         (str/replace #"-+" "-")
         (str/replace #"^-+|-+$" ""))))
-
-(defn normalize-topics
-  [topics]
-  (->> (cond
-         (string? topics) (str/split topics #",")
-         (coll? topics) topics
-         :else [topics])
-       (map #(-> % str str/trim str/lower-case))
-       (remove str/blank?)
-       distinct
-       vec))
 
 (defn valid-slug?
   [slug]
@@ -43,7 +32,7 @@
     {:title title
      :slug (if (str/blank? slug) (slug-from-title title) slug)
      :summary (str/trim (str (fetch params :summary)))
-     :topics (normalize-topics (fetch params :topics))
+     :topics (topics/normalize (fetch params :topics))
      :content (str (fetch params :content))
      :thumbnail-key (some-> (fetch params :thumbnail-key) str/trim not-empty)
      :video-url (some-> (fetch params :video-url) str/trim not-empty)
@@ -56,8 +45,10 @@
     (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
     (not (valid-slug? slug)) (conj "Slug must be lowercase words joined by hyphens.")
     (and summary (> (count summary) 320)) (conj "Summary must be at most 320 characters.")
-    (or (> (count topics) max-topics)
-        (some #(not (<= 1 (count %) 30)) topics)) (conj "A Lesson can have at most 12 topics of at most 30 characters.")
+    (or (> (count topics) topics/max-topics)
+        (some #(not (<= 1 (count %) topics/max-topic-length)) topics))
+    (conj (str "A Lesson can have at most " topics/max-topics
+               " topics of at most " topics/max-topic-length " characters."))
     (and content (> (count content) 200000)) (conj "Content must be at most 200000 characters.")
     (and video-url (> (count video-url) 2000)) (conj "The video URL must be at most 2000 characters.")
     (or (not (int? reward-obj)) (neg? reward-obj)) (conj "Reward must be a whole number of OBJ.")
