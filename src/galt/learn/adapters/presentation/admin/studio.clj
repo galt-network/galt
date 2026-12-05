@@ -86,7 +86,7 @@
 (defn topic-pill
   [topic]
   [:span {:class ["px-2" "py-0.5" "bg-surface-container-high" "rounded"
-                  "text-text-primary" "font-label-sm" "text-[11px]" "uppercase"]}
+                  "text-text-primary" "font-label-sm" "text-[11px]" "capitalize"]}
    topic])
 
 (defn- topics-row

@@ -466,6 +466,15 @@
     (is (= 422 status))
     (is (str/includes? body "Summary must be 1 to 320 characters."))))
 
+(deftest studio-topic-pills-use-title-case
+  (let [row (assoc (stored-lesson 1) :topics ["austrian econ" "mixedCase"])
+        {:keys [body]} (full-page "/learn/admin" {:user-id 1 :admin true} (atom [row]))]
+    (doseq [topic ["austrian econ" "mixedCase"]]
+      (is (re-find (re-pattern (str "<span class=\"[^\"]*capitalize[^\"]*\">" topic "</span>"))
+                   body))
+      (is (not (re-find (re-pattern (str "<span class=\"[^\"]*uppercase[^\"]*\">" topic "</span>"))
+                        body))))))
+
 (deftest studio-shows-modules-and-curricula
   (let [lesson-id (random-uuid)
         state {:lessons (atom [(assoc (stored-lesson 1) :id lesson-id)])
