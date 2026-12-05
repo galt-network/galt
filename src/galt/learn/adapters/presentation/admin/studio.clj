@@ -40,7 +40,7 @@
   [{:keys [href label]}]
   [:a {:class ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
                "font-label-md" "text-label-md" "uppercase" "tracking-wider"
-               "bg-primary" "hover:bg-primary-hover" "text-on-primary" "rounded-lg"]
+               "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "rounded-lg"]
        :href href}
    label])
 
@@ -77,7 +77,7 @@
   [:span {:class (case state
                    :published ["px-2" "py-0.5" "rounded" "bg-primary/10" "text-primary-fixed"
                                "font-label-sm" "text-[11px]" "uppercase"]
-                   :scheduled ["px-2" "py-0.5" "rounded" "bg-secondary-container/20" "text-secondary-fixed-dim"
+                   :scheduled ["px-2" "py-0.5" "rounded" "bg-secondary-container/20" "text-secondary"
                                "font-label-sm" "text-[11px]" "uppercase"]
                    ["px-2" "py-0.5" "rounded" "bg-surface-container-highest" "text-text-muted"
                     "font-label-sm" "text-[11px]" "uppercase"])}
@@ -204,7 +204,7 @@
    (topics-row topics)
    [:div {:class ["flex" "items-center" "gap-2" "p-3" "bg-surface-container" "rounded-lg"
                   "font-label-sm" "text-label-sm" "uppercase" "text-text-muted"]}
-    [:span {:class ["w-2" "h-2" "rounded-full" (if (= :scheduled state) "bg-secondary-fixed-dim" "bg-primary")]}
+    [:span {:class ["w-2" "h-2" "rounded-full" (if (= :scheduled state) "bg-secondary" "bg-primary")]}
     (publish-when publish-at)]]
    (case kind
      "module" (when (seq (:lessons item))
@@ -343,7 +343,7 @@
                 :data-on:click "$publishId = ''"}
        "Cancel"]
       [:button {:type "submit"
-                :class ["px-5" "py-2.5" "rounded-lg" "bg-primary" "hover:bg-primary-hover"
+                :class ["px-5" "py-2.5" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
                         "text-on-primary" "font-label-md" "text-label-md" "uppercase"]}
        "Publish"]]]]])
 
