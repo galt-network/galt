@@ -19,15 +19,15 @@
         (str/replace #"^-+|-+$" ""))))
 
 (defn normalize-topics
-  [text]
-  (->> (str/split (str text) #",")
-       (map str/trim)
+  [topics]
+  (->> (cond
+         (string? topics) (str/split topics #",")
+         (coll? topics) topics
+         :else [topics])
+       (map #(-> % str str/trim str/lower-case))
        (remove str/blank?)
-       (reduce (fn [acc topic]
-                 (if (some #(= (str/lower-case %) (str/lower-case topic)) acc)
-                   acc
-                   (conj acc topic)))
-               [])))
+       distinct
+       vec))
 
 (defn valid-slug?
   [slug]

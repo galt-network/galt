@@ -6,6 +6,10 @@ GALT helps freedom-minded people find each other and organise. This glossary fix
 
 ### Content
 
+**Learn content**:
+A **Lesson**, **Module** or **Curriculum**: the three kinds of item the **Learn Studio** authors, and the three kinds that can carry **Topics**.
+_Avoid_: Content item, resource
+
 **Curriculum**:
 An ordered collection of **Modules** that forms a learning path. A **Module** can belong to many **Curricula**.
 _Avoid_: Course, track, program
@@ -19,7 +23,7 @@ A single piece of Learn content: a title, a written body and optional media. It 
 _Avoid_: Article, treatise, lecture, post
 
 **Topic**:
-A subject label shared across **Lessons**, **Modules** and **Curricula**. The same **Topic** can appear on any number of items.
+A subject label shared across **Lessons**, **Modules** and **Curricula**. The same **Topic** can appear on any number of items. A **Topic** is written in lower case, and labels that differ only in letter case are the same **Topic**.
 _Avoid_: Tag, category, domain, track
 
 **Slug**:
