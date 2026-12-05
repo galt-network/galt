@@ -186,15 +186,6 @@
      :body (web/->json {:slug slug
                         :slugStatus (or (slug-status lesson-repo slug) "")})}))
 
-(defn topics-preview
-  [{:keys [render]} req]
-  (let [topics (lesson-command/normalize-topics (:topics (web/get-signals req)))]
-    {:status http-status/ok
-     :headers {"Content-Type" "text/html"
-               "datastar-selector" "#topics-preview"
-               "datastar-mode" "inner"}
-     :body (render (into [:<>] (map admin-studio/topic-pill topics)))}))
-
 (defn publish-lesson
   [{:keys [lesson-repo] :as deps} req]
   (let [id (parse-uuid (get-in req [:path-params :id]))

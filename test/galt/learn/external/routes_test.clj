@@ -361,15 +361,6 @@
                    charred/read-json)]
       (is (= "Already used by Lesson 1." (get json "slugStatus"))))))
 
-(deftest topics-preview-renders-pills
-  (let [{:keys [status headers body]} (full-page "/learn/admin/topics-preview" {:user-id 1 :admin true} (atom [])
-                                                (signal-request "/learn/admin/topics-preview"
-                                                                {:topics "Sound Money, Praxeology"}))]
-    (is (= 200 status))
-    (is (= "#topics-preview" (get headers "datastar-selector")))
-    (is (str/includes? body "sound money"))
-    (is (str/includes? body "praxeology"))))
-
 (defn- created-lesson-id
   [rows]
   (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
@@ -659,3 +650,111 @@
                              (lesson-params {:video-source "http://localhost:8081/files/videos/treatise.mp4"})))
     (is (= "videos/treatise.mp4" (:video-key (first @rows))))
     (is (nil? (:video-url (first @rows))))))
+
+(defn- admin-get
+  [path state]
+  (full-page* path {:user-id 1 :admin true} state (mock/request :get path)))
+
+(defn- topic-form-state
+  []
+  (let [lesson (assoc (stored-lesson 1)
+                      :topics ["austrian econ" "praxeology"])
+        module (assoc (stored-content (random-uuid) "Sound Architecture")
+                      :topics ["bitcoin" "scarcity"])
+        curriculum (assoc (stored-content (random-uuid) "Foundational")
+                          :topics ["praxeology"])]
+    {:lesson lesson :module module :curriculum curriculum
+     :lessons (atom [lesson]) :modules (atom [module]) :curricula (atom [curriculum])}))
+
+(defn- topic-combobox
+  [body]
+  (is (str/includes? body "id=\"topics-combobox\""))
+  (is (str/includes? body "id=\"topics-input\""))
+  (is (str/includes? body "placeholder=\"Add topic and press Enter…\""))
+  (is (= 12 (count (re-seq #"id=\"topic-pill-\d+\"" body))))
+  (is (= 8 (count (re-seq #"id=\"topic-suggestion-\d+\"" body))))
+  (is (= 12 (count (re-seq #"name=\"topics\"" body))))
+  (is (str/includes? body "&quot;topicInput&quot;:&quot;&quot;"))
+  (is (str/includes? body "&quot;matches&quot;:[]"))
+  (is (str/includes? body "&quot;highlight&quot;:-1"))
+  (is (str/includes? body "@get(&apos;/learn/admin/topics/search&apos;"))
+  (is (str/includes? body "data-on:keydown"))
+  (is (str/includes? body "$topics.splice("))
+  (is (str/includes? body "Active)"))
+  (is (not (str/includes? body "id=\"lesson-topics\"")))
+  (is (not (str/includes? body "comma separated")))
+  (is (not (str/includes? body "topics-preview")))
+  (is (not (str/includes? body "&lt;&lt;&gt;&gt;")))
+  (is (not (re-find #"(?i)\btags?\b" body))))
+
+(deftest all-content-forms-share-the-topic-combobox
+  (let [{:keys [lesson module curriculum] :as state} (topic-form-state)
+        pages [["/learn/admin/lesson/new" state]
+               [(str "/learn/admin/lesson/" (:id lesson) "/edit") state]
+               ["/learn/admin/module/new" state]
+               [(str "/learn/admin/module/" (:id module) "/edit") state]
+               ["/learn/admin/curriculum/new" state]
+               [(str "/learn/admin/curriculum/" (:id curriculum) "/edit") state]]]
+    (doseq [[path state] pages]
+      (let [{:keys [status body]} (admin-get path state)]
+        (is (= 200 status) path)
+        (topic-combobox body)))))
+
+(deftest topics-preview-endpoint-is-gone
+  (let [{:keys [status]} (admin-get "/learn/admin/topics-preview" (topic-form-state))]
+    (is (= 404 status))))
+
+(defn- empty-topic-state
+  []
+  {:lessons (atom []) :modules (atom []) :curricula (atom [])})
+
+(defn- save-topic-content!
+  [kind topics]
+  (let [state (empty-topic-state)]
+    (case kind
+      :lesson
+      (do (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (:lessons state)
+                     (mock/request :post "/learn/admin/lesson"
+                                   (lesson-params {:topics topics})))
+          (:topics (first @(:lessons state))))
+      :module
+      (do (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                      (mock/request :post "/learn/admin/module"
+                                    (content-params {:topics topics})))
+          (:topics (first @(:modules state))))
+      :curriculum
+      (do (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                      (mock/request :post "/learn/admin/curriculum"
+                                    (content-params {:topics topics})))
+          (:topics (first @(:curricula state)))))))
+
+(deftest saving-topics-normalises-comma-joined-and-repeated-values
+  (let [comma " Praxeology , praxeology , Austrian Econ "
+        repeated [" Praxeology " "praxeology" " Austrian Econ "]]
+    (doseq [kind [:lesson :module :curriculum]
+            topics [comma repeated]]
+      (is (= ["praxeology" "austrian econ"]
+             (save-topic-content! kind topics))
+          (str kind " " (pr-str topics))))))
+
+(deftest saved-topics-round-trip-as-pills
+  (let [state (empty-topic-state)
+        topics [" Praxeology " "praxeology" " Austrian Econ "]]
+    (full-page* "/learn/admin/lesson" {:user-id 1 :admin true} state
+                (mock/request :post "/learn/admin/lesson"
+                              (lesson-params {:topics topics})))
+    (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                (mock/request :post "/learn/admin/module"
+                              (content-params {:topics topics})))
+    (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                (mock/request :post "/learn/admin/curriculum"
+                              (content-params {:topics topics})))
+    (doseq [k [:lessons :modules :curricula]]
+      (swap! (get state k)
+             (partial mapv #(if (:id %) % (assoc % :id (random-uuid))))))
+    (doseq [path [(str "/learn/admin/lesson/" (:id (first @(:lessons state))) "/edit")
+                  (str "/learn/admin/module/" (:id (first @(:modules state))) "/edit")
+                  (str "/learn/admin/curriculum/" (:id (first @(:curricula state))) "/edit")]]
+      (let [{:keys [status body]} (admin-get path state)]
+        (is (= 200 status) path)
+        (is (str/includes? body "&quot;topics&quot;:[&quot;praxeology&quot;,&quot;austrian econ&quot;]") path)))))

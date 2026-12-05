@@ -62,7 +62,10 @@
     [:div {:class ["flex" "flex-col" "gap-8" "w-full" "py-10" "max-w-[1040px]"]
            :data-signals (charred/write-json-str {:title (or (:title item) "")
                                                   :summary (or (:summary item) "")
-                                                  :topics (str/join ", " (:topics item))
+                                                  :topics (mapv str/lower-case (or (:topics item) []))
+                                                  :topicInput ""
+                                                  :matches []
+                                                  :highlight -1
                                                   :content (or (:content item) "")
                                                   :thumbnailUrl (or (:thumbnail-url item) "")
                                                   :thumbnailFile ""})}
