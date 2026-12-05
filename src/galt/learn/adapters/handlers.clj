@@ -11,6 +11,7 @@
             [galt.learn.domain.curriculum-repository :as cr]
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.module-repository :as mr]
+            [galt.learn.domain.topic-repository :as topic-repo]
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
             [galt.learn.domain.use-cases.publish :as publish]
@@ -185,6 +186,16 @@
      :headers {"Content-Type" "application/json"}
      :body (web/->json {:slug slug
                         :slugStatus (or (slug-status lesson-repo slug) "")})}))
+
+(defn search-topics
+  [{:keys [topic-repo]} req]
+  (let [signals (web/get-signals req)
+        text (get signals :topicInput)]
+    {:status http-status/ok
+     :headers {"Content-Type" "application/json"}
+     :body (web/->json {:matches (if (str/blank? (str text))
+                                   []
+                                   (vec (topic-repo/search-topics topic-repo text (get signals :topics))))})}))
 
 (defn publish-lesson
   [{:keys [lesson-repo] :as deps} req]

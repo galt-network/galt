@@ -8,6 +8,7 @@
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
             [galt.learn.domain.module-repository :as module-repo]
+            [galt.learn.domain.topic-repository :as topic-repo]
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
@@ -174,6 +175,27 @@
            (take limit)))
     (count-curricula [_] (count @curricula))))
 
+(def ^:private topic-names
+  ["austrian econ" "bitcoin" "economics" "money" "praxeology" "scarcity"
+   "sound money" "subjectivism" "time preference" "value theory" "zebra economics"
+   "topic 01" "topic 02" "topic 03" "topic 04" "topic 05"
+   "topic 06" "topic 07" "topic 08" "topic 09" "topic 10"])
+
+(defn- fake-topic-repo
+  [names]
+  (reify topic-repo/TopicRepository
+    (search-topics [_ text chosen]
+      (let [text (-> text str str/trim str/lower-case)
+            chosen (set (map #(-> % str str/trim str/lower-case) chosen))]
+        (if (str/blank? text)
+          []
+          (->> names
+               (remove chosen)
+               (filter #(str/includes? % text))
+               sort
+               (take 8)
+               vec))))))
+
 (defn- asset-key
   [value]
   (if (str/starts-with? value "http://localhost:8081/files/")
@@ -193,6 +215,7 @@
               :lesson-repo (lesson-repo rows)
               :module-repo (fake-module-repo modules)
               :curriculum-repo (fake-curriculum-repo curricula)
+              :topic-repo (fake-topic-repo topic-names)
               :asset-key asset-key
               :gen-uuid random-uuid
               :galt-url "http://localhost:8081"}]
@@ -360,6 +383,47 @@
                    :body
                    charred/read-json)]
       (is (= "Already used by Lesson 1." (get json "slugStatus"))))))
+
+(defn- topic-search
+  [signals]
+  (full-page "/learn/admin/topics/search" {:user-id 1 :admin true}
+             (atom [])
+             (signal-request "/learn/admin/topics/search" signals)))
+
+(deftest topic-search-matches-ignore-case-exclude-chosen-and-sort
+  (let [{:keys [status headers body]} (topic-search {:topicInput "MONEY"
+                                                     :topics ["MONEY"]})
+        json (charred/read-json body)]
+    (is (= 200 status))
+    (is (= "application/json" (get headers "Content-Type")))
+    (is (= {"matches" ["sound money"]} json))
+    (is (not (contains? json "highlight"))))
+  (let [json (-> (topic-search {:topicInput "EcOn" :topics []})
+                 :body
+                 charred/read-json)]
+    (is (= {"matches" ["austrian econ" "economics" "zebra economics"]} json))))
+
+(deftest topic-search-caps-matches-at-eight
+  (let [json (-> (topic-search {:topicInput "topic" :topics []})
+                 :body
+                 charred/read-json)]
+    (is (= {"matches" ["topic 01" "topic 02" "topic 03" "topic 04"
+                       "topic 05" "topic 06" "topic 07" "topic 08"]}
+           json))))
+
+(deftest topic-search-with-empty-input-has-no-matches
+  (doseq [topic-input ["" "   " nil]]
+    (let [{:keys [status body]} (topic-search {:topicInput topic-input :topics ["money"]})]
+      (is (= 200 status))
+      (is (= {"matches" []} (charred/read-json body))))))
+
+(deftest topic-search-is-admin-only
+  (doseq [session [nil {:user-id 1}]]
+    (let [{:keys [status headers]} (full-page "/learn/admin/topics/search" session (atom [])
+                                              (signal-request "/learn/admin/topics/search"
+                                                              {:topicInput "money"}))]
+      (is (= 302 status))
+      (is (str/starts-with? (get headers "Location") "/members/login")))))
 
 (defn- created-lesson-id
   [rows]
@@ -679,6 +743,7 @@
   (is (str/includes? body "&quot;highlight&quot;:-1"))
   (is (str/includes? body "@get(&apos;/learn/admin/topics/search&apos;"))
   (is (str/includes? body "data-on:keydown"))
+  (is (str/includes? body "data-on:mousedown__prevent=\"evt.preventDefault()\""))
   (is (str/includes? body "$topics.splice("))
   (is (str/includes? body "Active)"))
   (is (not (str/includes? body "id=\"lesson-topics\"")))

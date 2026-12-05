@@ -5,6 +5,10 @@
 
 (def ^:private max-matches 8)
 
+(defn- topic-name
+  [row]
+  (:name (update-keys row (comp keyword name))))
+
 (defn- chosen-names
   [chosen]
   (->> (cond
@@ -35,7 +39,7 @@
   (search-topics [_ text chosen]
     (if-let [q (search-topics-query text chosen)]
       (->> (query db-access q)
-           (map :name)
+           (map topic-name)
            sort
            (take max-matches)
            vec)
