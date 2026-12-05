@@ -20,7 +20,7 @@
    "uppercase" "tracking-wider" "transition-all"])
 
 (def button-primary
-  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-hover" "text-on-primary"
+  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-fixed" "text-on-primary"
    "font-label-sm" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
    "shadow-[0_0_16px_rgba(245,194,66,0.35)]" "active:scale-[0.98]" "transition-all"
    "flex" "items-center" "gap-2"])
