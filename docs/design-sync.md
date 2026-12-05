@@ -1,17 +1,27 @@
 # Design sync
 
-The Learn design comes from Google Stitch project `4874504084648683745`. The
-screens are the source of truth for the tokens and the page chrome; this
-repository keeps a copy in `resources/css/tailwind.css` and `DESIGN.md`.
+The Learn design comes from Google Stitch project `4874504084648683745`
+("CURRENT GALT Mobile Design System"), design system "Sovereign Unified",
+version 2.1.0. The screens are the source of truth for the tokens and the page
+chrome; this repository keeps a copy of the theme in
+`resources/css/tailwind.css` and of the guidelines in `DESIGN.md`.
+
+`DESIGN.md` is the Stitch design system text (`theme.designMd`) copied
+verbatim. Do not hand-edit it; replace it with the text Stitch returns when the
+design system moves to a new version.
 
 ## Screens
 
-| Screen | Stitch id |
-| --- | --- |
-| Learn Admin - Studio | `node_ba925a49da314d04b8c21369443f9a30` |
-| Learn Admin - Edit Lesson | `node_77e29203665745018e67dc47449a5c11` |
+| Screen | Stitch id | Device |
+| --- | --- | --- |
+| Learn - View Lesson | `node_43e71c8d6cb541868b24e995322dc0fb` | Desktop |
+| Learn - Curriculum & Modules | `node_fc489483c966449ebe70eb05d6d75b3d` | Desktop |
+| Learn - Curriculum & Modules | `node_95feef5c15ca480d87f11fb161f09b54` | Mobile |
+| Learn Admin - Studio | `node_ba925a49da314d04b8c21369443f9a30` | Desktop |
+| Learn Admin - Edit Lesson | `node_77e29203665745018e67dc47449a5c11` | Desktop |
 
-Both are admin screens. The public Learn pages use the same design system.
+The public Learn pages and the admin Studio build on the same design system, so
+a token change applies everywhere the tokens are used.
 
 ## Export
 
@@ -29,9 +39,12 @@ bb scripts/design-sync.bb path/to/exported-screen.html > /tmp/screen-theme.css
 
 The script prints a normalised `@theme static` block. Colours, spacing, fonts and
 type sizes are sorted within their groups, generic font fallbacks are added, and
-`rounded-full` is left at Tailwind's default. Exported HTML that came from an
-older screen may still contain values that were later corrected; compare values,
-not just the file order.
+`rounded-full` is left at Tailwind's default (`9999px`). Exported HTML that came
+from an older screen may still contain values that were later corrected; compare
+values, not just the file order. The v2.1.0 tokens are headline-md `24px/32px`,
+headline-sm `20px/28px`, radii `2px`/`4px`/`8px`, dark on-background
+`#e5e1e4`, on-primary-fixed `#251a00`, on-secondary `#412d00`, and light
+on-surface-variant `#44444a`.
 
 ## Diff
 
@@ -49,8 +62,9 @@ the screens define only the dark values.
 
 ## Rebuild
 
-Copy any changed values into the `@theme static` block, update the token tables
-in `DESIGN.md`, then rebuild the stylesheet:
+Copy any changed values into the `@theme static` block and the `html.light`
+overrides, replace `DESIGN.md` with the Stitch design system text, then rebuild
+the stylesheet:
 
 ```bash
 npm run css

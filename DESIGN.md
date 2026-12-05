@@ -1,55 +1,37 @@
 ---
 name: 'Sovereign Unified (Gold & Obsidian / Parchment)'
 description: 'Obsidian dark and warm parchment light design system for GALT Sovereign Curriculum Architecture.'
-version: 2.0.0
+title: 'Sovereign Unified (Gold & Obsidian / Parchment)'
+version: 2.1.0
 generated: true
 colors:
   primary: '#f5c242'
   on-primary: '#3f2e00'
-  primary-hover: '#ffe2a6'
   primary-container: '#3b2d0b'
   on-primary-container: '#ffe2a6'
   primary-fixed: '#ffe2a6'
+  on-primary-fixed: '#251a00'
   primary-fixed-dim: '#f2bf40'
-  on-primary-fixed: '#d9d8d3'
-  on-primary-fixed-variant: '#5b4300'
-  inverse-primary: '#785a00'
   secondary: '#fbbc2b'
-  on-secondary: '#dbd8cf'
+  on-secondary: '#412d00'
   secondary-container: '#dca100'
-  on-secondary-container: '#543b00'
   secondary-fixed: '#ffdea4'
-  secondary-fixed-dim: '#fbbc2b'
-  on-secondary-fixed: '#261900'
-  on-secondary-fixed-variant: '#5d4200'
-  tertiary: '#eded00'
-  on-tertiary: '#323200'
-  tertiary-container: '#d0d000'
-  on-tertiary-container: '#575700'
-  tertiary-fixed: '#eaea00'
-  tertiary-fixed-dim: '#cdcd00'
-  on-tertiary-fixed: '#1d1d00'
-  on-tertiary-fixed-variant: '#494900'
   accent: '#f5c242'
-  neutral: '#131316'
   canvas-base: '#0a0a0c'
   background: '#131315'
-  on-background: '#757274'
+  on-background: '#e5e1e4'
   surface: '#131316'
   on-surface: '#e5e1e4'
   on-surface-variant: '#d2c5ae'
   surface-dim: '#131315'
   surface-bright: '#39393b'
   surface-variant: '#353437'
-  surface-tint: '#f2bf40'
   surface-container-lowest: '#0e0e11'
   surface-container-low: '#1b1b1e'
   surface-container: '#1f1f22'
   surface-high: '#2a2a2d'
   surface-container-high: '#2a2a2c'
   surface-container-highest: '#353438'
-  inverse-surface: '#e5e1e4'
-  inverse-on-surface: '#313032'
   text-primary: '#f5f5f7'
   text-secondary: '#d2c5ae'
   text-muted: '#9e9ea8'
@@ -57,69 +39,114 @@ colors:
   border-subtle: '#2a2a32'
   border-gold: '#4e4635'
   outline: '#9b8f7b'
-  outline-variant: '#4e4635'
-  error: '#ffb4ab'
-  on-error: '#690005'
-  error-container: '#93000a'
-  on-error-container: '#ffdad6'
   status-error: '#ff453a'
-  success: '#10b981'
-light:
-  canvas-base: '#faf9f5'
-  background: '#faf9f5'
-  surface: '#ffffff'
-  on-surface: '#1a1a1e'
-  on-surface-variant: '#9c9c9f'
-  surface-container-lowest: '#f4f4f0'
-  surface-container-low: '#ffffff'
-  surface-container: '#f8f7f3'
-  surface-container-high: '#f8f7f3'
-  surface-container-highest: '#eeeeea'
-  primary: '#1b1b1f'
-  on-primary: '#ffffff'
-  primary-container: '#fff5e0'
-  on-primary-container: '#7c5800'
-  primary-fixed: '#7c5800'
-  secondary: '#7c5800'
-  secondary-container: '#fec24a'
-  text-primary: '#1a1a1e'
-  text-secondary: '#44444a'
-  text-muted: '#78767b'
-  border: '#e2e0d8'
-  border-subtle: '#dcdad2'
-  border-gold: '#e2e0d8'
+  light:
+    canvas-base: '#faf9f5'
+    background: '#faf9f5'
+    on-background: '#1a1a1e'
+    surface: '#ffffff'
+    on-surface: '#1a1a1e'
+    surface-variant: '#eeeeea'
+    on-surface-variant: '#44444a'
+    surface-container-lowest: '#f4f4f0'
+    surface-container-low: '#ffffff'
+    surface-container: '#f8f7f3'
+    surface-container-high: '#f8f7f3'
+    surface-container-highest: '#eeeeea'
+    primary: '#1b1b1f'
+    on-primary: '#ffffff'
+    primary-container: '#fff5e0'
+    on-primary-container: '#7c5800'
+    primary-fixed: '#7c5800'
+    on-primary-fixed: '#ffffff'
+    secondary: '#7c5800'
+    on-secondary: '#ffffff'
+    secondary-container: '#fec24a'
+    text-primary: '#1a1a1e'
+    text-secondary: '#44444a'
+    text-muted: '#78767b'
+    border: '#e2e0d8'
+    border-subtle: '#dcdad2'
+    border-gold: '#e2e0d8'
 typography:
-  display-lg: {fontFamily: 'Playfair Display', fontSize: 56px, fontWeight: 600, lineHeight: 64px, letterSpacing: -0.02em}
-  display-lg-mobile: {fontFamily: 'Playfair Display', fontSize: 32px, fontWeight: 600, lineHeight: 40px, letterSpacing: -0.01em}
-  headline-lg: {fontFamily: 'Playfair Display', fontSize: 32px, fontWeight: 600, lineHeight: 40px}
-  headline-md: {fontFamily: 'Playfair Display', fontSize: 21.5px, fontWeight: 600, lineHeight: 28px}
-  headline-sm: {fontFamily: 'Plus Jakarta Sans', fontSize: 24px, fontWeight: 600, lineHeight: 32px}
-  body-lg: {fontFamily: 'Plus Jakarta Sans', fontSize: 16.5px, fontWeight: 400, lineHeight: 25px}
-  body-md: {fontFamily: 'Plus Jakarta Sans', fontSize: 16px, fontWeight: 400, lineHeight: 24px}
-  body-sm: {fontFamily: 'Plus Jakarta Sans', fontSize: 14px, fontWeight: 400, lineHeight: 20px}
-  label-md: {fontFamily: 'JetBrains Mono', fontSize: 14.5px, fontWeight: 500, lineHeight: 20px, letterSpacing: 0.05em}
-  label-sm: {fontFamily: 'JetBrains Mono', fontSize: 13px, fontWeight: 600, lineHeight: 18px, letterSpacing: 0.06em}
+  display-lg:
+    fontFamily: 'Playfair Display'
+    fontSize: 56px
+    fontWeight: 600
+    lineHeight: 64px
+    letterSpacing: -0.02em
+  display-lg-mobile:
+    fontFamily: 'Playfair Display'
+    fontSize: 32px
+    fontWeight: 600
+    lineHeight: 40px
+    letterSpacing: -0.01em
+  headline-lg:
+    fontFamily: 'Playfair Display'
+    fontSize: 32px
+    fontWeight: 600
+    lineHeight: 40px
+  headline-md:
+    fontFamily: 'Playfair Display'
+    fontSize: 24px
+    fontWeight: 600
+    lineHeight: 32px
+  headline-sm:
+    fontFamily: 'Plus Jakarta Sans'
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
+  body-lg:
+    fontFamily: 'Plus Jakarta Sans'
+    fontSize: 16.5px
+    fontWeight: 400
+    lineHeight: 25px
+  body-md:
+    fontFamily: 'Plus Jakarta Sans'
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 24px
+  body-sm:
+    fontFamily: 'Plus Jakarta Sans'
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  label-md:
+    fontFamily: 'JetBrains Mono'
+    fontSize: 14.5px
+    fontWeight: 500
+    lineHeight: 20px
+    letterSpacing: 0.05em
+  label-sm:
+    fontFamily: 'JetBrains Mono'
+    fontSize: 13px
+    fontWeight: 600
+    lineHeight: 18px
+    letterSpacing: 0.06em
 rounded:
-  sm: 2px
-  DEFAULT: 4px
-  md: 6px
-  lg: 8px
-  xl: 12px
-  full: 12px
+  DEFAULT: 2px
+  lg: 4px
+  xl: 8px
+  full: 9999px
 spacing:
-  unit: 8px
-  xs: 4px
-  sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 40px
-  gutter: 24px
+  space-xs: 4px
+  space-sm: 8px
+  space-md: 16px
+  space-lg: 24px
+  space-xl: 40px
   gutter-mobile: 12px
-  margin: 32px
+  gutter: 24px
   margin-mobile: 16px
+  margin: 32px
 motion:
-  fast: 150ms ease-out
-  standard: 250ms ease-in-out
+  fast:
+    duration: 150ms
+    delay: 0ms
+    timingFunction: ease-out
+  standard:
+    duration: 250ms
+    delay: 0ms
+    timingFunction: ease-in-out
 ---
 
 # Design System Specification
@@ -130,7 +157,7 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 ## Colors
 - **Primary**: `#f5c242` (Dark) / `#1b1b1f` (Light)
 - **On-Primary**: `#3f2e00` (Dark) / `#ffffff` (Light)
-- **Primary Fixed (Text/Icon Gold)**: `#ffe2a6` (Dark) / `#7c5800` (Light)
+- **Primary Fixed (Text/Icon & Hover Gold)**: `#ffe2a6` (Dark) / `#7c5800` (Light)
 - **Primary Container (Tonal)**: `#3b2d0b` (Dark) / `#fff5e0` (Light)
 - **Secondary**: `#fbbc2b` (Dark) / `#7c5800` (Light)
 - **Canvas Base**: `#0a0a0c` (Dark) / `#faf9f5` (Light)
@@ -142,7 +169,7 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 | :--- | :--- | :--- | :--- | :--- |
 | Primary Brand | `colors.primary` | `#f5c242` | `#1b1b1f` | Primary CTA button fills, active filter pills, progress bars, active nav underline |
 | On-Primary | `colors.on-primary` | `#3f2e00` | `#ffffff` | High-contrast text on `primary` surfaces |
-| Primary Fixed | `colors.primary-fixed` | `#ffe2a6` | `#7c5800` | Champagne gold text, wordmark, icons, checkmarks, and button hover highlights |
+| Primary Fixed | `colors.primary-fixed` | `#ffe2a6` | `#7c5800` | Champagne gold text, wordmark, icons, checkmarks, and primary button hover highlights |
 | Primary Container | `colors.primary-container` | `#3b2d0b` | `#fff5e0` | Tonal gold containers and subtle highlight fills |
 | On-Primary Container | `colors.on-primary-container` | `#ffe2a6` | `#7c5800` | Text and icons inside `primary-container` surfaces |
 | Secondary | `colors.secondary` | `#fbbc2b` | `#7c5800` | Auxiliary badges, icons, secondary status highlights |
@@ -159,7 +186,6 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 | Border Subtle | `colors.border-subtle` | `#2a2a32` | `#dcdad2` | Hairline dividers, header/footer borders |
 | Border Gold | `colors.border-gold` | `#4e4635` | `#e2e0d8` | Warm card borders, badge outlines |
 | Status Error | `colors.status-error` | `#ff453a` | `#ff453a` | Destructive actions, negative comparison indicators |
-| Success | `colors.success` | `#10b981` | `#10b981` | Positive status confirmation |
 
 ## Typography
 - **Display & Editorial Headline Font**: Playfair Display
@@ -172,8 +198,8 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 | Display LG | Playfair Display | 56px | 600 | 64px | Hero metrics and studio page titles |
 | Display LG Mobile | Playfair Display | 32px | 600 | 40px | Mobile hero metrics and compact display headers |
 | Headline LG | Playfair Display | 32px | 600 | 40px | Featured treatise titles, section headings |
-| Headline SM | Plus Jakarta Sans | 24px | 600 | 32px | Module headers, footer wordmark, sub-section titles |
-| Headline MD | Playfair Display | 21.5px | 600 | 28px | Lesson card titles, stat values |
+| Headline MD | Playfair Display | 24px | 600 | 32px | Lesson card titles, stat values |
+| Headline SM | Plus Jakarta Sans | 20px | 600 | 28px | Module headers, footer wordmark, sub-section titles |
 | Body LG | Plus Jakarta Sans | 16.5px | 400 | 25px | Longform treatise paragraphs |
 | Body MD | Plus Jakarta Sans | 16px | 400 | 24px | Standard descriptions, card summaries |
 | Body SM | Plus Jakarta Sans | 14px | 400 | 20px | Compact metadata descriptions, table cells |
@@ -191,7 +217,7 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 - **Glassmorphism**: Fixed headers and floating image badges use `backdrop-blur-xl` / `backdrop-blur-md` over translucent surface fills.
 
 ## Shapes
-- **Sharp Architectural Radii**: Controls and containers favor crisp, restrained corners (`DEFAULT: 2px`, `lg: 4px`, `xl: 8px`, `full: 12px`), while pill badges and avatars explicitly apply `rounded-full` where circular or capsule geometry is intended.
+- **Sharp Architectural Radii**: Controls and containers favor crisp, restrained corners (`DEFAULT: 2px`, `lg: 4px`, `xl: 8px`), while pill badges, toggle switches, and avatars use `full: 9999px` for true circular or capsule geometry.
 
 ## Motion & Micro-interaction
 - **Fast (`150ms ease-out`)**: Button hover states, focus rings, and theme toggle transitions.
@@ -206,6 +232,6 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 - **Don't**: Reintroduce OBJ reward badges or mismatched slate-navy surfaces.
 
 ## Component Guidelines
-- **Buttons**: Primary CTAs use `bg-primary hover:bg-primary-hover text-on-primary font-label-md uppercase tracking-wider rounded-lg`. Secondary buttons use `bg-surface-container-high hover:bg-surface-container-highest border border-border-gold/30 text-text-primary rounded-lg`.
+- **Buttons**: Primary CTAs use `bg-primary hover:bg-primary-fixed text-on-primary font-label-md uppercase tracking-wider rounded-lg`. Secondary buttons use `bg-surface-container-high hover:bg-surface-container-highest border border-border-gold/30 text-text-primary rounded-lg`.
 - **Cards**: Content cards use `bg-surface-container-low border border-border-gold/30 rounded-xl`.
 - **Inputs**: Form fields use `bg-surface-container-lowest border border-border-subtle focus:border-border-gold text-on-surface rounded`.
