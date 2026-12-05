@@ -1,8 +1,9 @@
 # Cloudflare Integration — R2 Setup + Verification
 
-How to wire GALT's dev environment to Cloudflare R2 so uploaded files (avatars, event
+How to wire a GALT environment to Cloudflare R2 so uploaded files (avatars, event
 images, post photos, videos, 3D models, zips) land in an R2 bucket and are publicly served
-from `https://media.galt.is/<key>`.
+from the environment's media host (`media.dev.galt.is`, `media.staging.galt.is`, or
+`media.galt.is`).
 
 ## Prerequisites
 
@@ -20,18 +21,24 @@ from `https://media.galt.is/<key>`.
 ### 1.2 Connect custom domain `media.galt.is`
 
 1. In the bucket, go to **Settings → Public access**.
-2. Click **Connect custom domain**, enter `media.galt.is`.
+2. Click **Connect custom domain**, enter the environment's host (`media.galt.is`,
+   `media.staging.galt.is`, ...).
 3. Cloudflare auto-creates the DNS CNAME (`media` → bucket). It appears in **DNS →
    Records** for the `galt.is` zone; make sure it is proxied (orange cloud).
-4. This is **required**: the app's `:public-base-url` is `https://media.galt.is`. Public
-   files render as `https://media.galt.is/<key>` — do not rely on the R2.dev subdomain
-   instead, or rendered URLs will break.
+4. This is **required**: the app's `:public-base-url` must match the media host. Public
+   files render as `https://media.<env>.galt.is/<key>` — do not rely on the R2.dev
+   subdomain instead, or rendered URLs will break.
+
+Staging uses the same steps with bucket `galt-media-staging` and custom domain
+`media.staging.galt.is`; the config is `config/staging-galt.edn`, and only the R2 access
+keys live in Coolify. Dev uses `galt-media-dev` / `media.dev.galt.is`.
 
 ### 1.3 CORS rule (precautionary)
 
 1. Same bucket **Settings** page → **CORS** → add rule:
 
-   - Allowed origins: `https://galt.is`, `https://media.galt.is`, `http://localhost:8081`
+   - Allowed origins: `https://galt.is`, `https://staging.galt.is`, `https://media.galt.is`,
+     `https://media.staging.galt.is`, `http://localhost:8081`
    - Methods: GET, HEAD
    - Allowed headers: `*`
 
@@ -119,7 +126,9 @@ same content + visibility reuses the existing asset row).
    `/private-assets/<key>`:
    - anonymous → 401 / redirect to login
    - logged in → streams with `Content-Type`/`Content-Length`, `Cache-Control: private, max-age=60`
-2. The private object must NOT be reachable at `https://media.galt.is/private/<key>` (404).
+2. The private object must NOT be reachable at `https://media.<env>.galt.is/private/<key>`
+   (403/404). An R2 custom domain serves the whole bucket, so block `/private/*` with a
+   Cloudflare WAF custom rule (or a Worker).
 
 ### 4.4 CF Images resize (optional, non-blocking)
 
@@ -146,13 +155,15 @@ Expect the public keys mirrored under `/tmp/galt-media-export`.
 | `s3 PutObject failed: AccessDenied` | Token scope wrong (must be Object Read & Write on the bucket), or wrong account id in `:endpoint`. |
 | `s3 PutObject failed: ... "No known endpoint."` | aws-api can't resolve R2's region-less `"auto"` against its AWS endpoint table. The asset store maps `"auto"` → `us-east-1` internally (R2 ignores it; the endpoint override fixes the host). If you still see this, the server is running stale code — reload/restart. |
 | `NoSuchBucket` | `:bucket` name doesn't match the created bucket. |
-| Rendered URLs point at `localhost` | `:public-base-url` not set to `https://media.galt.is`. |
-| `https://media.galt.is/...` 404s | Custom domain not connected (step 1.2) or DNS record not proxied. |
+| Rendered URLs point at `localhost` | `:public-base-url` not set to the environment's media host. |
+| `https://media.<env>.galt.is/...` 404s | Custom domain not connected (step 1.2) or DNS record not proxied. |
+| `private/<key>` is publicly readable | R2 custom domains serve the whole bucket. Block `/private/*` on the media host with a WAF rule or Worker. |
 | Local dev without a bucket | Flip `:asset-store :type` back to `:disk` — disk store is the dev/test default and needs no R2. |
 
 ## Notes
 
 - Uploads from a localhost dev server reach R2 over the internet — no tunnel needed.
 - Same steps apply to staging/prod: fill `:bucket`/`:endpoint` in `config/staging-galt.edn`
-  / `config/prod-galt.edn`, export creds on the server, re-run migrations.
+  / `config/prod-galt.edn`, set the matching media host, export creds on the server,
+  re-run migrations.
 - Full ops reference (rclone backups, fork setup, limits): `docs/assets.md`.
