@@ -30,7 +30,7 @@ RUN mkdir -p /data/geoip \
  && gunzip -c /tmp/geoip.mmdb.gz > /data/geoip/dbip-city-lite.mmdb \
  && rm /tmp/geoip.mmdb.gz
 
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:21-jdk-noble
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl postgresql-client \
  && rm -rf /var/lib/apt/lists/*

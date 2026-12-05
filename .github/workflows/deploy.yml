@@ -1,27 +1,38 @@
 name: Build and deploy
 
 on:
+  workflow_run:
+    workflows: ["Test"]
+    types: [completed]
+    branches: [master]
   push:
-    branches: [master, production]
+    branches: [production]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-${{ github.ref_name }}
+  group: deploy-${{ github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
   contents: read
   packages: write
 
+env:
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  DEPLOY_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+
 jobs:
   image:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
 
       - id: target
         run: |
-          if [ "$GITHUB_REF_NAME" = production ]; then
+          if [ "$DEPLOY_BRANCH" = production ]; then
             echo "tag=production" >> "$GITHUB_OUTPUT"
           else
             echo "tag=staging" >> "$GITHUB_OUTPUT"
@@ -41,7 +52,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ github.repository }}:${{ steps.target.outputs.tag }}
-            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository }}:sha-${{ env.DEPLOY_SHA }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -50,7 +61,7 @@ jobs:
   deploy:
     needs: image
     runs-on: [self-hosted, apps]
-    if: vars.COOLIFY_URL != ''
+    if: vars.COOLIFY_URL != '' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master'))
     steps:
       - name: Deploy on Coolify
         env:
@@ -59,7 +70,7 @@ jobs:
           STAGING_UUID: ${{ vars.COOLIFY_STAGING_APP_UUID }}
           PRODUCTION_UUID: ${{ vars.COOLIFY_PRODUCTION_APP_UUID }}
         run: |
-          if [ "$GITHUB_REF_NAME" = production ]; then
+          if [ "$DEPLOY_BRANCH" = production ]; then
             app_uuid="$PRODUCTION_UUID"
           else
             app_uuid="$STAGING_UUID"

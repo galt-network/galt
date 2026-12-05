@@ -35,6 +35,6 @@ Tailwind CSS v4 compiles `resources/css/tailwind.css` to `resources/public/css/t
 
 ## Release & deployment
 
-A push to `master` or `production` runs `.github/workflows/deploy.yml`: it builds the Docker image (`Dockerfile`: uberjar, the pinned `world.sql` and a GeoIP database), pushes it to GHCR and tells Coolify to deploy it. `docker-entrypoint.sh` waits for Postgres, runs the migrations and starts the server. Set `GALT_ENV` (`staging` or `prod`) and `GALT_CITIES_COUNTRIES_SQL_PATH` (the full `world.sql`); it refuses to start without them. `MIGRATUS_*` and `DB_HOST` point it at the database.
+A push to `production`, or a merge to `master` whose `Test` workflow passes, runs the deploy workflow: it builds the Docker image from that commit (`Dockerfile`: uberjar, the pinned `world.sql` and a GeoIP database), pushes it to GHCR and tells Coolify to deploy it. A failing test on `master` does not deploy. `docker-entrypoint.sh` waits for Postgres, runs the migrations and starts the server. Set `GALT_ENV` (`staging` or `prod`) and `GALT_CITIES_COUNTRIES_SQL_PATH` (the full `world.sql`); it refuses to start without them. `MIGRATUS_*` and `DB_HOST` point it at the database.
 
 To run a release by hand: `clj -T:build uber`, then `java -jar target/galt-*-standalone.jar migrate` and `java -jar target/galt-*-standalone.jar` with the same variables set.
