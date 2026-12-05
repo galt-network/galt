@@ -578,3 +578,21 @@
         {:keys [body]} (full-page (str "/learn/admin/lesson/" (:id row) "/edit")
                                   {:user-id 1 :admin true} (atom [row]))]
     (is (str/includes? body "&quot;publishTiming&quot;:&quot;immediate&quot;"))))
+
+(deftest thumbnail-field-uploads-on-file-choice
+  (doseq [path ["/learn/admin/lesson/new"
+                "/learn/admin/module/new"
+                "/learn/admin/curriculum/new"]]
+    (let [{:keys [status body]} (full-page path {:user-id 1 :admin true})]
+      (is (= 200 status) path)
+      (is (str/includes? body "id=\"thumbnail-upload-form\"") path)
+      (is (str/includes? body "form=\"thumbnail-upload-form\"") path)
+      (is (str/includes? body "as=thumbnailUrl") path)
+      (is (str/includes? body "$thumbnailFile &amp;&amp; @post") path)
+      (is (str/includes? body "selector: &apos;#thumbnail-upload-form&apos;") path)
+      (is (str/includes? body "data-indicator:thumbnail-uploading") path)
+      (is (str/includes? body "Uploading…") path)
+      (is (str/includes? body "16:9") path)
+      (is (str/includes? body "data-show=\"$thumbnailUrl !== &apos;&apos;\"") path)
+      (is (str/includes? body "name=\"thumbnail-url\"") path)
+      (is (str/includes? body "$thumbnailUrl = &apos;&apos;") path))))

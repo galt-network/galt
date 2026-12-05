@@ -60,6 +60,18 @@
                   "text-primary-fixed" "font-mono" "text-[12px]"]}
    topic])
 
+(def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
+
+(def ^:private thumbnail-upload-action
+  (str "$thumbnailFile && @post('/files?module=thumbnail&as=thumbnailUrl', "
+       "{contentType: 'form', selector: '#" thumbnail-upload-form-id "'})"))
+
+(defn thumbnail-upload-form
+  []
+  [:form {:id thumbnail-upload-form-id
+          :method "post"
+          :enctype "multipart/form-data"}])
+
 (defn topics-field
   [topics]
   [:div {:class ["flex" "flex-col" "gap-2"]}
@@ -77,7 +89,8 @@
   [thumbnail-url]
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:label {:class label-classes}
-    [:span "Thumbnail"]]
+    [:span "Thumbnail"]
+    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "16:9"]]
    [:div {:class ["relative" "rounded" "overflow-hidden" "aspect-video" "bg-surface-container-low"
                   "border" "border-border-subtle" "flex" "items-center" "justify-center"]}
     [:img {:id "thumbnail-preview" :alt "Lesson thumbnail"
@@ -89,13 +102,17 @@
     [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-1.5"])}
      (icon ["text-[16px]"] "upload_file")
      [:span "Replace"]
-     [:input {:type "file" :name "uploaded-file" :class ["sr-only"]
-              :data-on:change "$thumbnailUrl && @post('/files?module=thumbnail', {contentType: 'form'})"
-              :data-bind "thumbnailFile"}]]
+     [:input {:data-indicator:thumbnail-uploading ""
+              :type "file" :name "uploaded-file" :form thumbnail-upload-form-id
+              :data-on:change thumbnail-upload-action
+              :data-bind "thumbnailFile"
+              :class ["sr-only"]}]]
     [:button {:type "button" :class (into button-secondary ["!px-3"])
               :data-on:click "$thumbnailUrl = ''"
               :title "Remove thumbnail"}
      (icon ["text-[16px]"] "close")]]
+   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+           :data-show "$thumbnailUploading"} "Uploading…"]
    [:input {:type "hidden" :name "thumbnail-url" :data-bind "thumbnailUrl"}]])
 
 (defn- video-field
@@ -184,6 +201,7 @@
         [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
                      "text-primary-fixed" "font-mono" "text-[12px]"]} "Saved"])
       (error-list errors)
+      (thumbnail-upload-form)
       [:form {:id "lesson-form" :method "post" :enctype "multipart/form-data"
               :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]

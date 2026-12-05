@@ -60,6 +60,10 @@
         visibility (keyword (or (get-in req [:params :visibility]) "public"))
         owner-member-id (get-in req [:session :member-id])
         module (get-in req [:params :module])
+        as (get-in req [:params :as])
+        signal (if (and (string? as) (re-matches #"[A-Za-z]+" as))
+                 (keyword as)
+                 :uploaded-url)
         [status result errors] (upload-asset-use-case
                                 {:file uploaded-file
                                  :visibility visibility
@@ -69,7 +73,7 @@
       :ok
       (let [url ((:asset-url file-storage) (:key result))]
         (if (d*/datastar-request? req)
-          (with-sse req (fn [send!] (send! :signals {:uploaded-url url})))
+          (with-sse req (fn [send!] (send! :signals {signal url})))
           {:status 201 :body url}))
       (if (d*/datastar-request? req)
         (with-sse req (fn [send!]
