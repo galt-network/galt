@@ -7,7 +7,7 @@
                :bucket "galt-media-staging"
                :endpoint "https://e58cb0720ecc0a067ef67e87eede2b3b.r2.cloudflarestorage.com"
                :region "auto"
-               :public-base-url "https://media.galt.is"
+               :public-base-url "https://media.staging.galt.is"
                :public-prefix "public"
                :private-prefix "private"
                :access-key nil
