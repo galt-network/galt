@@ -34,21 +34,9 @@
        (query db-access)
        (mapv (comp first vals))))
 
-(defn- save-links!
-  [q table parent-column parent-id child-column child-ids]
-  (q {:delete-from [table] :where [:= parent-column parent-id]})
-  (doseq [[position child-id] (map-indexed vector (distinct child-ids))]
-    (q {:insert-into [table]
-        :values [{parent-column parent-id child-column child-id :position (inc position)}]})))
-
 (defn- touched
   [attrs]
   (assoc (content-columns attrs) :updated_at (LocalDateTime/now)))
-
-(defn- with-topics
-  [q kind content]
-  (when content
-    (assoc content :topics (topic-links/topics-for q kind (:id content)))))
 
 (defrecord DbModuleRepository [db-access]
   mr/ModuleRepository
@@ -61,14 +49,14 @@
                          :returning [:*]})
                      first
                      row->content)]
-         (topic-links/save-links! q :module (:id row) (:topics module))
-         (save-links! q :learn_module_lessons :module_id (:id row) :lesson_id lesson-ids)
-         (assoc (with-topics q :module row) :lesson-ids (vec (distinct lesson-ids)))))))
+         (topic-links/save-topic-links! q :module (:id row) (:topics module))
+         (topic-links/save-child-links! q :learn_module_lessons :module_id (:id row) :lesson_id lesson-ids)
+         (assoc (topic-links/with-topics q :module row) :lesson-ids (vec (distinct lesson-ids)))))))
 
   (find-module-by-id [_ id]
     (when-let [module (-> (query-one db-access {:select [:*] :from [:learn_modules] :where [:= :id id]})
                           row->content)]
-      (assoc (with-topics (partial query db-access) :module module)
+      (assoc (topic-links/with-topics (partial query db-access) :module module)
              :lesson-ids (link-ids db-access :learn_module_lessons :module_id id :lesson_id))))
 
   (update-module [_ id attrs lesson-ids]
@@ -77,8 +65,8 @@
      (fn [q]
        (q {:update [:learn_modules] :set (touched attrs) :where [:= :id id]})
        (when (contains? attrs :topics)
-         (topic-links/save-links! q :module id (:topics attrs)))
-       (save-links! q :learn_module_lessons :module_id id :lesson_id lesson-ids)))
+         (topic-links/save-topic-links! q :module id (:topics attrs)))
+       (topic-links/save-child-links! q :learn_module_lessons :module_id id :lesson_id lesson-ids)))
     id)
 
   (delete-module [_ id]
@@ -135,14 +123,14 @@
                          :returning [:*]})
                      first
                      row->content)]
-         (topic-links/save-links! q :curriculum (:id row) (:topics curriculum))
-         (save-links! q :learn_curriculum_modules :curriculum_id (:id row) :module_id module-ids)
-         (assoc (with-topics q :curriculum row) :module-ids (vec (distinct module-ids)))))))
+         (topic-links/save-topic-links! q :curriculum (:id row) (:topics curriculum))
+         (topic-links/save-child-links! q :learn_curriculum_modules :curriculum_id (:id row) :module_id module-ids)
+         (assoc (topic-links/with-topics q :curriculum row) :module-ids (vec (distinct module-ids)))))))
 
   (find-curriculum-by-id [_ id]
     (when-let [curriculum (-> (query-one db-access {:select [:*] :from [:learn_curricula] :where [:= :id id]})
                               row->content)]
-      (assoc (with-topics (partial query db-access) :curriculum curriculum)
+      (assoc (topic-links/with-topics (partial query db-access) :curriculum curriculum)
              :module-ids (link-ids db-access :learn_curriculum_modules :curriculum_id id :module_id))))
 
   (update-curriculum [_ id attrs module-ids]
@@ -151,8 +139,8 @@
      (fn [q]
        (q {:update [:learn_curricula] :set (touched attrs) :where [:= :id id]})
        (when (contains? attrs :topics)
-         (topic-links/save-links! q :curriculum id (:topics attrs)))
-       (save-links! q :learn_curriculum_modules :curriculum_id id :module_id module-ids)))
+         (topic-links/save-topic-links! q :curriculum id (:topics attrs)))
+       (topic-links/save-child-links! q :learn_curriculum_modules :curriculum_id id :module_id module-ids)))
     id)
 
   (delete-curriculum [_ id]

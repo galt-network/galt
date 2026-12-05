@@ -46,7 +46,7 @@
         id (random-uuid)]
     (lesson-repo/add-lesson repository (lesson id ["old" "topics"]))
     (swap! state assoc :writes [])
-    (lesson-repo/update-lesson repository id {:topics ["Beta" "alpha"]})
+    (lesson-repo/update-lesson repository id {:topics ["beta" "alpha"]})
     (is (= ["alpha" "beta"] (:topics (lesson-repo/find-lesson-by-id repository id))))
     (is (every? #(= :inside (first %)) (fake/writes state)))
     (is (some #(= :learn_lesson_topics (first (:delete-from (second %)))) (fake/writes state)))))
@@ -58,3 +58,11 @@
     (lesson-repo/add-lesson repository (lesson id ["kept"]))
     (lesson-repo/update-lesson repository id {:publish-at nil})
     (is (= ["kept"] (:topics (lesson-repo/find-lesson-by-id repository id))))))
+
+(deftest slug-owner-reads-only-the-title
+  (let [{:keys [db]} (fake/new-db)
+        repository (repo/new-db-lesson-repository db)
+        id (random-uuid)]
+    (lesson-repo/add-lesson repository (lesson id ["money"]))
+    (is (= "Sound Money" (lesson-repo/find-lesson-title-by-slug repository "sound-money")))
+    (is (nil? (lesson-repo/find-lesson-title-by-slug repository "missing")))))

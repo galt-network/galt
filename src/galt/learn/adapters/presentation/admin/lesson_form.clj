@@ -1,8 +1,8 @@
 (ns galt.learn.adapters.presentation.admin.lesson-form
   (:require
-    [clojure.string :as str]
     [charred.api :as charred]
     [galt.core.views.new-layout :refer [icon]]
+    [galt.learn.domain.topics :as topics]
     [java-time.api :as jt]))
 
 (def input-classes
@@ -53,9 +53,15 @@
             :class ["bg-transparent" "text-primary-fixed" "font-mono" "text-xs" "focus:outline-none" "flex-1"]}]
    [:span {:class ["text-text-muted" "text-[11px]" "uppercase" "tracking-wider"]} "Canonical URI"]])
 
-(def ^:private max-topics 12)
-(def ^:private max-topic-length 30)
-(def ^:private max-topic-matches 8)
+(defn topic-signals
+  [names]
+  {:topics (vec (or names []))
+   :topicInput ""
+   :matches []
+   :highlight -1
+   :maxTopics topics/max-topics
+   :maxTopicLength topics/max-topic-length
+   :maxMatches topics/max-matches})
 
 (def ^:private topic-search-action
   (str "$highlight = -1; @get('/learn/admin/topics/search', "
@@ -64,10 +70,10 @@
 (def ^:private topic-keydown
   (str "if (evt.key === 'Enter') { evt.preventDefault(); "
        "if ($matches.length > 0) { const t = $matches[($highlight >= 0 && $highlight < $matches.length) ? $highlight : 0]; "
-       "$topics.length < " max-topics " && t.length <= " max-topic-length
+       "$topics.length < $maxTopics && t.length <= $maxTopicLength"
        " && !$topics.includes(t) && $topics.push(t) "
        "} else { const t = $topicInput.trim().toLowerCase(); "
-       "t !== '' && t.length <= " max-topic-length " && $topics.length < " max-topics
+       "t !== '' && t.length <= $maxTopicLength && $topics.length < $maxTopics"
        " && !$topics.includes(t) && $topics.push(t) } "
        "$topicInput = ''; $matches = []; $highlight = -1 "
        "} else if (evt.key === 'ArrowDown') { "
@@ -76,19 +82,31 @@
        "$highlight = $matches.length > 0 ? Math.max($highlight - 1, 0) : -1 "
        "} else if (evt.key === 'Escape') { $matches = [] }"))
 
+(def ^:private combobox-classes
+  ["flex" "flex-wrap" "items-center" "gap-1" "w-full"
+   "px-3" "py-2" "border" "border-border-subtle" "bg-surface-container-lowest"
+   "rounded" "transition-all" "focus-within:border-border-gold"])
+
+(def ^:private topic-suggestion-classes
+  ["w-full" "text-left" "px-3" "py-2" "font-body-sm" "text-body-sm" "capitalize"
+   "text-on-surface" "transition-colors" "hover:bg-surface-container-high"
+   "data-[active=true]:bg-surface-container-high"
+   "data-[active=true]:text-primary-fixed"])
+
 (defn- topic-pill-slot
   [i]
   [:div {:id (str "topic-pill-" i)
          :data-show (str "$topics.length > " i)
-         :class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-1" "rounded-full"
+         :class ["inline-flex" "items-center" "gap-1" "px-2" "py-1"
+                 "font-mono" "text-label-sm"
                  "bg-surface-container-high" "border" "border-border-gold/30"
-                 "text-primary-fixed" "font-mono" "text-[12px]"]}
+                 "text-primary-fixed" "rounded-full"]}
    [:span {:class ["capitalize"]
            :data-text (str "$topics.length > " i " ? $topics[" i "] : ''")}]
    [:button {:type "button" :title "Remove topic" :aria-label "Remove topic"
              :data-on:click__prevent (str "$topics.splice(" i ", 1)")
-             :class ["text-text-muted" "hover:text-primary-fixed" "text-[14px]"
-                     "leading-none" "transition-colors"]}
+             :class ["text-body-sm" "leading-none" "text-text-muted"
+                     "transition-colors" "hover:text-primary-fixed"]}
     "×"]
    [:input {:type "hidden" :name "topics"
             :data-attr:value (str "$topics.length > " i " ? $topics[" i "] : ''")}]])
@@ -101,43 +119,40 @@
             :data-attr:data-active (str "$highlight === " i)
             :data-on:mousedown__prevent "evt.preventDefault()"
             :data-on:click__prevent
-            (str "$topics.length < " max-topics " && !$topics.includes($matches[" i "])"
+            (str "$topics.length < $maxTopics"
+                 " && $matches[" i "].length <= $maxTopicLength"
+                 " && !$topics.includes($matches[" i "])"
                  " && $topics.push($matches[" i "]); "
                  "$topicInput = ''; $matches = []; $highlight = -1")
-            :class ["w-full" "text-left" "px-3" "py-2" "font-body-sm" "text-body-sm"
-                    "text-on-surface" "capitalize" "hover:bg-surface-container-high"
-                    "data-[active=true]:bg-surface-container-high"
-                    "data-[active=true]:text-primary-fixed" "transition-colors"]}
+            :class topic-suggestion-classes}
    [:span {:data-text (str "$matches.length > " i " ? $matches[" i "] : ''")}]])
 
 (defn topics-field
-  [topics]
+  [_names]
   [:div {:id "topics-combobox" :class ["flex" "flex-col" "gap-2"]}
    [:label {:class label-classes}
     [:span "Topics"]
     [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]}
      "(" [:span {:id "topics-count" :data-text "$topics.length"}] " Active)"]]
    [:div {:class ["relative"]}
-    [:div {:class ["flex" "flex-wrap" "items-center" "gap-1.5" "w-full"
-                   "bg-surface-container-lowest" "border" "border-border-subtle"
-                   "rounded" "px-3" "py-2" "focus-within:border-border-gold"
-                   "transition-all"]}
-     [:span {:class ["text-primary-fixed" "font-mono" "text-[14px]"]} "+"]
-     (for [i (range max-topics)] (topic-pill-slot i))
+    [:div {:class combobox-classes}
+     [:span {:class ["font-mono" "text-body-sm" "text-primary-fixed"]} "+"]
+     (for [i (range topics/max-topics)] (topic-pill-slot i))
      [:input {:id "topics-input" :data-bind "topicInput" :autocomplete "off"
               :placeholder "Add topic and press Enter…"
               :data-on:keydown topic-keydown
               :data-on:input__debounce.300ms topic-search-action
               :data-on:blur__delay.200ms "$matches = []"
-              :class ["flex-1" "min-w-[180px]" "bg-transparent" "border-none"
-                      "text-on-surface" "font-body-md" "text-body-md" "px-1" "py-1"
+              :class ["flex-1" "min-w-48" "px-1" "py-1"
+                      "font-body-md" "text-body-md"
+                      "bg-transparent" "border-none" "text-on-surface"
                       "focus:outline-none"]}]]
     [:div {:id "topics-suggestions"
            :data-show "$topicInput.length > 0 && $matches.length > 0"
            :class ["absolute" "left-0" "right-0" "top-full" "mt-1" "z-30"
-                   "flex" "flex-col" "bg-surface-container" "border"
-                   "border-border-subtle" "rounded" "shadow-lg" "overflow-hidden"]}
-     (for [i (range max-topic-matches)] (topic-suggestion-slot i))]]])
+                   "flex" "flex-col" "border" "border-border-subtle"
+                   "bg-surface-container" "rounded" "shadow-lg" "overflow-hidden"]}
+     (for [i (range topics/max-matches)] (topic-suggestion-slot i))]]])
 
 (def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
 
@@ -155,7 +170,8 @@
 
 (def ^:private video-upload-action
   (str "$videoFile && @post('/files?module=video&as=videoUrl', "
-       "{contentType: 'form', selector: '#" video-upload-form-id "'})"))
+       "{contentType: 'form', selector: '#" video-upload-form-id "'}); "
+       "$videoFile && ($videoMode = 'upload')"))
 
 (defn- video-upload-form
   []
@@ -177,7 +193,7 @@
     [:span {:id "thumbnail-empty" :data-show "$thumbnailUrl === ''"
             :class ["material-symbols-outlined" "text-text-muted"]} "image"]]
    [:div {:class ["flex" "items-center" "gap-2"]}
-    [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-1.5"])}
+    [:label {:class (into button-secondary ["cursor-pointer" "flex" "items-center" "gap-2"])}
      (icon ["text-[16px]"] "upload_file")
      [:span "Replace"]
      [:input {:data-indicator:thumbnail-uploading ""
@@ -279,7 +295,7 @@
                      "border" "border-border-subtle" "px-6" "py-4" "rounded"]}
        [:div {:class ["flex" "flex-col" "gap-2"]}
         [:a {:href "/learn/admin"
-             :class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-[12px]" "uppercase"
+             :class ["inline-flex" "items-center" "gap-2" "font-label-sm" "text-label-sm" "uppercase"
                      "tracking-wider" "text-primary-fixed" "hover:text-primary"]}
          (icon ["text-[16px]"] "arrow_back") "Back to Learn Studio"]
         [:h1 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
@@ -289,7 +305,7 @@
          (icon ["text-[16px]"] "save") "Save"]]]
       (when saved?
         [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
-                     "text-primary-fixed" "font-mono" "text-[12px]"]} "Saved"])
+                     "font-mono" "text-label-sm" "text-primary-fixed"]} "Saved"])
       (error-list errors)
       (thumbnail-upload-form)
       (video-upload-form)
@@ -297,23 +313,20 @@
               :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
               :data-signals (charred/write-json-str
-                              {:title (or (:title lesson) "")
-                               :slug (or (:slug lesson) "")
-                               :summary (or summary "")
-                               :content (or content "")
-                               :topics (mapv str/lower-case (or topics []))
-                               :topicInput ""
-                               :matches []
-                               :highlight -1
-                               :slugEdited false
-                               :slugStatus ""
-                               :thumbnailUrl (or thumbnail-url "")
-                               :videoUrl (or video-url "")
-                               :videoMode (if (:video-key lesson) "upload" "url")
-                               :publishTiming (cond
-                                                (nil? publish-at) "draft"
-                                                (jt/after? publish-at (jt/local-date-time)) "scheduled"
-                                                :else "immediate")})}
+                              (merge (topic-signals topics)
+                                     {:title (or (:title lesson) "")
+                                      :slug (or (:slug lesson) "")
+                                      :summary (or summary "")
+                                      :content (or content "")
+                                      :slugEdited false
+                                      :slugStatus ""
+                                      :thumbnailUrl (or thumbnail-url "")
+                                      :videoUrl (or video-url "")
+                                      :videoMode (if (:video-key lesson) "upload" "url")
+                                      :publishTiming (cond
+                                                       (nil? publish-at) "draft"
+                                                       (jt/after? publish-at (jt/local-date-time)) "scheduled"
+                                                       :else "immediate")}))}
        (when (= :edit mode)
          [:input {:type "hidden" :name "_method" :value "PUT"}])
        (field "Title"

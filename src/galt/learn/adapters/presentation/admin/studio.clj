@@ -85,14 +85,14 @@
 
 (defn topic-pill
   [topic]
-  [:span {:class ["px-2" "py-0.5" "bg-surface-container-high" "rounded"
-                  "text-text-primary" "font-label-sm" "text-[11px]" "capitalize"]}
+  [:span {:class ["px-2" "py-0.5" "font-label-sm" "text-[11px]" "capitalize"
+                  "bg-surface-container-high" "text-text-primary" "rounded"]}
    topic])
 
 (defn- topics-row
   [topics]
   (when (seq topics)
-    (into [:div {:class ["flex" "flex-wrap" "gap-1.5"]}] (map topic-pill topics))))
+    (into [:div {:class ["flex" "flex-wrap" "gap-2"]}] (map topic-pill topics))))
 
 (defn- row-cell
   [& content]

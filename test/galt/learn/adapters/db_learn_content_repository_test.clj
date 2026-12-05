@@ -64,8 +64,22 @@
         module (mr/add-module modules (content "Module" ["old"]) [])
         curriculum (cr/add-curriculum curricula (content "Curriculum" ["old"]) [])]
     (swap! state assoc :writes [])
-    (mr/update-module modules (:id module) (content "Module" ["Beta" "alpha"]) [])
-    (cr/update-curriculum curricula (:id curriculum) (content "Curriculum" ["Beta" "alpha"]) [])
+    (mr/update-module modules (:id module) (content "Module" ["beta" "alpha"]) [])
+    (cr/update-curriculum curricula (:id curriculum) (content "Curriculum" ["beta" "alpha"]) [])
     (is (= ["alpha" "beta"] (:topics (mr/find-module-by-id modules (:id module)))))
     (is (= ["alpha" "beta"] (:topics (cr/find-curriculum-by-id curricula (:id curriculum)))))
     (is (all-writes-inside? state))))
+
+(deftest updating-content-without-topics-keeps-its-links
+  (let [{:keys [db state]} (fake/new-db)
+        modules (content-repo/new-db-module-repository db)
+        curricula (content-repo/new-db-curriculum-repository db)
+        module (mr/add-module modules (content "Module" ["kept"]) [])
+        curriculum (cr/add-curriculum curricula (content "Curriculum" ["kept"]) [])]
+    (swap! state assoc :writes [])
+    (mr/update-module modules (:id module) {:publish-at nil} [])
+    (cr/update-curriculum curricula (:id curriculum) {:publish-at nil} [])
+    (is (= ["kept"] (:topics (mr/find-module-by-id modules (:id module)))))
+    (is (= ["kept"] (:topics (cr/find-curriculum-by-id curricula (:id curriculum)))))
+    (is (not-any? #(= :learn_topics (first (:insert-into (second %))))
+                  (fake/writes state)))))

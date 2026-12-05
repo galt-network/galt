@@ -24,51 +24,84 @@ CREATE TABLE IF NOT EXISTS learn_curriculum_topics (
 )
 --;;
 DO $$
+DECLARE
+  truncated integer;
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema = current_schema()
                AND table_name = 'learn_lessons'
                AND column_name = 'topics') THEN
+    SELECT count(*) INTO truncated
+    FROM learn_lessons l
+    CROSS JOIN LATERAL unnest(l.topics) AS t(label)
+    WHERE btrim(t.label) <> ''
+      AND char_length(lower(btrim(t.label))) > 30;
+
+    IF truncated > 0 THEN
+      RAISE NOTICE 'Truncated % legacy Lesson Topic label(s) to 30 characters', truncated;
+    END IF;
+
     INSERT INTO learn_topics (name)
-    SELECT DISTINCT lower(btrim(t.label))
+    SELECT DISTINCT left(lower(btrim(t.label)), 30)
     FROM learn_lessons
     CROSS JOIN LATERAL unnest(topics) AS t(label)
     WHERE btrim(t.label) <> ''
-      AND char_length(lower(btrim(t.label))) <= 30
     ON CONFLICT (name) DO NOTHING;
   END IF;
 END
 $$
 --;;
 DO $$
+DECLARE
+  truncated integer;
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema = current_schema()
                AND table_name = 'learn_modules'
                AND column_name = 'topics') THEN
+    SELECT count(*) INTO truncated
+    FROM learn_modules m
+    CROSS JOIN LATERAL unnest(m.topics) AS t(label)
+    WHERE btrim(t.label) <> ''
+      AND char_length(lower(btrim(t.label))) > 30;
+
+    IF truncated > 0 THEN
+      RAISE NOTICE 'Truncated % legacy Module Topic label(s) to 30 characters', truncated;
+    END IF;
+
     INSERT INTO learn_topics (name)
-    SELECT DISTINCT lower(btrim(t.label))
+    SELECT DISTINCT left(lower(btrim(t.label)), 30)
     FROM learn_modules
     CROSS JOIN LATERAL unnest(topics) AS t(label)
     WHERE btrim(t.label) <> ''
-      AND char_length(lower(btrim(t.label))) <= 30
     ON CONFLICT (name) DO NOTHING;
   END IF;
 END
 $$
 --;;
 DO $$
+DECLARE
+  truncated integer;
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema = current_schema()
                AND table_name = 'learn_curricula'
                AND column_name = 'topics') THEN
+    SELECT count(*) INTO truncated
+    FROM learn_curricula c
+    CROSS JOIN LATERAL unnest(c.topics) AS t(label)
+    WHERE btrim(t.label) <> ''
+      AND char_length(lower(btrim(t.label))) > 30;
+
+    IF truncated > 0 THEN
+      RAISE NOTICE 'Truncated % legacy Curriculum Topic label(s) to 30 characters', truncated;
+    END IF;
+
     INSERT INTO learn_topics (name)
-    SELECT DISTINCT lower(btrim(t.label))
+    SELECT DISTINCT left(lower(btrim(t.label)), 30)
     FROM learn_curricula
     CROSS JOIN LATERAL unnest(topics) AS t(label)
     WHERE btrim(t.label) <> ''
-      AND char_length(lower(btrim(t.label))) <= 30
     ON CONFLICT (name) DO NOTHING;
   END IF;
 END
@@ -84,9 +117,8 @@ BEGIN
     SELECT DISTINCT l.id, t.id
     FROM learn_lessons l
     CROSS JOIN LATERAL unnest(l.topics) AS raw(label)
-    JOIN learn_topics t ON t.name = lower(btrim(raw.label))
+    JOIN learn_topics t ON t.name = left(lower(btrim(raw.label)), 30)
     WHERE btrim(raw.label) <> ''
-      AND char_length(lower(btrim(raw.label))) <= 30
     ON CONFLICT DO NOTHING;
   END IF;
 END
@@ -102,9 +134,8 @@ BEGIN
     SELECT DISTINCT m.id, t.id
     FROM learn_modules m
     CROSS JOIN LATERAL unnest(m.topics) AS raw(label)
-    JOIN learn_topics t ON t.name = lower(btrim(raw.label))
+    JOIN learn_topics t ON t.name = left(lower(btrim(raw.label)), 30)
     WHERE btrim(raw.label) <> ''
-      AND char_length(lower(btrim(raw.label))) <= 30
     ON CONFLICT DO NOTHING;
   END IF;
 END
@@ -120,9 +151,8 @@ BEGIN
     SELECT DISTINCT c.id, t.id
     FROM learn_curricula c
     CROSS JOIN LATERAL unnest(c.topics) AS raw(label)
-    JOIN learn_topics t ON t.name = lower(btrim(raw.label))
+    JOIN learn_topics t ON t.name = left(lower(btrim(raw.label)), 30)
     WHERE btrim(raw.label) <> ''
-      AND char_length(lower(btrim(raw.label))) <= 30
     ON CONFLICT DO NOTHING;
   END IF;
 END

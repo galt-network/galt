@@ -28,6 +28,8 @@
    :tx-depth 0
    :writes []})
 
+(declare eval-where)
+
 (defn- select-returning
   [returning rows]
   (if (or (nil? returning) (= [:*] returning))
@@ -44,11 +46,11 @@
     (select-returning returning rows)))
 
 (defn- insert-topic!
-  [state rows returning do-nothing?]
+  [state rows returning do-nothing? do-update-set]
   (let [result (mapv (fn [{:keys [name]}]
                        (if-let [[id _] (first (filter (fn [[_ row]] (= name (:name row)))
                                                       (:learn_topics @state)))]
-                         (when-not do-nothing? {:id id})
+                         (when (or do-update-set (not do-nothing?)) {:id id})
                          (let [id (:next-topic-id @state)]
                            (swap! state (fn [s]
                                           (-> s
@@ -70,35 +72,40 @@
         returning (:returning q)]
     (cond
       (contains? item-tables table) (insert-item! state table rows returning)
-      (= :learn_topics table) (insert-topic! state rows returning (:do-nothing q))
+      (= :learn_topics table) (insert-topic! state rows returning (:do-nothing q) (:do-update-set q))
       (contains? link-tables table) (insert-link! state table rows)
-      :else [])))
+      :else (throw (ex-info (str "Unsupported insert table: " table) {:query q})))))
 
 (defn- delete!
   [state q]
   (let [table (first (:delete-from q))
-        id (nth (:where q) 2)]
+        where (:where q)]
     (cond
       (contains? link-tables table)
-      (let [parent (:parent (link-tables table))]
-        (swap! state update table
-               (fn [rows] (into #{} (remove #(= id (get % parent))) rows))))
+      (swap! state update table
+             (fn [rows] (into #{} (remove #(eval-where % where)) rows)))
 
       (contains? item-tables table)
-      (do
+      (doseq [id (->> (get @state table)
+                      (keep (fn [[id row]] (when (eval-where row where) id))))]
         (swap! state update table dissoc id)
         (doseq [[link-table {:keys [parent]}] link-tables]
           (swap! state update link-table
-                 (fn [rows] (into #{} (remove #(= id (get % parent))) rows))))))
+                 (fn [rows] (into #{} (remove #(= id (get % parent))) rows)))))
+
+      :else (throw (ex-info (str "Unsupported delete table: " table) {:query q})))
     []))
 
 (defn- update!
   [state q]
   (let [table (first (:update q))
-        id (nth (:where q) 2)
-        row (merge (get-in @state [table id]) (:set q))]
-    (swap! state assoc-in [table id] row)
-    (if (:returning q) [row] [])))
+        where (:where q)
+        updates (for [[id row] (get @state table)
+                      :when (eval-where row where)]
+                  [id (merge row (:set q))])]
+    (doseq [[id row] updates]
+      (swap! state assoc-in [table id] row))
+    (if (:returning q) (mapv second updates) [])))
 
 (defn- eval-expr
   [row expr]
@@ -121,9 +128,12 @@
         :or (some #(eval-where row %) args)
         := (= (eval-expr row (first args)) (eval-expr row (second args)))
         :> (> (eval-expr row (first args)) (eval-expr row (second args)))
+        :>= (>= (eval-expr row (first args)) (eval-expr row (second args)))
+        :< (< (eval-expr row (first args)) (eval-expr row (second args)))
+        :<= (<= (eval-expr row (first args)) (eval-expr row (second args)))
         :in (contains? (set (second args)) (eval-expr row (first args)))
         :not-in (not (contains? (set (second args)) (eval-expr row (first args))))
-        true))))
+        (throw (ex-info (str "Unsupported where operator: " op) {:where expr}))))))
 
 (defn- project
   [row select]
@@ -137,6 +147,33 @@
                    [entry (get row entry)])))
           select)))
 
+(defn- order-value
+  [row column]
+  (or (get row column)
+      (get row (keyword (last (str/split (name column) #"\."))))))
+
+(defn- compare-order
+  [a b]
+  (cond
+    (and (nil? a) (nil? b)) 0
+    (nil? a) 1
+    (nil? b) -1
+    :else (compare a b)))
+
+(defn- apply-order-by
+  [q rows]
+  (if-let [order-by (:order-by q)]
+    (sort (fn [a b]
+            (loop [[[column direction] & more] order-by]
+              (if column
+                (let [result (compare-order (order-value a column) (order-value b column))]
+                  (if (zero? result)
+                    (recur more)
+                    (if (= direction :desc) (- result) result)))
+                0)))
+          rows)
+    rows))
+
 (defn- apply-limit
   [q rows]
   (->> rows
@@ -149,7 +186,7 @@
     (for [row (get @state table)
           :let [topic (get topics (:topic_id row))]
           :when topic]
-      (assoc row :topic_name (:name topic)))))
+      (assoc row :topic_name (:name topic) :name (:name topic)))))
 
 (defn- join-topic-table?
   [q]
@@ -177,6 +214,7 @@
       (join-topic-table? q)
       (->> (topic-link-rows state table)
            (filter #(eval-where % (:where q)))
+           (apply-order-by q)
            (map #(project % select))
            (apply-limit q))
 
@@ -186,6 +224,7 @@
                    (vals (get @state table)))]
         (->> rows
              (filter #(eval-where % (:where q)))
+             (apply-order-by q)
              (map #(project % select))
              (apply-limit q)))
 

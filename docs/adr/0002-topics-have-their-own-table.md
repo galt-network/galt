@@ -10,7 +10,7 @@ Lessons, Modules and Curricula each stored their Topics in a `topics TEXT[]` col
 
 Topics live in `learn_topics`: a surrogate serial `id`, unique `name`, a check that the name equals its lower-case form and a check that it is 1 to 30 characters. Lessons, Modules and Curricula reach Topics through one link table per kind (`learn_lesson_topics`, `learn_module_topics`, `learn_curriculum_topics`), each with a composite primary key of item id and topic id. Deleting an item cascades to its link rows; deleting a Topic is never automatic. The array columns are dropped.
 
-The domain model keeps `:topics` as a vector of lower-case names. Database adapters translate to and from the link tables, return names alphabetically, and save the row, missing Topic rows and links in one transaction. Topic text is normalised once at the use-case boundary: trimmed, lower-cased, blanks dropped and duplicates removed.
+The domain model keeps `:topics` as a vector of lower-case names. Database adapters translate to and from the link tables, return names alphabetically, and save the row, missing Topic rows and links in one transaction. Topic text is normalised once, at the boundary: the Lesson and Learn-content form use cases normalise the submitted Topics, and the Topic search handler normalises the typed text and the chosen names. The adapters trust that normalised input: they do not trim, lower-case, deduplicate or reorder names, and the database query supplies the alphabetical order and the match limit.
 
 ## Considered Options
 
