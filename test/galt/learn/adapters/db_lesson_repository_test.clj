@@ -2,7 +2,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [galt.learn.adapters.db-lesson-repository :as repo]
             [galt.learn.adapters.fake-db :as fake]
-            [galt.learn.domain.lesson-repository :as lesson-repo]))
+            [galt.learn.domain.lesson-repository :as lesson-repo])
+  (:import (java.time LocalDateTime)))
 
 (defn- lesson
   [id topics]
@@ -13,6 +14,10 @@
    :topics topics
    :content "Body"
    :reward-obj 5})
+
+(defn- published-lesson
+  [id publish-at topics]
+  (assoc (lesson id topics) :publish-at publish-at))
 
 (defn- write-tables
   [state]
@@ -66,3 +71,31 @@
     (lesson-repo/add-lesson repository (lesson id ["money"]))
     (is (= "Sound Money" (lesson-repo/find-lesson-title-by-slug repository "sound-money")))
     (is (nil? (lesson-repo/find-lesson-title-by-slug repository "missing")))))
+
+(deftest list-lessons-published-before-includes-published-rows-oldest-first
+  (let [{:keys [db]} (fake/new-db)
+        repository (repo/new-db-lesson-repository db)
+        cut-off (LocalDateTime/of 2026 3 1 12 0)
+        at-cut-off (random-uuid)
+        just-before (random-uuid)
+        draft (random-uuid)
+        scheduled (random-uuid)]
+    (lesson-repo/add-lesson repository (published-lesson at-cut-off cut-off ["sound"]))
+    (lesson-repo/add-lesson repository (published-lesson just-before (.minusHours cut-off 1) ["money"]))
+    (lesson-repo/add-lesson repository (published-lesson draft nil []))
+    (lesson-repo/add-lesson repository (published-lesson scheduled (.plusHours cut-off 1) []))
+    (let [published (lesson-repo/list-lessons repository {:published-before cut-off})]
+      (is (= [just-before at-cut-off] (mapv :id published)))
+      (is (= [["money"] ["sound"]] (mapv :topics published))))
+    (let [all (lesson-repo/list-lessons repository {})]
+      (is (= 4 (count all)))
+      (is (every? #(contains? % :topics) all)))))
+
+(deftest list-lessons-published-before-skips-paging
+  (let [{:keys [db]} (fake/new-db)
+        repository (repo/new-db-lesson-repository db)
+        cut-off (LocalDateTime/of 2026 3 1 12 0)]
+    (dotimes [_ 7]
+      (lesson-repo/add-lesson repository (published-lesson (random-uuid) (.minusDays cut-off 1) [])))
+    (is (= 7 (count (lesson-repo/list-lessons repository {:published-before cut-off}))))
+    (is (= 5 (count (lesson-repo/list-lessons repository {}))))))

@@ -1,7 +1,6 @@
 (ns galt.learn.adapters.handlers
   (:require [clojure.string :as str]
             [galt.core.infrastructure.web.helpers :as web]
-            [galt.learn.adapters.curriculum :as data]
             [galt.learn.adapters.presentation.admin.content-form :as content-form]
             [galt.learn.adapters.presentation.admin.lesson-form :as lesson-form]
             [galt.learn.adapters.presentation.admin.preview :as preview]
@@ -13,22 +12,46 @@
             [galt.learn.domain.module-repository :as mr]
             [galt.learn.domain.topic-repository :as topic-repo]
             [galt.learn.domain.topics :as topics]
+            [galt.learn.domain.use-cases.catalog :as catalog]
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
             [galt.learn.domain.use-cases.publish :as publish]
             [ring.util.http-status :as http-status]))
 
+(defn- form-lesson
+  [{:keys [asset-url]} lesson]
+  (assoc lesson
+         :thumbnail-url (when (:thumbnail-key lesson) (asset-url (:thumbnail-key lesson)))
+         :video-url (or (:video-url lesson)
+                        (when (:video-key lesson) (asset-url (:video-key lesson))))))
+
+(defn- published-content
+  [{:keys [lesson-repo module-repo curriculum-repo asset-url]}]
+  (let [now (java.time.LocalDateTime/now)
+        decorate (fn [items] (map #(assoc % :thumbnail-url (some-> % :thumbnail-key asset-url)) items))]
+    (catalog/published (decorate (repo/list-lessons lesson-repo {:published-before now}))
+                       (decorate (mr/list-modules module-repo {:published-before now}))
+                       (decorate (cr/list-curricula curriculum-repo {:published-before now})))))
+
 (defn show-learn
-  [{:keys [render layout curriculum]} _req]
+  [{:keys [render layout] :as deps} req]
   {:status http-status/ok
-   :body (-> (curriculum) learn/present layout render)})
+   :body (-> (published-content deps)
+             (catalog/catalog {:view (get-in req [:query-params "view"])
+                               :topic (get-in req [:query-params "topic"])})
+             learn/present
+             layout
+             render)})
 
 (defn show-lesson
-  [{:keys [render layout curriculum]} req]
-  (let [{:keys [module-slug lesson-slug]} (:path-params req)]
-    (if-let [found (data/find-lesson (curriculum) module-slug lesson-slug)]
+  [{:keys [render layout lesson-repo] :as deps} req]
+  (let [lesson (repo/find-lesson-by-slug lesson-repo (get-in req [:path-params :lesson-slug]))]
+    (if (and lesson (= :published (publish/state lesson (java.time.LocalDateTime/now))))
       {:status http-status/ok
-       :body (-> found lesson/present layout render)}
+       :body (let [page (-> (form-lesson deps lesson)
+                            (merge (catalog/lesson-context lesson (:modules (published-content deps))))
+                            (assoc :read-minutes (preview/read-minutes (:content lesson))))]
+               (-> page lesson/present layout render))}
       {:status http-status/not-found
        :body (-> (lesson/not-found) layout render)})))
 
@@ -105,13 +128,6 @@
 (defn- lesson-publish-at
   [{:keys [lesson-repo]} params id]
   (publish-at-for (:publish-at (when id (repo/find-lesson-by-id lesson-repo id))) params))
-
-(defn- form-lesson
-  [{:keys [asset-url]} lesson]
-  (assoc lesson
-         :thumbnail-url (when (:thumbnail-key lesson) (asset-url (:thumbnail-key lesson)))
-         :video-url (or (:video-url lesson)
-                        (when (:video-key lesson) (asset-url (:video-key lesson))))))
 
 (defn new-lesson
   [{:keys [galt-url] :as deps} _req]

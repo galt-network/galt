@@ -7,7 +7,8 @@
 (def ^:private base-nav-items
   [{:title "Connect" :href "/connect" :icon "hub" :tab-icon "hub"}
    {:title "Learn" :href "/learn" :icon "school" :tab-icon "auto_stories"}
-   {:title "Events" :href "/events" :icon "calendar_month" :tab-icon "calendar_month"}])
+   {:title "Events" :href "/events" :icon "calendar_month" :tab-icon "calendar_month"}
+   {:title "About" :href "/about" :icon "explore" :tab-icon "explore"}])
 
 (defn- nav-items
   [model]
@@ -27,8 +28,22 @@
    "after:bg-primary" "after:rounded-full" "after:shadow-[0_0_10px_#f5c242]"])
 
 (def ^:private tab-classes
-  ["flex" "flex-col" "items-center" "gap-1" "min-h-11" "text-text-muted"
-   "hover:text-text-primary" "transition-colors"])
+  ["group" "flex" "flex-col" "items-center" "justify-center" "flex-1" "py-1"
+   "text-text-muted" "hover:text-primary-fixed" "transition-all" "duration-300"])
+
+(def ^:private tab-active-classes
+  ["relative" "group" "flex" "flex-col" "items-center" "justify-center" "flex-1" "py-1"
+   "text-primary-fixed" "transition-all" "duration-300"])
+
+(def ^:private tab-icon-classes
+  ["material-symbols-outlined" "text-[20px]"])
+
+(def ^:private tab-label-classes
+  ["font-label-sm" "text-[10px]" "tracking-wider" "uppercase"])
+
+(def ^:private tab-indicator-classes
+  ["nav-indicator" "absolute" "top-0" "left-1/2" "-translate-x-1/2" "w-8" "h-0.5"
+   "bg-primary" "rounded-full" "pointer-events-none"])
 
 (def ^:private page-container-classes
   ["max-w-[1440px]" "mx-auto" "px-6" "lg:px-12"])
@@ -137,27 +152,30 @@
   [model {:keys [title href tab-icon] :as item}]
   (let [active? (current? model item)]
     [:a (cond-> {:href href
-                 :class (if active?
-                          (conj tab-classes "relative" "text-primary-fixed"
-                                "drop-shadow-[0_0_8px_rgba(245,194,66,0.35)]")
-                          tab-classes)}
+                 :class (if active? tab-active-classes tab-classes)}
           active? (assoc :aria-current "page"))
-     (icon ["text-[22px]"] tab-icon)
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wide"]} title]
      (when active?
-       [:span {:class ["pointer-events-none" "absolute" "bottom-1" "w-5" "h-0.5"
-                       "bg-primary" "rounded-full"
-                       "shadow-[0_0_10px_#f5c242,0_0_16px_rgba(245,194,66,0.45)]"]}])]))
+       [:span {:class tab-indicator-classes
+               :style "box-shadow: rgba(245,194,66,0.8) 0 0 10px, rgba(245,194,66,0.5) 0 0 4px;"}])
+     [:span {:class (if active?
+                      (conj tab-icon-classes "text-primary-fixed")
+                      (conj tab-icon-classes "group-hover:text-primary-fixed" "transition-colors"))}
+      tab-icon]
+     [:span {:class (cond-> (conj tab-label-classes
+                                 (if active? "font-semibold" "font-medium")
+                                 "mt-0.5")
+                       active? (conj "text-primary-fixed"))}
+      title]]))
 
 (defn- tab-bar
   [model]
-  (into
-    [:nav {:class ["md:hidden" "fixed" "bottom-0" "left-0" "right-0" "z-50"
-                   "h-16" "bg-canvas-base/95" "backdrop-blur-xl" "border-t" "border-border-subtle"
-                   "px-3" "pb-safe" "flex" "items-center" "justify-around"]}]
-    (concat
-      (map (partial tab model) base-nav-items)
-      [(tab model {:title "Profile" :href (-> model :user :href) :tab-icon "person"})])))
+  [:nav {:aria-label "Mobile Navigation"
+         :class ["fixed" "bottom-0" "left-0" "right-0" "z-50" "md:hidden"
+                 "bg-surface-container-lowest/95" "backdrop-blur-xl"
+                 "border-t" "border-border-gold/30" "pb-safe"
+                 "shadow-[0_-4px_20px_rgba(0,0,0,0.5)]"]}
+   (into [:div {:class ["flex" "items-center" "justify-around" "h-16" "px-2"]}]
+         (map (partial tab model) (nav-items model)))])
 
 (defn- footer
   []

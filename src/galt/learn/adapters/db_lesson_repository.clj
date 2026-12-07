@@ -75,10 +75,13 @@
   (delete-lesson [_ id]
     (query db-access {:delete-from [:learn_lessons] :where [:= :id id]}))
 
-  (list-lessons [_ {:keys [limit offset] :or {limit 5 offset 0}}]
-    (let [lessons (->> {:select [:*] :from [:learn_lessons]
-                        :order-by [[:created_at :desc]]
-                        :limit limit :offset offset}
+  (list-lessons [_ {:keys [limit offset published-before] :or {limit 5 offset 0}}]
+    (let [lessons (->> (cond-> {:select [:*] :from [:learn_lessons]}
+                         published-before
+                         (assoc :where [:<= :publish_at published-before]
+                                :order-by [[:publish_at :asc] [:created_at :asc] [:id :asc]])
+                         (nil? published-before)
+                         (assoc :order-by [[:created_at :desc]] :limit limit :offset offset))
                        (query db-access)
                        (mapv row->lesson))
           topics (topic-links/topics-by-item (partial query db-access) :lesson (mapv :id lessons))]

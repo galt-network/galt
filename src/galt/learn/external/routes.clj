@@ -114,7 +114,7 @@
                                               :conflicting true
                                               :put (admin (with-deps-layout learn/update-curriculum))
                                               :delete (admin (with-deps-layout learn/delete-curriculum))})]
-       ["/learn/:module-slug/:lesson-slug" {:id :learn
+       ["/learn/:lesson-slug" {:id :learn
                                             :name :learn/lesson
                                             :conflicting true
                                             :get (with-deps-layout learn/show-lesson)}]])))

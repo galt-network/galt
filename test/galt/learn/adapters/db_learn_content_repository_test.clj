@@ -3,7 +3,8 @@
             [galt.learn.adapters.db-learn-content-repository :as content-repo]
             [galt.learn.adapters.fake-db :as fake]
             [galt.learn.domain.curriculum-repository :as cr]
-            [galt.learn.domain.module-repository :as mr]))
+            [galt.learn.domain.module-repository :as mr])
+  (:import (java.time LocalDateTime)))
 
 (defn- content
   [title topics]
@@ -11,6 +12,10 @@
    :summary "Summary"
    :topics topics
    :content "Body"})
+
+(defn- published-content
+  [title publish-at topics]
+  (assoc (content title topics) :publish-at publish-at))
 
 (defn- lesson-ids
   []
@@ -83,3 +88,57 @@
     (is (= ["kept"] (:topics (cr/find-curriculum-by-id curricula (:id curriculum)))))
     (is (not-any? #(= :learn_topics (first (:insert-into (second %))))
                   (fake/writes state)))))
+
+(deftest list-modules-published-before-includes-published-rows-oldest-first
+  (let [{:keys [db]} (fake/new-db)
+        repository (content-repo/new-db-module-repository db)
+        cut-off (LocalDateTime/of 2026 3 1 12 0)
+        children [(random-uuid)]
+        at-cut-off (:id (mr/add-module repository (published-content "At" cut-off ["sound"]) children))
+        just-before (:id (mr/add-module repository (published-content "Before" (.minusHours cut-off 1) ["money"]) []))
+        draft (:id (mr/add-module repository (published-content "Draft" nil []) []))
+        scheduled (:id (mr/add-module repository (published-content "Scheduled" (.plusHours cut-off 1) []) []))]
+    (let [published (mr/list-modules repository {:published-before cut-off})]
+      (is (= [just-before at-cut-off] (mapv :id published)))
+      (is (= [["money"] ["sound"]] (mapv :topics published)))
+      (is (= 1 (count (:lessons (last published))))))
+    (let [all (mr/list-modules repository {})]
+      (is (= #{at-cut-off just-before draft scheduled} (set (map :id all))))
+      (is (= [children] (mapv :lesson-ids (filter #(= at-cut-off (:id %)) all))))
+      (is (every? #(contains? % :topics) all)))))
+
+(deftest list-curricula-published-before-includes-published-rows-oldest-first
+  (let [{:keys [db]} (fake/new-db)
+        repository (content-repo/new-db-curriculum-repository db)
+        cut-off (LocalDateTime/of 2026 3 1 12 0)
+        children [(random-uuid)]
+        at-cut-off (:id (cr/add-curriculum repository (published-content "At" cut-off ["sound"]) children))
+        just-before (:id (cr/add-curriculum repository (published-content "Before" (.minusHours cut-off 1) ["money"]) []))
+        draft (:id (cr/add-curriculum repository (published-content "Draft" nil []) []))
+        scheduled (:id (cr/add-curriculum repository (published-content "Scheduled" (.plusHours cut-off 1) []) []))]
+    (let [published (cr/list-curricula repository {:published-before cut-off})]
+      (is (= [just-before at-cut-off] (mapv :id published)))
+      (is (= [["money"] ["sound"]] (mapv :topics published)))
+      (is (= 1 (count (:modules (last published))))))
+    (let [all (cr/list-curricula repository {})]
+      (is (= #{at-cut-off just-before draft scheduled} (set (map :id all))))
+      (is (= [children] (mapv :module-ids (filter #(= at-cut-off (:id %)) all))))
+      (is (every? #(contains? % :topics) all)))))
+
+(deftest list-modules-published-before-skips-paging
+  (let [{:keys [db]} (fake/new-db)
+        repository (content-repo/new-db-module-repository db)
+        cut-off (LocalDateTime/of 2026 3 1 12 0)]
+    (dotimes [_ 101]
+      (mr/add-module repository (published-content "Module" (.minusDays cut-off 1) []) []))
+    (is (= 101 (count (mr/list-modules repository {:published-before cut-off}))))
+    (is (= 100 (count (mr/list-modules repository {}))))))
+
+(deftest list-curricula-published-before-skips-paging
+  (let [{:keys [db]} (fake/new-db)
+        repository (content-repo/new-db-curriculum-repository db)
+        cut-off (LocalDateTime/of 2026 3 1 12 0)]
+    (dotimes [_ 6]
+      (cr/add-curriculum repository (published-content "Curriculum" (.minusDays cut-off 1) []) []))
+    (is (= 6 (count (cr/list-curricula repository {:published-before cut-off}))))
+    (is (= 5 (count (cr/list-curricula repository {}))))))

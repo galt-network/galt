@@ -107,16 +107,31 @@
       (swap! state assoc-in [table id] row))
     (if (:returning q) (mapv second updates) [])))
 
+(defn- column-value
+  [row column]
+  (let [k (keyword (last (str/split (name column) #"\.")))]
+    (or (get row k)
+        (get row (keyword (str/replace (name k) "_" "-"))))))
+
 (defn- eval-expr
   [row expr]
   (cond
-    (keyword? expr) (get row expr)
+    (keyword? expr) (column-value row expr)
     (vector? expr) (let [[op & args] expr
                          args (map #(eval-expr row %) args)]
                      (case op
                        :strpos (if (str/includes? (str (first args)) (str (second args))) 1 0)
                        (throw (ex-info (str "Unsupported expression: " expr) {:expr expr}))))
     :else expr))
+
+(defn- sql-equals
+  [a b]
+  (and (some? a) (some? b) (= a b)))
+
+(defn- sql-compare
+  [f a b]
+  (when (and (some? a) (some? b))
+    (f (compare a b) 0)))
 
 (defn- eval-where
   [row expr]
@@ -126,11 +141,11 @@
       (case op
         :and (every? #(eval-where row %) args)
         :or (some #(eval-where row %) args)
-        := (= (eval-expr row (first args)) (eval-expr row (second args)))
-        :> (> (eval-expr row (first args)) (eval-expr row (second args)))
-        :>= (>= (eval-expr row (first args)) (eval-expr row (second args)))
-        :< (< (eval-expr row (first args)) (eval-expr row (second args)))
-        :<= (<= (eval-expr row (first args)) (eval-expr row (second args)))
+        := (sql-equals (eval-expr row (first args)) (eval-expr row (second args)))
+        :> (sql-compare > (eval-expr row (first args)) (eval-expr row (second args)))
+        :>= (sql-compare >= (eval-expr row (first args)) (eval-expr row (second args)))
+        :< (sql-compare < (eval-expr row (first args)) (eval-expr row (second args)))
+        :<= (sql-compare <= (eval-expr row (first args)) (eval-expr row (second args)))
         :in (contains? (set (second args)) (eval-expr row (first args)))
         :not-in (not (contains? (set (second args)) (eval-expr row (first args))))
         (throw (ex-info (str "Unsupported where operator: " op) {:where expr}))))))
@@ -149,8 +164,7 @@
 
 (defn- order-value
   [row column]
-  (or (get row column)
-      (get row (keyword (last (str/split (name column) #"\."))))))
+  (column-value row column))
 
 (defn- compare-order
   [a b]

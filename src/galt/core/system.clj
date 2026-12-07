@@ -71,7 +71,6 @@
    [galt.comments.domain.comment-repository :as cr]
    [galt.comments.adapters.db-comment-repository :refer [new-db-comment-repository]]
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
-   [galt.learn.adapters.curriculum :refer [load-curriculum]]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
@@ -633,7 +632,6 @@
                :render web-helpers/render-html
                :with-layout web-helpers/with-layout
                :with-new-layout web-helpers/with-new-layout
-               :curriculum load-curriculum
                :group-repo (config :group-repo)
                :user-repo (config :user-repo)
                :member-repo (config :member-repo)
