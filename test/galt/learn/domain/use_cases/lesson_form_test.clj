@@ -47,3 +47,9 @@
                                   :reward-obj 0
                                   :video-url (apply str (repeat 2001 "a"))}
                                  {})))))
+
+(deftest reserved-slug-test
+  (is (not (form/valid-slug? "admin")))
+  (is (form/valid-slug? "admins"))
+  (is (= ["Slug is reserved."]
+         (form/validate {:title "Title" :slug "admin" :summary "" :topics [] :content "" :reward-obj 0} {}))))

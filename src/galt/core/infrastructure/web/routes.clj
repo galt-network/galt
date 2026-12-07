@@ -15,7 +15,9 @@
 (defn router
  [deps]
  (let [with-layout (:with-layout deps)
-       with-deps-layout (partial with-layout deps)]
+       with-new-layout (:with-new-layout deps)
+       with-deps-layout (partial with-layout deps)
+       with-deps-new-layout (partial with-new-layout deps)]
    (rr/router
      [["/health" {:name :health
                   :get (fn [_]
@@ -24,6 +26,9 @@
                           :body "ok"})}]
       ["/" {:id :home
             :get (with-deps-layout core-handlers/view-landing)}]
+      ["/about" {:id :about
+                 :name :about
+                 :get (with-deps-new-layout core-handlers/view-about)}]
       ["/datastar-sse" {:name :datastar-sse
                         :post (partial core-handlers/datastar-sse deps)}]
       ["/files" {:post {:handler (partial core-handlers/store-file deps)

@@ -18,11 +18,14 @@
         (str/replace #"-+" "-")
         (str/replace #"^-+|-+$" ""))))
 
+(def ^:private reserved-slugs #{"admin"})
+
 (defn valid-slug?
   [slug]
   (and (string? slug)
        (<= 1 (count slug) max-slug-length)
-       (re-matches #"[a-z0-9]+(-[a-z0-9]+)*" slug)))
+       (re-matches #"[a-z0-9]+(-[a-z0-9]+)*" slug)
+       (not (reserved-slugs slug))))
 
 (defn parse-form
   [params]
@@ -43,7 +46,8 @@
   [{:keys [title slug summary topics content video-url reward-obj]} {:keys [slug-taken-by]}]
   (cond-> []
     (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
-    (not (valid-slug? slug)) (conj "Slug must be lowercase words joined by hyphens.")
+    (reserved-slugs slug) (conj "Slug is reserved.")
+    (not (or (reserved-slugs slug) (valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
     (and summary (> (count summary) 320)) (conj "Summary must be at most 320 characters.")
     (or (> (count topics) topics/max-topics)
         (some #(not (<= 1 (count %) topics/max-topic-length)) topics))

@@ -11,11 +11,11 @@
     [:span {:class (into ["px-2" "py-0.5" "rounded" "font-label-sm" "text-[11px]" "uppercase"] classes)}
      (publish/state-label state)]))
 
-(defn- read-minutes
+(defn read-minutes
   [content]
   (max 1 (long (Math/ceil (/ (count (re-seq #"\S+" (str content))) 200)))))
 
-(defn- video-block
+(defn video-block
   [url]
   (when url
     (if (re-find #"\.(mp4|webm)(\?|$)" url)

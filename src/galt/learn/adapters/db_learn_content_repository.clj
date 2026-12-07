@@ -72,12 +72,13 @@
   (delete-module [_ id]
     (query db-access {:delete-from [:learn_modules] :where [:= :id id]}))
 
-  (list-modules [_ {:keys [limit offset] :or {limit 100 offset 0}}]
-    (let [modules (->> {:select [:*]
-                        :from [:learn_modules]
-                        :order-by [[:created_at :desc]]
-                        :limit limit
-                        :offset offset}
+  (list-modules [_ {:keys [limit offset published-before] :or {limit 100 offset 0}}]
+    (let [modules (->> (cond-> {:select [:*] :from [:learn_modules]}
+                         published-before
+                         (assoc :where [:<= :publish_at published-before]
+                                :order-by [[:publish_at :asc] [:created_at :asc] [:id :asc]])
+                         (nil? published-before)
+                         (assoc :order-by [[:created_at :desc]] :limit limit :offset offset))
                        (query db-access)
                        (mapv row->content))
           topics (topic-links/topics-by-item (partial query db-access) :module (mapv :id modules))]
@@ -146,12 +147,13 @@
   (delete-curriculum [_ id]
     (query db-access {:delete-from [:learn_curricula] :where [:= :id id]}))
 
-  (list-curricula [_ {:keys [limit offset] :or {limit 5 offset 0}}]
-    (let [curricula (->> {:select [:*]
-                          :from [:learn_curricula]
-                          :order-by [[:created_at :desc]]
-                          :limit limit
-                          :offset offset}
+  (list-curricula [_ {:keys [limit offset published-before] :or {limit 5 offset 0}}]
+    (let [curricula (->> (cond-> {:select [:*] :from [:learn_curricula]}
+                           published-before
+                           (assoc :where [:<= :publish_at published-before]
+                                  :order-by [[:publish_at :asc] [:created_at :asc] [:id :asc]])
+                           (nil? published-before)
+                           (assoc :order-by [[:created_at :desc]] :limit limit :offset offset))
                          (query db-access)
                          (mapv row->content))
           topics (topic-links/topics-by-item (partial query db-access) :curriculum (mapv :id curricula))]

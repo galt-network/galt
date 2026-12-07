@@ -3,7 +3,6 @@
             [clojure.test :refer [deftest is]]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as core-routes]
-            [galt.learn.adapters.curriculum :as curriculum]
             [galt.learn.adapters.handlers :as handlers]
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
@@ -13,24 +12,38 @@
             [galt.learn.external.routes :as learn-routes]
             [galt.members.domain.member-repository :as mr]
             [galt.members.domain.user-repository :as ur]
+            [reitit.core :as reitit]
             [reitit.ring :as rr]
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock]
             [charred.api :as charred]))
 
-(def ^:private unlocked-lesson-hrefs
-  ["/learn/sound-architecture/sound-money"
-   "/learn/sound-architecture/proof-of-work"
-   "/learn/sound-architecture/supply-inelasticity"
-   "/learn/praxeology/value-theory"
-   "/learn/praxeology/economic-calculation"
-   "/learn/legal-theory/self-ownership"])
+(def ^:private public-lessons (atom []))
+(def ^:private public-modules (atom []))
+(def ^:private public-curricula (atom []))
 
-(def ^:private locked-lesson-hrefs
-  ["/learn/praxeology/capital-structure"
-   "/learn/legal-theory/nap"
-   "/learn/legal-theory/polycentric-law"])
+(def ^:private past (java.time.LocalDateTime/parse "2026-01-01T10:00:00"))
+(def ^:private future (java.time.LocalDateTime/parse "2099-01-01T10:00:00"))
+
+(defn- row
+  [overrides]
+  (merge {:id (random-uuid) :title "Untitled" :summary "Summary" :topics [] :publish-at past :created-at past}
+         overrides))
+
+(defn- fixture!
+  [{:keys [lessons modules curricula]}]
+  (reset! public-lessons (map #(row (merge {:slug "lesson" :content ""} %)) lessons))
+  (reset! public-modules (map row modules))
+  (reset! public-curricula (map row curricula)))
+
+(defn- published-rows
+  [rows published-before]
+  (->> @rows
+       (filter #(and (:publish-at %) (not (pos? (compare (:publish-at %) published-before)))))
+       (sort-by (juxt :publish-at :created-at))))
+
+(declare lesson-repo fake-module-repo fake-curriculum-repo)
 
 (defn- page
   ([path]
@@ -43,78 +56,134 @@
                :asset-url identity
                :render web-helpers/render-html
                :with-new-layout web-helpers/with-new-layout
-               :curriculum curriculum/load-curriculum}
-         request (cond-> (mock/request :get path)
-                   session (assoc :session session))]
+               :lesson-repo (lesson-repo public-lessons)
+               :module-repo (fake-module-repo public-modules)
+               :curriculum-repo (fake-curriculum-repo public-curricula)
+               :galt-url "http://localhost:8081"}
+         [uri query] (str/split path #"\?" 2)
+         query-params (when query
+                         (into {} (map #(str/split % #"=" 2) (str/split query #"&"))))
+         request (cond-> (mock/request :get uri)
+                   session (assoc :session session)
+                   query (assoc :query-string query :query-params query-params))]
      ((rr/ring-handler (learn-routes/router deps)) request))))
 
-(deftest learn-page-links-every-unlocked-lesson
-  (let [{:keys [status body]} (page "/learn")]
-    (is (= 200 status))
-    (is (str/starts-with? body "<html class=\"dark\" lang=\"en\">"))
-    (is (str/includes? body "href=\"/members/login\""))
-    (doseq [href unlocked-lesson-hrefs]
-      (is (str/includes? body (str "href=\"" href "\""))))))
+(deftest learn-page-lists-only-published-lessons
+  (fixture! {:lessons [{:slug "sound-money" :title "Sound Money" :summary "Why scarcity matters." :content "Body." :topics ["bitcoin"]}
+                       {:slug "draft" :title "Draft Lesson" :publish-at nil}
+                       {:slug "scheduled" :title "Scheduled Lesson" :publish-at future}]})
+  (let [response (page "/learn")
+        body (:body response)]
+    (is (= 200 (:status response)))
+    (is (str/includes? body "All Lessons &amp; Standalone Essays"))
+    (is (str/includes? body "href=\"/learn/sound-money\""))
+    (is (str/includes? body "Sound Money"))
+    (is (not (str/includes? body "Draft Lesson")))
+    (is (not (str/includes? body "Scheduled Lesson")))
+    (is (str/includes? body "Library Navigation"))
+    (is (str/includes? body "Topic filter"))
+    (is (str/includes? body "Lesson Status"))))
 
-(deftest learn-page-lists-module-titles
-  (let [body (:body (page "/learn"))]
-    (doseq [title ["Bitcoin Basics &amp; Absolute Scarcity"
-                   "Intermediate Austrian Economics"
-                   "Natural Rights &amp; Non-Aggression"]]
-      (is (str/includes? body title)))))
+(deftest learn-page-shows-an-empty-state
+  (fixture! {:lessons [] :modules [] :curricula []})
+  (is (str/includes? (:body (page "/learn")) "No lessons have been published yet.")))
 
-(deftest learn-page-shows-hero-and-active-session
-  (let [body (:body (page "/learn"))]
-    (doseq [text ["Resume Lesson" "Sovereign Scholar" "Bitcoin Basics (3)" "Completed (3)" "Section 4 of 5"]]
-      (is (str/includes? body text)))))
+(deftest modules-view-lists-published-lessons-in-saved-order
+  (let [first-id (random-uuid)
+        second-id (random-uuid)
+        draft-id (random-uuid)]
+    (fixture! {:lessons [{:id first-id :slug "first" :title "First Lesson"}
+                         {:id second-id :slug "second" :title "Second Lesson"}
+                         {:id draft-id :slug "draft" :title "Draft Lesson" :publish-at nil}]
+               :modules [{:title "Module One" :lesson-ids [second-id draft-id first-id]}
+                         {:title "Draft Module" :lesson-ids [] :publish-at nil}]})
+    (let [body (:body (page "/learn?view=modules"))]
+      (is (str/includes? body "Core &amp; Intermediate Modules"))
+      (is (str/includes? body "Unlocked • 0/2"))
+      (is (str/includes? body "1. Second Lesson"))
+      (is (str/includes? body "2. First Lesson"))
+      (is (str/includes? body "href=\"/learn/second\""))
+      (is (not (str/includes? body "Draft Lesson")))
+      (is (not (str/includes? body "Draft Module"))))))
 
-(deftest locked-lessons-are-not-links
-  (let [body (:body (page "/learn"))]
-    (doseq [href locked-lesson-hrefs]
-      (is (not (str/includes? body (str "href=\"" href "\"")))))
-    (is (str/includes? body "Time Preference &amp; Capital Structure"))))
+(deftest curricula-view-lists-published-modules
+  (let [module-id (random-uuid)
+        draft-module-id (random-uuid)
+        lesson-id (random-uuid)]
+    (fixture! {:lessons [{:id lesson-id :slug "lesson" :title "Lesson"}]
+               :modules [{:id module-id :title "Published Module" :lesson-ids [lesson-id]}
+                         {:id draft-module-id :title "Draft Module" :lesson-ids [] :publish-at nil}]
+               :curricula [{:title "Austrian Path" :module-ids [module-id draft-module-id]}]})
+    (let [body (:body (page "/learn?view=curricula"))]
+      (is (str/includes? body "Sovereign Curriculums"))
+      (is (str/includes? body "Curriculum 01"))
+      (is (str/includes? body "Austrian Path"))
+      (is (str/includes? body "Module 01 • 1 Lesson"))
+      (is (str/includes? body "0 / 1 LESSONS CLEARED"))
+      (is (not (str/includes? body "Draft Module"))))))
 
-(deftest module-progress-is-derived-from-lessons
-  (let [body (:body (page "/learn"))]
-    (doseq [text ["3 / 3" "1 / 3" "1 / 3" "PASSED (100%)" "IN PROGRESS"]]
-      (is (str/includes? body text)))))
+(deftest unknown-view-falls-back-to-lessons
+  (fixture! {:lessons [{:slug "lesson" :title "Only Lesson"}]})
+  (is (str/includes? (:body (page "/learn?view=nope")) "Individual Treatises")))
 
-(deftest member-sees-name-and-profile-link
-  (let [{:keys [status body]} (page "/learn" {:name "Alice"})]
-    (is (= 200 status))
-    (is (str/includes? body "Alice"))
-    (is (str/includes? body "href=\"/members/profile/me\""))))
+(deftest topic-pills-filter-the-current-view
+  (let [bitcoin-id (random-uuid)]
+    (fixture! {:lessons [{:id bitcoin-id :slug "bitcoin" :title "Bitcoin Basics" :topics ["bitcoin"]}
+                         {:slug "praxeology" :title "Praxeology Primer" :topics ["praxeology"]}]
+               :modules [{:title "Bitcoin Module" :lesson-ids [bitcoin-id] :topics ["bitcoin"]}]})
+    (let [body (:body (page "/learn?view=lessons"))]
+      (is (str/includes? body "topic=bitcoin"))
+      (is (re-find #"<span>Modules</span><span[^>]*>1</span>" body)))
+    (let [body (:body (page "/learn?view=lessons&topic=bitcoin"))]
+      (is (str/includes? body "Bitcoin Basics"))
+      (is (not (str/includes? body "Praxeology Primer")))
+      (is (re-find #"<span>Lessons</span><span[^>]*>1</span>" body))
+      (is (re-find #"<a [^>]*href=\"/learn\?view=modules\"[^>]*>" body)))))
 
-(deftest learn-page-has-mobile-and-desktop-markup
-  (let [body (:body (page "/learn"))]
-    (is (str/includes? body "<div class=\"md:hidden space-y-4\">"))
-    (is (str/includes? body "<div class=\"hidden md:block space-y-4\">"))
-    (is (str/includes? body "Curriculum Ledger"))))
+(deftest topic-matching-nothing-in-the-view-is-ignored
+  (fixture! {:lessons [{:slug "one" :title "Alpha Lesson" :topics ["bitcoin"]}
+                       {:slug "two" :title "Beta Lesson" :topics ["praxeology"]}]})
+  (let [body (:body (page "/learn?view=lessons&topic=nothing"))]
+    (is (str/includes? body "Alpha Lesson"))
+    (is (str/includes? body "Beta Lesson"))))
 
-(deftest lesson-page-renders-the-article
-  (let [{:keys [status body]} (page "/learn/praxeology/value-theory")]
-    (is (= 200 status))
-    (is (str/includes? body "The Subjective Theory of Value &amp; Marginal Utility"))
-    (is (str/includes? body "href=\"/learn/praxeology/economic-calculation\""))
-    (is (str/includes? body "href=\"/learn\""))))
+(deftest lesson-page-renders-the-lesson-and-its-neighbours
+  (let [first-id (random-uuid)
+        next-id (random-uuid)]
+    (fixture! {:lessons [{:id first-id :slug "first" :title "First Lesson" :summary "About first." :content "## Intro\n\nBody text." :topics ["bitcoin"]}
+                         {:id next-id :slug "next" :title "Next Lesson" :content ""}]
+               :modules [{:title "Module One" :lesson-ids [first-id next-id]}]})
+    (let [response (page "/learn/first")
+          body (:body response)]
+      (is (= 200 (:status response)))
+      (is (str/includes? body "Module 01: Module One"))
+      (is (str/includes? body "Estimated Read: 1 min"))
+      (is (str/includes? body "<h2>Intro</h2>"))
+      (is (str/includes? body "Next: Next Lesson"))
+      (is (str/includes? body "href=\"/learn/next\"")))))
 
-(deftest lesson-without-article-says-so
-  (let [{:keys [status body]} (page "/learn/sound-architecture/sound-money")]
-    (is (= 200 status))
-    (is (str/includes? body "Lesson text coming soon."))))
+(deftest last-lesson-has-no-next-link
+  (fixture! {:lessons [{:slug "last" :title "Last Lesson" :content ""}]})
+  (let [response (page "/learn/last")
+        body (:body response)]
+    (is (= 200 (:status response)))
+    (is (str/includes? body "Lesson text coming soon."))
+    (is (not (str/includes? body "Next:")))))
 
-(deftest unknown-lesson-is-not-found
-  (doseq [path ["/learn/nope/nope" "/learn/praxeology/sound-money"]]
-    (let [{:keys [status body]} (page path)]
-      (is (= 404 status))
-      (is (str/includes? body "Lesson not found"))
-      (is (str/includes? body "href=\"/learn\""))))
-  (let [{:keys [status body]} (handlers/show-lesson {:render str
-                                                    :layout identity
-                                                    :curriculum curriculum/load-curriculum}
-                                                   {})]
-    (is (= 404 status))
-    (is (str/includes? body "Lesson not found"))))
+(deftest unpublished-or-unknown-lesson-is-not-found
+  (fixture! {:lessons [{:slug "draft" :title "Draft" :publish-at nil}
+                       {:slug "scheduled" :title "Scheduled" :publish-at future}]})
+  (doseq [path ["/learn/draft" "/learn/scheduled" "/learn/missing"]]
+    (is (= 404 (:status (page path))) path)))
+
+(deftest lesson-route-keeps-the-admin-routes-reachable
+  (let [router (learn-routes/router {:galt-url "http://localhost:8081"
+                                     :with-new-layout (fn [_ handler] handler)})]
+    (is (some? (reitit/match-by-path router "/learn/sound-money")))
+    (is (= :learn/admin (get-in (reitit/match-by-path router "/learn/admin") [:data :name])))
+    (is (nil? (reitit/match-by-path router "/learn/admin/topics-preview")))
+    (is (nil? (reitit/match-by-path router "/learn/sound-architecture/value-theory"))))
+  (is (= 200 (:status (page "/learn/admin")))))
 
 (defn- lesson-repo
   [rows]
@@ -128,11 +197,13 @@
         (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
         updated))
     (delete-lesson [_ id] (swap! rows (fn [rs] (remove #(= id (:id %)) rs))) nil)
-    (list-lessons [_ {:keys [limit offset] :or {limit 5 offset 0}}]
-      (->> @rows
-           (sort-by :created-at (fn [a b] (compare b a)))
-           (drop offset)
-           (take limit)))
+    (list-lessons [_ {:keys [limit offset published-before] :or {limit 5 offset 0}}]
+      (if published-before
+        (published-rows rows published-before)
+        (->> @rows
+             (sort-by :created-at (fn [a b] (compare b a)))
+             (drop offset)
+             (take limit))))
     (count-lessons [_] (count @rows))))
 
 (defn- fake-module-repo
@@ -148,7 +219,8 @@
         (swap! modules (fn [ms] (map #(if (= id (:id %)) updated %) ms)))
         updated))
     (delete-module [_ id] (swap! modules (fn [ms] (remove #(= id (:id %)) ms))) nil)
-    (list-modules [_ _] @modules)
+    (list-modules [_ {:keys [published-before]}]
+      (if published-before (published-rows modules published-before) @modules))
     (count-modules [_] (count @modules))
     (module-titles-by-lesson [_ lesson-ids]
       (into {}
@@ -170,11 +242,13 @@
         (swap! curricula (fn [cs] (map #(if (= id (:id %)) updated %) cs)))
         updated))
     (delete-curriculum [_ id] (swap! curricula (fn [cs] (remove #(= id (:id %)) cs))) nil)
-    (list-curricula [_ {:keys [limit offset] :or {limit 5 offset 0}}]
-      (->> @curricula
-           (sort-by :created-at (fn [a b] (compare b a)))
-           (drop offset)
-           (take limit)))
+    (list-curricula [_ {:keys [limit offset published-before] :or {limit 5 offset 0}}]
+      (if published-before
+        (published-rows curricula published-before)
+        (->> @curricula
+             (sort-by :created-at (fn [a b] (compare b a)))
+             (drop offset)
+             (take limit))))
     (count-curricula [_] (count @curricula))))
 
 (def ^:private topic-names
@@ -213,7 +287,6 @@
               :asset-url identity
               :render web-helpers/render-html
               :with-new-layout web-helpers/with-new-layout
-              :curriculum curriculum/load-curriculum
               :lesson-repo (lesson-repo rows)
               :module-repo (fake-module-repo modules)
               :curriculum-repo (fake-curriculum-repo curricula)
@@ -810,7 +883,7 @@
 
 (deftest topics-preview-endpoint-is-gone
   (let [{:keys [status]} (admin-get "/learn/admin/topics-preview" (topic-form-state))]
-    (is (= 404 status))))
+    (is (nil? status))))
 
 (defn- empty-topic-state
   []

@@ -5,6 +5,7 @@
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.infrastructure.web.sse-connection-store :refer [add-connection
                                                                remove-connection]]
+   [galt.core.views.about-page :as about-page]
    [galt.core.views.landing-page :as landing-page]
    [starfederation.datastar.clojure.adapter.http-kit :refer [->sse-response
                                                               on-close
@@ -39,6 +40,11 @@
          :body (render (layout {:content (landing-page/page model)}))})
       {:status 500
        :body (render (layout {:content (landing-page/page {})}))})))
+
+(defn view-about
+  [{:keys [render layout]} _req]
+  {:status 200
+   :body (-> {:page-title "About" :content (about-page/page)} layout render)})
 
 (defn serve-file
   [{:keys [file-storage]} req]

@@ -23,6 +23,6 @@ Learn content is stored in the database as **Lessons**, **Modules** and **Curric
 - The content model becomes database tables, created by migrations.
 - Authoring needs admin access: only admins may open the Studio or write content.
 - Publishing times decide whether content is a **Draft**, **Scheduled** or **Published**; no background job flips the state.
-- Database content is rendered only in the admin-only preview, because public Learn still reads the static curriculum for now.
+- Public Learn reads published database content in three independent views (Lessons, Modules, Curriculums), each filterable by Topic. The static curriculum file is gone.
 - Deleting a Module or Curriculum removes only the grouping, never the Lessons or Modules inside it.
-- Moving public Learn onto database content, and choosing which Curriculum it presents, is follow-up work.
+- A Lesson's public address is `/learn/:lesson-slug`; Modules have no Slug, so they are not part of the address.

@@ -8,9 +8,20 @@
   {:name "Login" :avatar "/assets/images/profile-user-account.svg" :href "/members/login"})
 
 (defn- render
-  [user]
-  (web-helpers/render-html
-    (new-layout/main-layout {:page-title "Learn" :path "/learn" :user user :content [:p "Hello"]})))
+  ([user] (render user {}))
+  ([user model]
+   (web-helpers/render-html
+     (new-layout/main-layout
+       (merge {:page-title "Learn" :path "/learn" :user user :content [:p "Hello"]} model)))))
+
+(defn- tab-bar-html
+  [html]
+  (re-find #"(?s)<nav aria-label=\"Mobile Navigation\".*?</nav>" html))
+
+(defn- active-hrefs
+  [html]
+  (keep #(second (re-find #"href=\"([^\"]+)\"" %))
+        (re-seq #"(?s)<a [^>]*aria-current=\"page\"[^>]*>" html)))
 
 (deftest shell-is-the-dark-tailwind-page
   (let [html (render anonymous-user)]
@@ -27,7 +38,7 @@
         tags (re-seq #"<a [^>]*>" html)
         tag-for (fn [href]
                   (some #(when (str/includes? % (str "href=\"" href "\"")) %) tags))]
-    (doseq [href ["/" "/connect" "/learn" "/events" "/members/login"]]
+    (doseq [href ["/" "/connect" "/learn" "/events" "/about" "/members/login"]]
       (is (string? (tag-for href))))
     (is (str/includes? (tag-for "/learn") "aria-current=\"page\""))
     (is (not (str/includes? (tag-for "/connect") "aria-current")))))
@@ -42,6 +53,25 @@
   (let [html (render {:name "Alice" :avatar "/a.png" :href "/members/profile/me"})]
     (is (str/includes? html "Alice"))
     (is (str/includes? html "href=\"/members/profile/me\""))))
+
+(deftest bottom-tab-bar-lists-main-navigation
+  (let [bar (tab-bar-html (render anonymous-user))]
+    (doseq [href ["/connect" "/learn" "/events" "/about"]]
+      (is (str/includes? bar (str "href=\"" href "\""))))
+    (is (= 4 (count (re-seq #"<a " bar))))
+    (is (not (str/includes? bar "/members/")))
+    (is (not (str/includes? bar ">Profile<")))))
+
+(deftest bottom-tab-bar-adds-admin-for-admins
+  (let [bar (tab-bar-html (render anonymous-user {:admin? true}))]
+    (is (str/includes? bar "href=\"/learn/admin\""))
+    (is (= 5 (count (re-seq #"<a " bar))))))
+
+(deftest active-item-follows-the-path
+  (is (= ["/about" "/about"] (active-hrefs (render anonymous-user {:path "/about"}))))
+  (is (= ["/learn" "/learn"] (active-hrefs (render anonymous-user {:path "/learn"}))))
+  (is (= ["/learn/admin" "/learn/admin"]
+         (active-hrefs (render anonymous-user {:path "/learn/admin" :admin? true})))))
 
 (deftest toast-is-driven-by-notification-signals
   (let [html (render anonymous-user)]
