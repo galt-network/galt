@@ -29,22 +29,31 @@
                           ["bg-surface-container" "text-text-muted"]))}
     count]])
 
-(defn- filter-pill-classes
+(def ^:private pill-base
+  ["shrink-0" "flex" "items-center" "gap-1.5" "whitespace-nowrap" "px-3" "py-1.5" "rounded-full" "cursor-pointer" "transition-colors"])
+
+(def ^:private pill-label
+  ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"])
+
+(def ^:private filter-row-classes
+  ["flex" "flex-wrap" "items-center" "gap-2"])
+
+(def ^:private filter-label-classes
+  ["font-label-sm" "text-label-sm" "text-on-surface-variant"])
+
+(defn- pill-classes
   [active?]
-  (into ["shrink-0" "flex" "items-center" "gap-1.5" "px-3" "py-1.5" "rounded-full" "transition-colors"]
+  (into pill-base
         (if active?
           ["bg-primary" "text-on-primary" "shadow-[0_0_12px_rgba(245,194,66,0.3)]"]
           ["bg-surface-container" "text-on-surface" "border" "border-border-gold/40" "hover:bg-surface-container-highest" "hover:text-text-primary"])))
 
-(def ^:private filter-pill-label
-  ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"])
-
 (defn- pill
-  [{:keys [view]} label topic active?]
+  [{:keys [view]} topic active?]
   [:a {:href (learn-href (cond-> {:view (name view)} topic (assoc :topic topic)))
        :aria-current (when active? "true")
-       :class (into (filter-pill-classes active?) ["whitespace-nowrap"])}
-   [:span {:class filter-pill-label} label]])
+       :class (pill-classes active?)}
+   [:span {:class pill-label} (or topic "All")]])
 
 (defn- sub-header
   [{:keys [tabs]}]
@@ -57,24 +66,28 @@
 (defn- status-pill
   [text active?]
   [:button {:type "button"
-            :class (into (filter-pill-classes active?) ["cursor-pointer"])}
-   [:span {:class filter-pill-label} text]])
+            :class (pill-classes active?)}
+   [:span {:class pill-label} text]])
+
+(defn- filter-row
+  [label content]
+  (into [:div {:class filter-row-classes}
+         [:span {:class filter-label-classes} label]]
+        content))
 
 (defn- filters
   [{:keys [topics topic] :as catalog}]
   [:div {:class ["flex" "flex-col" "gap-3"]}
    (when (seq topics)
-     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
-      [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Topic"]
-      [:div {:role "group"
-             :aria-label "Topic filter"
-             :class ["flex" "flex-wrap" "items-center" "gap-2" "min-w-0"]}
-       (pill catalog "All" nil (nil? topic))
-       (map (fn [name] (pill catalog name name (= name topic))) topics)]])
-   [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
-    [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Status"]
-    (status-pill "All" true)
-    (map #(status-pill % false) ["New" "In Progress" "Completed"])]])
+     (filter-row "Topic"
+                 [(into [:div {:role "group"
+                               :aria-label "Topic filter"
+                               :class (into filter-row-classes ["min-w-0"])}
+                         (pill catalog nil (nil? topic))]
+                        (map #(pill catalog % (= % topic)) topics))]))
+   (filter-row "Status"
+               (into [(status-pill "All" true)]
+                     (map #(status-pill % false) ["New" "In Progress" "Completed"])))])
 
 (def ^:private chip
   ["flex" "items-center" "gap-1.5" "px-2.5" "py-1" "rounded" "bg-surface-container" "border" "border-border-gold/20"])

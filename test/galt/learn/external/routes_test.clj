@@ -185,19 +185,28 @@
     (is (nil? (reitit/match-by-path router "/learn/sound-architecture/value-theory"))))
   (is (= 200 (:status (page "/learn/admin")))))
 
+(defn- class-attr
+  [html tag]
+  (some-> (re-find (re-pattern (str "<" tag " [^>]*class=\"([^\"]*)\"")) html)
+          second
+          (str/split #"\s+")
+          set))
+
 (deftest topic-filters-sit-with-the-status-filters
   (fixture! {:lessons [{:slug "sound-money" :title "Sound Money" :topics ["bitcoin"]}]})
   (let [body (:body (page "/learn"))
         nav (str/index-of body "Library Navigation")
+        content (str/index-of body "max-w-7xl")
         topic-label (str/index-of body ">Topic<")
         topic-pills (str/index-of body "aria-label=\"Topic filter\"")
-        status (str/index-of body ">Status<")]
+        status (str/index-of body ">Status<")
+        filters (when topic-label (subs body topic-label))]
     (is (some? nav))
-    (is (some? topic-label))
+    (is (some? content))
     (is (some? topic-pills))
     (is (some? status))
-    (is (< nav topic-label topic-pills status))
-    (is (= 6 (count (re-seq #"px-3 py-1\.5 rounded-full" body))))))
+    (is (< nav content topic-label topic-pills status))
+    (is (= (class-attr filters "a") (class-attr filters "button")))))
 
 (deftest only-the-active-tab-scrolls-to-the-top
   (fixture! {:lessons [{:slug "sound-money" :title "Sound Money"}]})
