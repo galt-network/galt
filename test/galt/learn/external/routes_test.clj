@@ -82,7 +82,7 @@
     (is (not (str/includes? body "Scheduled Lesson")))
     (is (str/includes? body "Library Navigation"))
     (is (str/includes? body "Topic filter"))
-    (is (str/includes? body "Lesson Status"))))
+    (is (str/includes? body ">Status<"))))
 
 (deftest learn-page-shows-an-empty-state
   (fixture! {:lessons [] :modules [] :curricula []})
@@ -184,6 +184,23 @@
     (is (nil? (reitit/match-by-path router "/learn/admin/topics-preview")))
     (is (nil? (reitit/match-by-path router "/learn/sound-architecture/value-theory"))))
   (is (= 200 (:status (page "/learn/admin")))))
+
+(deftest sub-header-stacks-topics-below-the-tabs
+  (fixture! {:lessons [{:slug "sound-money" :title "Sound Money" :topics ["bitcoin"]}]})
+  (let [body (:body (page "/learn"))
+        nav (str/index-of body "Library Navigation")
+        label (str/index-of body ">Topic<")
+        pills (str/index-of body "aria-label=\"Topic filter\"")]
+    (is (some? nav))
+    (is (some? label))
+    (is (some? pills))
+    (is (< nav label pills))))
+
+(deftest only-the-active-tab-scrolls-to-the-top
+  (fixture! {:lessons [{:slug "sound-money" :title "Sound Money"}]})
+  (let [body (:body (page "/learn?view=modules"))]
+    (is (= 1 (count (re-seq #"data-on:click__prevent" body))))
+    (is (re-find #"aria-current=\"page\"[^>]*data-on:click__prevent" body))))
 
 (defn- lesson-repo
   [rows]

@@ -14,13 +14,14 @@
 
 (defn- tab
   [{:keys [view count active?]}]
-  [:a {:href (learn-href {:view (name view)})
-       :aria-current (when active? "page")
-       :class (into ["relative" "flex" "items-center" "gap-1.5" "h-full" "font-label-sm" "text-[11px]" "sm:text-xs" "tracking-wider" "uppercase" "whitespace-nowrap"
-                     "after:content-['']" "after:absolute" "after:bottom-0" "after:left-0" "after:right-0" "after:h-[2px]" "after:rounded-full"]
-                    (if active?
-                      ["font-semibold" "text-primary" "after:bg-primary" "after:shadow-[0_0_8px_#f5c242]"]
-                      ["font-medium" "text-text-muted" "hover:text-text-primary" "transition-colors" "after:bg-transparent"]))}
+  [:a (cond-> {:href (learn-href {:view (name view)})
+               :class (into ["relative" "flex" "items-center" "gap-1.5" "h-full" "font-label-sm" "text-[11px]" "sm:text-xs" "tracking-wider" "uppercase" "whitespace-nowrap"
+                             "after:content-['']" "after:absolute" "after:bottom-0" "after:left-0" "after:right-0" "after:h-[2px]" "after:rounded-full"]
+                            (if active?
+                              ["font-semibold" "text-primary" "after:bg-primary" "after:shadow-[0_0_8px_#f5c242]"]
+                              ["font-medium" "text-text-muted" "hover:text-text-primary" "transition-colors" "after:bg-transparent"]))}
+        active? (assoc :aria-current "page"
+                       :data-on:click__prevent "window.scrollTo({top: 0, behavior: 'smooth'})"))
    [:span (str/capitalize (name view))]
    [:span {:class (into ["px-1.5" "py-0.5" "rounded-full" "text-[10px]" "font-semibold"]
                         (if active?
@@ -41,16 +42,19 @@
 (defn- sub-header
   [{:keys [tabs topics topic] :as catalog}]
   [:div {:class ["sticky" "top-16" "md:top-20" "z-40" "-mx-6" "lg:-mx-12" "bg-surface-container-lowest/90" "backdrop-blur-xl" "border-b" "border-border"]}
-   [:div {:class ["px-6" "lg:px-12" "flex" "flex-col" "lg:flex-row" "lg:items-center" "lg:justify-between"]}
+   [:div {:class ["px-6" "lg:px-12" "flex" "flex-col"]}
     [:nav {:aria-label "Library Navigation"
            :class ["flex" "items-center" "gap-3" "sm:gap-7" "h-12" "shrink-0" "overflow-x-auto" "no-scrollbar"]}
      (map tab tabs)]
     (when (seq topics)
-      [:div {:role "group"
-             :aria-label "Topic filter"
-             :class ["flex" "items-center" "gap-1.5" "min-w-0" "pb-2" "lg:pb-0" "overflow-x-auto" "no-scrollbar"]}
-       (pill catalog "All" nil (nil? topic))
-       (map (fn [name] (pill catalog name name (= name topic))) topics)])]])
+      [:div {:class ["flex" "items-center" "gap-2" "pb-2"]}
+       [:span {:class ["shrink-0" "font-label-sm" "text-label-sm" "tracking-wider" "uppercase" "text-text-muted"]}
+        "Topic"]
+       [:div {:role "group"
+              :aria-label "Topic filter"
+              :class ["flex" "items-center" "gap-1.5" "min-w-0" "overflow-x-auto" "no-scrollbar"]}
+        (pill catalog "All" nil (nil? topic))
+        (map (fn [name] (pill catalog name name (= name topic))) topics)]])]])
 
 (defn- status-pill
   [text active?]
@@ -64,7 +68,7 @@
 (defn- status-filter
   []
   [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Lesson Status"]
+   [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Status"]
    (status-pill "All" true)
    (map #(status-pill % false) ["New" "In Progress" "Completed"])])
 
