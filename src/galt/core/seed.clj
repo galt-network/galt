@@ -6,8 +6,7 @@
    [galt.locations.domain.location-repository :as lr]
    [galt.core.adapters.time-helpers :as th]
    [java-time.api :as jt]
-   [galt.members.domain.member-repository :as mr]
-   [galt.members.domain.user-repository :as ur]
+   [galt.users.domain.user-repository :as ur]
    [galt.events.domain.event-repository :as er]
    [galt.groups.domain.group-repository :as gr]))
 
@@ -69,28 +68,27 @@
 
   Mollit anim id est laborum.")
 
-(defn seed-members [system count]
+(defn seed-users [system count]
   (let [user-repo (get-in system [::ds/instances :storage :user])
         location-repo (get-in system [::ds/instances :storage :location])
-        member-repo (get-in system [::ds/instances :storage :member])
         db-access (get-in system [::ds/instances :storage :db-access])
         previous-user-count (->> {:select [[:%count.*]] :from [:users]}
                                  (db-access/query db-access ,,,)
                                  (first ,,,)
                                  :count)
         range-to-create-in (range previous-user-count (+ previous-user-count count))
-        pub-keys (map #(str "fake-pub-key-" %) range-to-create-in)
-        users (map (fn [pub-key] (ur/add-user user-repo (random-uuid) pub-key)) pub-keys)
         locations (map (fn [_] (lr/add-location location-repo (random-location-in-country system "SV")))
                        range-to-create-in)
-        members-data (map (fn [user location idx]
-                            {:name (str (grouped-name idx) " " (name-generator/generate (:pub-key user)) " von Test")
-                             :id (:id user)
+        users-data (map (fn [location idx]
+                          (let [id (random-uuid)]
+                            {:id id
+                             :pub-key (str "fake-pub-key-" idx)
+                             :name (str (grouped-name idx) " " (name-generator/generate (str id)) " von Test")
                              :avatar (rand-nth example-avatars)
                              :description lorem-ipsum
-                             :location-id (:id location)}) users locations range-to-create-in)
-        members (map (fn [member] (mr/add-member member-repo member)) members-data)]
-    (doall members)))
+                             :location-id (:id location)}))
+                        locations range-to-create-in)]
+    (doall (map (fn [user] (ur/add-user user-repo user)) users-data))))
 
 
 (defn seed-groups
@@ -102,7 +100,7 @@
                             (first ,,,)
                             :count)
         range-to-create-in (range previous-count (+ previous-count count))
-        founders (or founders (seed-members system count))
+        founders (or founders (seed-users system count))
         groups (map (fn [founder nr]
                       (gr/add-group
                         group-repo
@@ -115,12 +113,12 @@
                     founders range-to-create-in)]
     (doall groups)))
 
-(defn add-members-to-groups
-  [system members groups]
+(defn add-users-to-groups
+  [system users groups]
   (doall
     (for [group groups
-           member members]
-      (gr/add-to-group (get-in system [::ds/instances :storage :group]) (:id group) (:id member) "member"))))
+           user users]
+      (gr/add-user-to-group (get-in system [::ds/instances :storage :group]) (:id group) (:id user) "member"))))
 
 (defn seed-events
   [system group author & [opts]]
@@ -141,18 +139,18 @@
 (comment
   (require '[galt.main :refer [running-system]])
   (random-location-in-country @running-system "SV")
-  (def members (seed-members @running-system 20))
+  (def users (seed-users @running-system 20))
   (def groups (seed-groups @running-system 10))
-  (let [[m-first m-second m-third] (partition 3 members)
+  (let [[u-first u-second u-third] (partition 3 users)
         [g-first g-second g-third] (partition 3 groups)]
-    (add-members-to-groups @running-system m-first  g-first)
-    (add-members-to-groups @running-system (concat m-first m-second) g-second)
-    (add-members-to-groups @running-system (concat m-first m-second m-third) g-third))
+    (add-users-to-groups @running-system u-first  g-first)
+    (add-users-to-groups @running-system (concat u-first u-second) g-second)
+    (add-users-to-groups @running-system (concat u-first u-second u-third) g-third))
 
   (doall
     (for [n (range 10)]
       (seed-events @running-system
                    (nth groups n)
-                   (nth members n)
+                   (nth users n)
                    {:start-time (jt/plus (jt/local-date-time) (jt/days n))})))
   )

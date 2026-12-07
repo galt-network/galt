@@ -15,5 +15,5 @@
 
 (comment
   (add-query-params "/hello?wut=is" {:return-to "/home"})
-  (codec/form-decode "type=galt-membership-payment&return-to=%252Fmembers%252Fme")
+  (codec/form-decode "type=galt-membership-payment&return-to=%252Fusers%252Fme")
   (codec/form-decode (codec/form-encode "/hello/world")))

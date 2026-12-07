@@ -9,11 +9,11 @@
   [{:keys [find-group-by-id
            find-location-by-id
            list-posts
-           list-members]}
+           list-users]}
    {:keys [viewing-user-id group-id]}]
   (let [group (find-group-by-id group-id)
         location (find-location-by-id (:location-id group))
-        members (list-members group-id {:limit 5})
+        users (list-users group-id {:limit 5})
         posts (list-posts {:group-id group-id})
         actions ()]
-    [:ok {:group group :location location :members members :posts posts}]))
+    [:ok {:group group :location location :users users :posts posts}]))

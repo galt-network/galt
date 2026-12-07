@@ -8,7 +8,7 @@
 (deftest present-listens-for-signal-patch
   (let [html (render-html (presentation/present {:invoice-status "unpaid"
                                                  :datastar-action "@post('/datastar-sse?connection-id=lab')"
-                                                 :return-to "/members/me"
+                                                 :return-to "/users/me"
                                                  :invoice-url "lnbc"}))]
     (is (str/includes? html "data-on-signal-patch"))
     (is (str/includes? html "data-init"))

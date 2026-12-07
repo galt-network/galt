@@ -8,7 +8,7 @@
     [java-time.api :as jt]))
 
 (def mixed-hits
-  [{:type :member :id 1 :title "Ada" :description "Engineer" :activity-at 4}
+  [{:type :user :id 1 :title "Ada" :description "Engineer" :activity-at 4}
    {:type :group :id 2 :title "Builders" :description "Make things" :activity-at 3}
    {:type :event :id 3 :title "Meetup" :description "Friday" :activity-at 2}
    {:type :post :id 4 :title "Hello" :description "First post" :activity-at 1}])
@@ -26,15 +26,15 @@
     (is (= [4 3 2 1] (map :activity-at (:hits result))))))
 
 (deftest empty-command-returns-mixed-hits
-  (is (= #{:member :group :event :post} (set (map :type (search-hits mixed-hits {}))))))
+  (is (= #{:user :group :event :post} (set (map :type (search-hits mixed-hits {}))))))
 
 (def text-hits
-  [{:type :member :id 3 :title "Ada" :description "Builds robots" :activity-at 3}
+  [{:type :user :id 3 :title "Ada" :description "Builds robots" :activity-at 3}
    {:type :event :id 1 :title "Bitcoin Meetup" :description "Monthly gathering" :activity-at 2}
    {:type :post :id 2 :title "Weekly notes" :description "We talked about bitcoin" :activity-at 1}])
 
 (def typo-hits
-  [{:type :member :id 1 :title "Rustaceans" :description "We meet to talk about code" :activity-at 1}
+  [{:type :user :id 1 :title "Rustaceans" :description "We meet to talk about code" :activity-at 1}
    {:type :event :id 2 :title "Bitcoin Meetup" :description "One hour of talks" :activity-at 2}
    {:type :group :id 3 :title "Weekly Notes" :description "Writers corner" :activity-at 3}
    {:type :post :id 4 :title "Monthly Gathering" :description "Agenda inside" :activity-at 4}])
@@ -42,7 +42,7 @@
 (def origin {:lat 0.0 :lng 0.0 :radius-km 100})
 
 (def near-and-far
-  [{:type :member :id 1 :title "Local Pottery" :description "Tartu studio" :activity-at 2
+  [{:type :user :id 1 :title "Local Pottery" :description "Tartu studio" :activity-at 2
     :lat 0.05 :lng 0.0}
    {:type :event :id 2 :title "Distant Bitcoin" :description "Tallinn meetup" :activity-at 1
     :lat 40.0 :lng 40.0}])
@@ -67,7 +67,7 @@
   (is (= ["Bitcoin Meetup"] (map :title (search-hits text-hits {:query "meetups"})))))
 
 (deftest a-title-match-ranks-above-a-newer-body-mention
-  (let [hits [{:type :member :id 1 :title "Ada" :description "Talks about bitcoin" :activity-at 9}
+  (let [hits [{:type :user :id 1 :title "Ada" :description "Talks about bitcoin" :activity-at 9}
               {:type :event :id 2 :title "Bitcoin Meetup" :description "Talk" :activity-at 1}]]
     (is (= ["Bitcoin Meetup" "Ada"] (map :title (search-hits hits {:query "bitcoin"}))))))
 
@@ -114,7 +114,7 @@
 (deftest period-keeps-in-range-events-and-posts
   (let [from (jt/local-date-time 2026 8 17 0 0)
         to (jt/local-date-time 2026 8 24 0 0)
-        hits [{:type :member :id 1 :title "Ada" :activity-at 5}
+        hits [{:type :user :id 1 :title "Ada" :activity-at 5}
               {:type :group :id 2 :title "Builders" :activity-at 4}
               {:type :event :id 3 :title "This week" :activity-at 3
                :start-time (jt/local-date-time 2026 8 20 18 0)}
@@ -128,23 +128,23 @@
            (set (map :title (search-hits hits {:from from :to to})))))))
 
 (deftest location-keeps-hits-within-radius
-  (let [hits [{:type :member :id 1 :title "Near" :activity-at 2 :lat 0.5 :lng 0.0}
+  (let [hits [{:type :user :id 1 :title "Near" :activity-at 2 :lat 0.5 :lng 0.0}
               {:type :group :id 2 :title "Far" :activity-at 1 :lat 2.0 :lng 0.0}
               {:type :event :id 3 :title "Nowhere" :activity-at 0}]]
     (is (= ["Near"] (map :title (search-hits hits {:location {:lat 0.0 :lng 0.0 :radius-km 100}}))))))
 
 (deftest hidden-hits-are-excluded
-  (let [hits [{:type :member :id 1 :title "Visible" :activity-at 2}
-              {:type :member :id 2 :title "Ghost" :activity-at 1 :hidden? true}]]
+  (let [hits [{:type :user :id 1 :title "Visible" :activity-at 2}
+              {:type :user :id 2 :title "Ghost" :activity-at 1 :hidden? true}]]
     (is (= ["Visible"] (map :title (search-hits hits {}))))))
 
-(deftest deleted-members-are-excluded
-  (let [hits [{:type :member :id 1 :title "Visible" :activity-at 2}
-              {:type :member :id 2 :title "Removed" :activity-at 1 :deleted? true}
+(deftest deleted-users-are-excluded
+  (let [hits [{:type :user :id 1 :title "Visible" :activity-at 2}
+              {:type :user :id 2 :title "Removed" :activity-at 1 :deleted? true}
               {:type :group :id 3 :title "Keeper" :activity-at 0 :deleted? true}]]
     (is (= ["Visible" "Keeper"] (map :title (search-hits hits {}))))))
 
-(deftest a-mistyped-member-name-still-returns-that-member
+(deftest a-mistyped-user-name-still-returns-that-user
   (is (= ["Rustaceans"] (map :title (search-hits typo-hits {:query "rustaceons"})))))
 
 (deftest a-mistyped-group-name-still-returns-that-hit
@@ -177,8 +177,8 @@
     (is (str/includes? (:snippet hit) "Bitcoin"))))
 
 (deftest an-exact-name-with-punctuation-is-found
-  (let [hits [{:type :member :id 1 :title "Jean-Luc" :description "Cyclist" :activity-at 1}
-              {:type :member :id 2 :title "Ada" :description "Engineer" :activity-at 2}]]
+  (let [hits [{:type :user :id 1 :title "Jean-Luc" :description "Cyclist" :activity-at 1}
+              {:type :user :id 2 :title "Ada" :description "Engineer" :activity-at 2}]]
     (is (= ["Jean-Luc"] (map :title (search-hits hits {:query "Jean-Luc"}))))))
 
 (deftest an-exact-title-match-ranks-above-a-fuzzy-one
@@ -200,7 +200,7 @@
   (is (not (dropped-near-me? near-and-far {:query "?!." :location origin}))))
 
 (deftest a-query-with-local-hits-stays-inside-the-radius
-  (let [hits [{:type :member :id 1 :title "Local Bitcoin" :activity-at 2 :lat 0.05 :lng 0.0}
+  (let [hits [{:type :user :id 1 :title "Local Bitcoin" :activity-at 2 :lat 0.05 :lng 0.0}
               {:type :event :id 2 :title "Distant Bitcoin" :activity-at 9 :lat 40.0 :lng 40.0}]]
     (is (= ["Local Bitcoin"] (map :title (search-hits hits {:query "bitcoin" :location origin}))))
     (is (not (dropped-near-me? hits {:query "bitcoin" :location origin})))))

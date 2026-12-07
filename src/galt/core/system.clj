@@ -49,22 +49,19 @@
    [galt.world-map.domain.use-cases.publish-placeables :refer [publish-placeables-use-case]]
    [galt.world-map.domain.use-cases.send-globo-message :refer [send-globo-message-use-case]]
    [galt.world-map.external.routes]
-   [galt.members.adapters.db-member-repository :refer [new-db-member-repository]]
-   [galt.members.adapters.db-user-repository :refer [new-db-user-repository]]
-   [galt.members.domain.member-repository :as mr]
+   [galt.users.adapters.db-user-repository :refer [new-db-user-repository]]
    [galt.payments.adapters.db-payment-repository :refer [new-db-payment-repository]]
    [galt.payments.domain.payment-repository :as pr]
-   [galt.members.domain.use-cases.complete-lnurl-login :refer [complete-lnurl-login-use-case]]
-   [galt.members.domain.use-cases.search-members :refer [search-members-use-case]]
-   [galt.members.domain.use-cases.show-profile :refer [show-profile-use-case]]
-   [galt.members.domain.use-cases.start-lnurl-login :refer [start-lnurl-login-use-case]]
-   [galt.members.domain.use-cases.watch-lnurl-login :refer [watch-lnurl-login-use-case]]
-   [galt.members.domain.use-cases.create-member :refer [create-member-use-case]]
-   [galt.members.domain.use-cases.update-member :refer [update-member-use-case]]
+   [galt.users.domain.use-cases.complete-lnurl-login :refer [complete-lnurl-login-use-case]]
+   [galt.users.domain.use-cases.search-users :refer [search-users-use-case]]
+   [galt.users.domain.use-cases.show-profile :refer [show-profile-use-case]]
+   [galt.users.domain.use-cases.start-lnurl-login :refer [start-lnurl-login-use-case]]
+   [galt.users.domain.use-cases.watch-lnurl-login :refer [watch-lnurl-login-use-case]]
+   [galt.users.domain.use-cases.update-user :refer [update-user-use-case]]
    [galt.posts.domain.use-cases.create-post :refer [create-post-use-case]]
    [galt.posts.domain.use-cases.update-post :refer [update-post-use-case]]
    [galt.posts.domain.use-cases.delete-post :refer [delete-post-use-case]]
-   [galt.members.domain.user-repository :as ur :refer [find-user-by-id]]
+   [galt.users.domain.user-repository :as ur :refer [find-user-by-id]]
    [galt.posts.domain.post-repository :as po-re]
    [galt.events.domain.event-repository :as er]
    [galt.posts.adapters.db-post-repository :refer [new-db-post-repository]]
@@ -75,7 +72,7 @@
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
-   [galt.members.external.routes]
+   [galt.users.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
    [galt.payments.domain.payment-gateway :as pg]
    [galt.payments.domain.use-cases.membership-payment :refer [membership-payment-use-case]]
@@ -190,12 +187,6 @@
      :user
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-user-repository (config :db-access)))
-           :config
-           {:db-access (ds/ref [:storage :db-access])}}
-
-     :member
-     #::ds{:start
-           (fn [{:keys [::ds/config]}] (new-db-member-repository (config :db-access)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -341,7 +332,7 @@
              (partial
               invitation-dashboard-use-case
               {:query (partial galt.core.adapters.postgres-db-access/query db)
-               :find-groups-by-member (partial gr/find-groups-by-member group-repo)
+               :find-groups-by-user (partial gr/find-groups-by-user group-repo)
                :pub-key->name name-generator/generate}))
            :config
            {:db (ds/ref [:storage :db])
@@ -358,50 +349,48 @@
 
      :add-group-use-case
      #::ds{:start
-           (fn [{{:keys [group-repo location-repo member-repo]} ::ds/config}]
+           (fn [{{:keys [group-repo location-repo user-repo]} ::ds/config}]
              (partial add-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
-                       :find-member-by-id (partial mr/find-member-by-id member-repo)
+                       :find-user-by-id (partial ur/find-user-by-id user-repo)
                        :list-groups (partial gr/list-groups group-repo)
                        :add-group (partial gr/add-group group-repo)
                        :add-location (partial lr/add-location location-repo)
                        :gen-uuid clj-uuid/v7}))
            :config
            {:group-repo (ds/ref [:storage :group])
-            :member-repo (ds/ref [:storage :member])
+            :user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])}}
 
      :new-group-use-case
      #::ds{:start
-           (fn [{{:keys [member-repo]} ::ds/config}]
+           (fn [{{:keys [user-repo]} ::ds/config}]
              (partial new-group-use-case
-                      {:find-member-by-user-id (partial mr/find-member-by-user-id member-repo)}))
+                      {:find-user-by-id (partial ur/find-user-by-id user-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])}}
+           {:user-repo (ds/ref [:storage :user])}}
 
      :show-profile-use-case
      #::ds{:start
-           (fn [{{:keys [member-repo group-repo location-repo payment-repo]} ::ds/config}]
+           (fn [{{:keys [user-repo group-repo location-repo]} ::ds/config}]
              (partial show-profile-use-case
-                      {:find-member-by-id (partial mr/find-member-by-id member-repo)
-                       :find-groups-by-member (partial gr/find-groups-by-member group-repo)
-                       :current-membership-payment (partial pr/current-membership-payment payment-repo)
+                      {:find-user-by-id (partial ur/find-user-by-id user-repo)
+                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
+           {:user-repo (ds/ref [:storage :user])
             :group-repo (ds/ref [:storage :group])
-            :payment-repo (ds/ref [:storage :payment])
             :location-repo (ds/ref [:storage :location])}}
 
-     :search-members-use-case
+     :search-users-use-case
      #::ds{:start
-           (fn [{{:keys [member-repo group-repo location-repo]} ::ds/config}]
-             (partial search-members-use-case
-                      {:list-members (partial mr/list-members member-repo)
+           (fn [{{:keys [user-repo group-repo location-repo]} ::ds/config}]
+             (partial search-users-use-case
+                      {:list-users (partial ur/list-users user-repo)
                        :locations-by-id (partial lr/locations-by-id location-repo)
-                       :find-groups-by-member (partial gr/find-groups-by-member group-repo)}))
+                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
+           {:user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])
             :group-repo (ds/ref [:storage :group])}}
 
@@ -417,13 +406,12 @@
 
      :complete-lnurl-login-use-case
      #::ds{:start
-           (fn [{{:keys [session-store user-repo payment-repo member-repo learn-admin-pubkeys]} ::ds/config}]
+           (fn [{{:keys [session-store user-repo payment-repo learn-admin-pubkeys]} ::ds/config}]
              (partial complete-lnurl-login-use-case
                       {:session-store session-store
                        :verify-signature verify-signature
                        :gen-uuid clj-uuid/v7
                        :find-user-by-pub-key (partial ur/find-user-by-pub-key user-repo)
-                       :find-member-by-user-id (partial mr/find-member-by-user-id member-repo)
                        :current-membership-payment (partial pr/current-membership-payment payment-repo)
                        :add-user (partial ur/add-user user-repo)
                        :learn-admin-pubkeys learn-admin-pubkeys}))
@@ -431,7 +419,6 @@
            {:session-store (ds/ref [:storage :session-store])
             :user-repo (ds/ref [:storage :user])
             :payment-repo (ds/ref [:storage :payment])
-            :member-repo (ds/ref [:storage :member])
             :learn-admin-pubkeys (ds/ref [:env :learn-admin-pubkeys])}}
 
      :watch-lnurl-login-use-case
@@ -441,26 +428,16 @@
            :config
            {:session-methods (ds/ref [:storage :session-protocol-methods])}}
 
-     :create-member-use-case
+     :update-user-use-case
      #::ds{:start
-           (fn [{{:keys [location-repo member-repo]} ::ds/config}]
-             (partial create-member-use-case
+           (fn [{{:keys [location-repo user-repo]} ::ds/config}]
+             (partial update-user-use-case
                       {:add-location (partial lr/add-location location-repo)
-                       :add-member (partial mr/add-member member-repo)}))
-           :config
-           {:member-repo (ds/ref [:storage :member])
-            :location-repo (ds/ref [:storage :location])}}
-
-     :update-member-use-case
-     #::ds{:start
-           (fn [{{:keys [location-repo member-repo]} ::ds/config}]
-             (partial update-member-use-case
-                      {:add-location (partial lr/add-location location-repo)
-                       :find-member-by-id (partial mr/find-member-by-id member-repo)
+                       :find-user-by-id (partial ur/find-user-by-id user-repo)
                        :update-location (partial lr/update-location location-repo)
-                       :update-member (partial mr/update-member member-repo)}))
+                       :update-user (partial ur/update-user user-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
+           {:user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])}}
 
      :update-group-use-case
@@ -478,7 +455,7 @@
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)
                        :list-posts (partial po-re/list-posts post-repo)
-                       :list-members (partial gr/list-members group-repo)}))
+                       :list-users (partial gr/list-users group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
             :post-repo (ds/ref [:storage :post])
@@ -510,7 +487,7 @@
            (fn [{{:keys [group-repo]} ::ds/config}]
              (partial edit-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
-                       :find-membership-by-member (partial gr/find-membership-by-member group-repo)}))
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])}}
 
@@ -522,8 +499,7 @@
                        :add-membership-invoice (partial pr/add-membership-invoice payment-repo)
                        :create-invoice (partial pg/create-invoice payment-gw)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
-            :payment-repo (ds/ref [:storage :payment])
+           {:payment-repo (ds/ref [:storage :payment])
             :payment-gw (ds/ref [:gateways :payment])}}
 
      :update-invoice-use-case
@@ -594,18 +570,18 @@
 
      :landing-page-use-case
      #::ds{:start
-           (fn [{{:keys [group-repo member-repo event-repo post-repo]} ::ds/config}]
+           (fn [{{:keys [group-repo user-repo event-repo post-repo]} ::ds/config}]
              (partial landing-page-use-case
-                      {:count-members (partial mr/count-members member-repo)
+                      {:count-users (partial ur/count-users user-repo)
                        :count-groups (partial gr/count-groups group-repo)
                        :count-events (partial er/count-events event-repo)
                        :list-recent-groups (partial gr/list-recent-groups group-repo)
                        :list-recent-posts (partial po-re/list-recent-posts post-repo)
                        :list-recent-events (partial er/list-recent-events event-repo)
-                       :find-groups-by-member (partial gr/find-groups-by-member group-repo)}))
+                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
-            :member-repo (ds/ref [:storage :member])
+            :user-repo (ds/ref [:storage :user])
             :event-repo (ds/ref [:storage :event])
             :post-repo (ds/ref [:storage :post])}}
 
@@ -634,7 +610,6 @@
                :with-new-layout web-helpers/with-new-layout
                :group-repo (config :group-repo)
                :user-repo (config :user-repo)
-               :member-repo (config :member-repo)
                :location-repo (config :location-repo)
                :invitation-repo (config :invitation-repo)
                :post-repo (config :post-repo)
@@ -649,7 +624,7 @@
                                 {:mmdb-path (or (System/getenv "GALT_GEOIP_MMDB")
                                                 (:geoip-mmdb config)
                                                 "data/geoip/dbip-city-lite.mmdb")
-                                 :find-member (partial mr/find-member-by-id (config :member-repo))
+                                 :find-user (partial ur/find-user-by-id (config :user-repo))
                                  :find-location (partial lr/find-location-by-id (config :location-repo))})
                :db-access (config :db-access)
                :generate-name name-generator/generate
@@ -670,7 +645,6 @@
            :config
            {:group-repo (ds/ref [:storage :group])
             :user-repo (ds/ref [:storage :user])
-            :member-repo (ds/ref [:storage :member])
             :location-repo (ds/ref [:storage :location])
             :invitation-repo (ds/ref [:storage :invitation])
             :post-repo (ds/ref [:storage :post])
@@ -690,10 +664,10 @@
             :globo-mount-path (ds/ref [:env :globo-mount-path])
             :globo-sse (ds/ref [:storage :globo-sse])
             :use-cases (ds/ref [:use-cases])}}
-     :members/routes
+     :users/routes
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (galt.members.external.routes/router (:route-deps config)))
+             (galt.users.external.routes/router (:route-deps config)))
            :config
            {:route-deps (ds/ref [:app :route-deps])}}
      :groups/routes
@@ -765,7 +739,7 @@
      :router
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (let [members-router (get-in config [:members/routes])
+             (let [users-router (get-in config [:users/routes])
                    groups-router (get-in config [:groups/routes])
                    locations-router (get-in config [:locations/routes])
                    invitations-router (get-in config [:invitations/routes])
@@ -780,7 +754,7 @@
                    route-deps (get-in config [:route-deps])
                    core-router (core.routes/router route-deps)]
                (let [router (core.routes/merge-routers
-                             members-router
+                             users-router
                              groups-router
                              locations-router
                              invitations-router
@@ -796,7 +770,7 @@
                  (reset! router-atom router)
                  router)))
            :config
-           {:members/routes (ds/ref [:app :members/routes])
+           {:users/routes (ds/ref [:app :users/routes])
             :groups/routes (ds/ref [:app :groups/routes])
             :locations/routes (ds/ref [:app :locations/routes])
             :invitations/routes (ds/ref [:app :invitations/routes])

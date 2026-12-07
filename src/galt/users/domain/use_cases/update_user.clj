@@ -1,18 +1,18 @@
-(ns galt.members.domain.use-cases.update-member)
+(ns galt.users.domain.use-cases.update-user)
 
 ;; If parameter value didn't change, do nothing with it
-(defn update-member-use-case
-  [{:keys [update-member find-member-by-id add-location update-location]}
-   {:keys [member location] :as command}]
-  (let [member-id (:id member)
-        db-member (find-member-by-id member-id)
-        location-id (:location-id db-member)
-        member-params (select-keys member [:id :name :slug :avatar :description])
+(defn update-user-use-case
+  [{:keys [update-user find-user-by-id add-location update-location]}
+   {:keys [user location] :as command}]
+  (let [user-id (:id user)
+        db-user (find-user-by-id user-id)
+        location-id (:location-id db-user)
+        user-params (select-keys user [:id :name :slug :avatar :description])
         location-params (select-keys location [:name :latitude :longitude :country-code :city-id])
         updated-location (if (nil? location-id)
                            (add-location location-params)
                            (update-location location-id location-params))
-        updated-member (update-member member-id (assoc member-params :location-id (:id updated-location)))]
-    (if updated-member
-      [:ok updated-member]
-      [:error "There was an error updating this member"])))
+        updated-user (update-user user-id (assoc user-params :location-id (:id updated-location)))]
+    (if updated-user
+      [:ok updated-user]
+      [:error "There was an error updating this user"])))

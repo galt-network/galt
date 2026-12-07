@@ -1,9 +1,9 @@
-(ns galt.members.domain.use-cases.watch-lnurl-login-test
+(ns galt.users.domain.use-cases.watch-lnurl-login-test
   (:require
    [clojure.test :refer [deftest is]]
-   [galt.members.domain.use-cases.watch-lnurl-login :refer [watch-lnurl-login-use-case]]))
+   [galt.users.domain.use-cases.watch-lnurl-login :refer [watch-lnurl-login-use-case]]))
 
-(deftest galt.members.domain.use-cases.watch-lnurl-login-test
+(deftest galt.users.domain.use-cases.watch-lnurl-login-test
   (let [sessions {:logged-out nil
                   :expired {:lnurl-auth {:expires-at (- (System/currentTimeMillis) 10000)}}
                   :in-progress {:lnurl-auth {:expires-at (+ (System/currentTimeMillis) 10000)}}

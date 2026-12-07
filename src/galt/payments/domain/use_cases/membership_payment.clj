@@ -20,7 +20,7 @@
 (defn membership-payment-use-case
   "Facilitates the membership payment by providing existing non-expired invoice
   or requesting a new one from the Lightning node.
-  Once the invoice is paid, another use case creates the member"
+  Once the invoice is paid, another use case makes the user a paying member"
   [{:keys [membership-invoices create-invoice add-membership-invoice] :as deps}
    {:keys [user-id] :as command}]
   (reset! last-deps deps)

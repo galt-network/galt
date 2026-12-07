@@ -1,6 +1,6 @@
 {:landing/about-title "About GALT"
  :landing/about-content  "GALT (Global Alliance for Libertarian Transformation) platform empowers individuals with libertarian and anarcho-capitalist ideals to connect, produce analysis, and propose solutions for reducing state coercion and restoring individual freedoms in local communities."
- :landing.features/members
+ :landing.features/users
  {:title "Find others"
   :content "Create profiles with name, location, and description to find and connect with like-minded libertarians."}
  :landing.features/groups

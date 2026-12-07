@@ -1,9 +1,9 @@
 (ns galt.groups.domain.entities.group-membership)
 
-(defrecord GroupMembership [member-id group-id role])
+(defrecord GroupMembership [user-id group-id role])
 
-(defn new-group-membership [member-id group-id role]
-  (->GroupMembership member-id group-id (keyword role)))
+(defn new-group-membership [user-id group-id role]
+  (->GroupMembership user-id group-id (keyword role)))
 
 (def roles [:founder :admin :member])
 

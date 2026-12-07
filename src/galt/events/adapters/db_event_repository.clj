@@ -10,8 +10,8 @@
    :events/name defaults
    :events/description defaults
    :events/author_id defaults
-   :members/author defaults
-   :members/author_avatar defaults
+   :users/author defaults
+   :users/author_avatar defaults
    :events/group_id defaults
    :events/location_id defaults
    :events/comment_policy defaults
@@ -38,17 +38,17 @@
 
   (delete-event [_ event-id])
 
-  (rsvp-event [_ event-id member-id])
+  (rsvp-event [_ event-id user-id])
 
   (list-events [_ {:keys [group-id author-id from-date to-date offset limit type]
                       :or {limit 10 offset 0}}]
     (let [base-query {:select [:events.*
-                              [:members.name :author]
-                              [:members.avatar :author-avatar]
-                              [:members.id :author-id]
-                              [:members.slug :author-slug]]
+                              [:users.name :author]
+                              [:users.avatar :author-avatar]
+                              [:users.id :author-id]
+                              [:users.slug :author-slug]]
                      :from [:events]
-                     :join [:members [:= :members.id :events.author-id]]
+                     :join [:users [:= :users.id :events.author-id]]
                      :where [:and [:= 1 1]]
                      :order-by [:events.start-time]
                      :limit limit
@@ -70,12 +70,12 @@
 
   (list-recent-events [_ {:keys [limit] :or {limit 5}}]
     (->> {:select [:events.*
-                   [:members.name :author]
-                   [:members.avatar :author-avatar]
-                   [:members.id :author-id]
-                   [:members.slug :author-slug]]
+                   [:users.name :author]
+                   [:users.avatar :author-avatar]
+                   [:users.id :author-id]
+                   [:users.slug :author-slug]]
           :from [:events]
-          :join [:members [:= :members.id :events.author-id]]
+          :join [:users [:= :users.id :events.author-id]]
           :where [:= :events.hidden false]
           :order-by [[:events.created-at :desc]]
           :limit limit}

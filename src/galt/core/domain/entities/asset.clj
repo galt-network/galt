@@ -7,6 +7,6 @@
                  original-filename
                  storage-key
                  visibility
-                 owner-member-id
+                 owner-user-id
                  module
                  created-at])

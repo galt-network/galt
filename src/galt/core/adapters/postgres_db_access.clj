@@ -34,4 +34,4 @@
   (PostgresDbAccess. conn))
 
 (comment
-  (sql/format {:select-distinct-on [[:members.id] :member.*]}))
+  (sql/format {:select-distinct-on [[:users.id] :user.*]}))

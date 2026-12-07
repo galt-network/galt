@@ -10,14 +10,14 @@
 
 (s/def ::command (s/keys :req-un [::from-user-id
                                   ::to-group-id
-                                  ::to-member-id
+                                  ::to-user-id
                                   ::email
                                   ::content]))
 (defn create-invitation-request-use-case
   [{:keys [find-user-by-id
            user-invitation-requests
            add-invitation-request]}
-   {:keys [from-user-id to-member-id to-group-id email content] :as command}]
+   {:keys [from-user-id to-user-id to-group-id email content] :as command}]
   (s/assert ::command command)
   (let [user (find-user-by-id from-user-id)]
     (if (nil? user)
@@ -28,7 +28,7 @@
           [:error "Request content too short (at least 30 characters)"]
           [:ok (add-invitation-request (->InvitationRequest nil
                                                             from-user-id
-                                                            to-member-id
+                                                            to-user-id
                                                             to-group-id
                                                             email
                                                             content))])))))

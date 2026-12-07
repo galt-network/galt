@@ -1,4 +1,4 @@
-(ns galt.members.adapters.login-handlers
+(ns galt.users.adapters.login-handlers
   (:require
    [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.sse-helpers :refer [send! with-sse]]
@@ -6,8 +6,8 @@
    [galt.core.infrastructure.web.helpers :refer [->json]]
    [galt.core.infrastructure.web.sse-connection-store :refer [get-connection]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
-   [galt.members.adapters.presentation.show-login :as presentation.show-login]
-   [galt.members.adapters.view-models :refer [login-result-view-model]]
+   [galt.users.adapters.presentation.show-login :as presentation.show-login]
+   [galt.users.adapters.view-models :refer [login-result-view-model]]
    [ring.middleware.session]
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 

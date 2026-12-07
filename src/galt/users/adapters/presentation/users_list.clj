@@ -1,4 +1,4 @@
-(ns galt.members.adapters.presentation.members-list
+(ns galt.users.adapters.presentation.users-list
   (:require
    [galt.core.infrastructure.web.helpers :refer [render-html]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action js-literal]]))
@@ -13,40 +13,40 @@
       (conj [:div.tags] (take groups-to-show tags) [:span.tag more-text])
       [:div.tags tags])))
 
-(defn panel-item [member]
+(defn panel-item [user]
   [:div.panel-block.is-block.panel-block-custom
    [:div.columns
     [:div.column.is-half
      [:a
-      {:href (:link-to-profile member)}
-      (:name member)]]
-    [:div.column (group-tags (:groups member))]]])
+      {:href (:link-to-profile user)}
+      (:name user)]]
+    [:div.column (group-tags (:groups user))]]])
 
 (defn profile-popup
-  [member]
+  [user]
   [:div.is-flex.is-centered
-   [:a {:target "_blank" :href (:link-to-profile member)}
-    [:h1.title.is-4 (:name member)]
-    [:img.image.is-96x96 {:style {:margin "auto"} :src (:avatar member)}]]])
+   [:a {:target "_blank" :href (:link-to-profile user)}
+    [:h1.title.is-4 (:name user)]
+    [:img.image.is-96x96 {:style {:margin "auto"} :src (:avatar user)}]]])
 
-(defn members-map
+(defn users-map
   [model]
   [:div
    [:div
     {:id "map"
      :style {:height "400px"}
      :data-signals:locations (js-literal
-                               (map (fn [member]
-                                      [(get-in member [:location :latitude])
-                                       (get-in member [:location :longitude])
-                                       (render-html (profile-popup member))])
-                                    (:members model)))
+                               (map (fn [user]
+                                      [(get-in user [:location :latitude])
+                                       (get-in user [:location :longitude])
+                                       (render-html (profile-popup user))])
+                                    (:users model)))
      :data-init__delay.500ms "if (window.galtAddMarkers) { galtAddMarkers($locations) }"
      }]])
 
 (defn search-results
   [model]
-  (map panel-item (:members model)))
+  (map panel-item (:users model)))
 
 (defn panel-tab
   [tab]
@@ -56,22 +56,22 @@
   [model]
   [:div
    [:nav.panel
-   ; [:p.panel-heading "Find members"]
+   ; [:p.panel-heading "Find users"]
    [:div.panel-block
     [:div.field.has-addons
      [:p {:class [:control :has-icons-left]}
       [:input.input.is-fullwidth {:placeholder "Search"
                                   :name "query"
                                   :data-bind "query"
-                                  :data-on:keyup "evt.keyCode === 13 && @get('/members')"
+                                  :data-on:keyup "evt.keyCode === 13 && @get('/users')"
                                   :data-signals (:initial-signals model)
-                                  ; :data-on:keyup__debounce.500ms "@get('/members')"
+                                  ; :data-on:keyup__debounce.500ms "@get('/users')"
                                   }]
       [:span {:class "icon is-left"}
        [:i {:class "fas fa-search" :aria-hidden "true"}]]]
-     [:p.control [:button.button.is-primary {:data-on:click (d*-backend-action "/members")} "Search"]]]]
+     [:p.control [:button.button.is-primary {:data-on:click (d*-backend-action "/users")} "Search"]]]]
    [:p.panel-tabs (map panel-tab (:tabs model))]
    (case (:active-tab model)
-     :nearby (members-map model)
+     :nearby (users-map model)
      [:div#search-results (search-results model)])
-   [:div {:data-on-intersect "@get('/members?patch-mode=append')"}]]])
+   [:div {:data-on-intersect "@get('/users?patch-mode=append')"}]]])

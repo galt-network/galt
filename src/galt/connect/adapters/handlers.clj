@@ -16,7 +16,7 @@
          (map keyword)
          set)))
 
-(def ^:private type-flags [:member :group :event :post])
+(def ^:private type-flags [:user :group :event :post])
 
 (defn- types-from-signals
   [signals]
@@ -75,7 +75,7 @@
   [link-for-route hit]
   (when link-for-route
     (let [route (case (:type hit)
-                  :member :members/by-id
+                  :user :users/by-id
                   :group :groups/by-id
                   :event :events/by-id
                   :post :posts/by-id

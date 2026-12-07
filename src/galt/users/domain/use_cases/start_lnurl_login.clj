@@ -1,4 +1,4 @@
-(ns galt.members.domain.use-cases.start-lnurl-login
+(ns galt.users.domain.use-cases.start-lnurl-login
   (:require
     [ring.middleware.session.store :as ss]))
 

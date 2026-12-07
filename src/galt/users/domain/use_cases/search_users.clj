@@ -1,13 +1,13 @@
-(ns galt.members.domain.use-cases.search-members)
+(ns galt.users.domain.use-cases.search-users)
 
-(defn search-members-use-case
-  [{:keys [list-members find-groups-by-member locations-by-id]} {:keys [query offset group-id]}]
-  (let [members (list-members {:query query :group-id group-id :offset offset})]
-    [:ok {:members members
+(defn search-users-use-case
+  [{:keys [list-users find-groups-by-user locations-by-id]} {:keys [query offset group-id]}]
+  (let [users (list-users {:query query :group-id group-id :offset offset})]
+    [:ok {:users users
           :locations (reduce (fn [acc loc] (assoc acc (:id loc) loc))
                              {}
-                             (locations-by-id (map :location-id members)))
-          :groups (reduce (fn [acc m] ; FIXME refactor to avoid N+1
-                            (assoc acc (:id m) (find-groups-by-member (:id m))))
+                             (locations-by-id (map :location-id users)))
+          :groups (reduce (fn [acc u] ; FIXME refactor to avoid N+1
+                            (assoc acc (:id u) (find-groups-by-user (:id u))))
                           {}
-                          members)}]))
+                          users)}]))

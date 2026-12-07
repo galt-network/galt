@@ -41,11 +41,11 @@
   [path req]
   (lookup path (client-ip/client-ip req)))
 
-(defn- member-location
-  [{:keys [find-member find-location]} req]
-  (when (and find-member find-location)
-    (when-let [member-id (get-in req [:session :member-id])]
-      (when-let [loc (some-> (find-member member-id) :location-id find-location)]
+(defn- user-location
+  [{:keys [find-user find-location]} req]
+  (when (and find-user find-location)
+    (when-let [user-id (get-in req [:session :user-id])]
+      (when-let [loc (some-> (find-user user-id) :location-id find-location)]
         (when (and (:latitude loc) (:longitude loc))
           {:lat (:latitude loc)
            :lng (:longitude loc)
@@ -55,5 +55,5 @@
 (defn make-infer-location
   [{:keys [mmdb-path] :as deps}]
   (fn [req]
-    (or (member-location deps req)
+    (or (user-location deps req)
         (infer-from-request mmdb-path req))))

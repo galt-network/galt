@@ -1,7 +1,7 @@
-(ns galt.members.adapters.presentation.show-login
+(ns galt.users.adapters.presentation.show-login
   (:require
     [galt.core.adapters.presentation-helpers :refer [render-markdown]]
-    [galt.members.adapters.presentation.qr-code :as presentation.qr-code]
+    [galt.users.adapters.presentation.qr-code :as presentation.qr-code]
     [galt.core.views.components :refer [errors-list]]))
 
 (def login-explanation

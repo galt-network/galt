@@ -1,4 +1,4 @@
-(ns galt.members.adapters.presentation.edit-profile
+(ns galt.users.adapters.presentation.edit-profile
   (:require
     [galt.locations.adapters.presentation :as location-views]
     [clojure.string :as str]))
@@ -12,9 +12,9 @@
       (throw (Exception. (str "Unrecognized form method: " method))))))
 
 (defn present
-  [{:keys [form countries member location]}]
+  [{:keys [form countries user location]}]
   [:form
-   {:id "member-form",
+   {:id "user-form",
     :enctype "multipart/form-data",
     :action (:action-target form),
     :method "POST",
@@ -26,16 +26,16 @@
      :name "uploaded-url",
      :data-attr:value "$uploaded-url"}]
    [:div.field
-    [:label.label {:for :member-name} "Name"]
+    [:label.label {:for :user-name} "Name"]
     [:div.control
-     [:input#member-name.input
-      {:type :text, :name :member-name, :value (:name member)}]]
+     [:input#user-name.input
+      {:type :text, :name :user-name, :value (:name user)}]]
     [:p "Will be shown in the content (posts, messages, etc.)"]]
    [:div.field
-    [:label.label {:for :member-slug} "Slug"]
+    [:label.label {:for :user-slug} "Slug"]
     [:div.control
-     [:input#member-slug.input
-      {:type :text, :name :member-slug, :value (:slug member)}]]
+     [:input#user-slug.input
+      {:type :text, :name :user-slug, :value (:slug user)}]]
     [:p "Will be used in URL-s (e.g. human readable link to your profile galt.is/m/<slug>), links and to find you"]]
    [:div.columns
     [:div.column.is-one-third
@@ -55,11 +55,11 @@
           [:span.file-label "Choose a file..."]]]]]]
      [:div.field
       [:figure.image.is-128x128
-       [:img#member-avatar
-        {:src (or (:avatar member) "/assets/images/avatar-128x128.png")
+       [:img#user-avatar
+        {:src (or (:avatar user) "/assets/images/avatar-128x128.png")
          :data-attr:src "$uploaded-url"
          :data-show "$uploaded-url"
-         :data-init__delay.500ms (str "$uploaded-url = '" (:avatar member) "'")}]]]]
+         :data-init__delay.500ms (str "$uploaded-url = '" (:avatar user) "'")}]]]]
      [:div.column (when location
                     {:data-init__delay.500ms
                      (str "if (window.galtMoveMarker) { galtMoveMarker(" (:latitude location)  "," (:longitude location) ") }")})
@@ -72,9 +72,9 @@
                                       :latitude "latitude"
                                       :longitude "longitude"}})]]
    [:div.field
-    [:label.label {:for :member-description} "Profile description"]
+    [:label.label {:for :user-description} "Profile description"]
     [:div.control
-     [:textarea#member-description.textarea {:name :member-description}
-      (:description member)]]
+     [:textarea#user-description.textarea {:name :user-description}
+      (:description user)]]
     [:p "Can use Markdown"]]
    [:button.button.is-primary (:action-name form)]])

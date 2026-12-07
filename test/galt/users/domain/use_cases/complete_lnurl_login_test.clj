@@ -1,7 +1,7 @@
-(ns galt.members.domain.use-cases.complete-lnurl-login-test
+(ns galt.users.domain.use-cases.complete-lnurl-login-test
   (:require
    [clojure.test :refer [deftest is testing]]
-   [galt.members.domain.use-cases.complete-lnurl-login :refer [complete-lnurl-login-use-case]]
+   [galt.users.domain.use-cases.complete-lnurl-login :refer [complete-lnurl-login-use-case]]
    [java-time.api :as jt]
    [ring.middleware.session.store :as ss]))
 
@@ -17,8 +17,8 @@
 
 (defn- run-login
   "Runs the use case with a valid challenge and signature. Overrides let tests
-   control the user, member and current membership payment."
-  [{:keys [user member payment challenge expires-at verify-signature learn-admin-pubkeys]
+   control the user and current membership payment."
+  [{:keys [user payment challenge expires-at verify-signature learn-admin-pubkeys]
     :or {challenge k1
          expires-at (+ (System/currentTimeMillis) 60000)
          verify-signature (fn [_ _ _] true)
@@ -28,9 +28,8 @@
               :verify-signature verify-signature
               :gen-uuid (constantly user-id)
               :find-user-by-pub-key (constantly user)
-              :find-member-by-user-id (constantly member)
               :current-membership-payment (constantly payment)
-              :add-user (fn [id pub-key] {:id id :pub-key pub-key})
+              :add-user (fn [user] user)
               :learn-admin-pubkeys learn-admin-pubkeys}
         result (complete-lnurl-login-use-case
                 deps
@@ -41,7 +40,7 @@
     {:result result :sessions @sessions}))
 
 (deftest complete-lnurl-login-new-user-without-payment-test
-  (testing "a brand new user (no member profile, no payment) logs in as inactive"
+  (testing "a brand new user (no payment) logs in as inactive"
     (let [{:keys [result sessions]} (run-login {})
           [status value] result]
       (is (= :ok status))
@@ -50,19 +49,18 @@
       (is (= user-id (get-in value [:session :user-id])))
       (is (false? (get-in sessions [:sid :membership-active?]))))))
 
-(deftest complete-lnurl-login-member-without-payment-test
-  (testing "a user with a member profile but no paid membership is inactive"
-    (let [{:keys [result]} (run-login {:user {:id user-id} :member {:id user-id}})
+(deftest complete-lnurl-login-user-without-payment-test
+  (testing "a user without a paid membership is inactive"
+    (let [{:keys [result]} (run-login {:user {:id user-id}})
           [status value] result]
       (is (= :ok status))
       (is (false? (get-in value [:session :membership-active?])))
-      (is (= user-id (get-in value [:session :member-id]))))))
+      (is (= user-id (get-in value [:session :user-id]))))))
 
 (deftest complete-lnurl-login-active-membership-test
   (testing "a paid membership less than a year old is active"
     (let [paid-at (jt/minus (jt/local-date-time) (jt/months 1))
           {:keys [result]} (run-login {:user {:id user-id}
-                                       :member {:id user-id}
                                        :payment {:paid-at paid-at}})
           [status value] result]
       (is (= :ok status))
@@ -72,7 +70,6 @@
   (testing "a paid membership more than a year old is inactive"
     (let [paid-at (jt/minus (jt/local-date-time) (jt/years 2))
           {:keys [result]} (run-login {:user {:id user-id}
-                                       :member {:id user-id}
                                        :payment {:paid-at paid-at}})
           [status value] result]
       (is (= :ok status))

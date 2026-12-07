@@ -1,4 +1,4 @@
-(ns galt.members.adapters.presentation.profile
+(ns galt.users.adapters.presentation.profile
   (:require
     [galt.core.adapters.presentation-helpers :refer [render-markdown]]))
 

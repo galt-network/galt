@@ -5,6 +5,6 @@
 
 
 (deftest add-query-params-test
-  (is (= "/hello?q=wut&return-to=/members/me"
+  (is (= "/hello?q=wut&return-to=/users/me"
          (-> "/hello?q=wut"
-             (add-query-params ,,, {:return-to "/members/me"})))))
+             (add-query-params ,,, {:return-to "/users/me"})))))

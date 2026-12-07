@@ -8,7 +8,7 @@
    [:div.content
     [:blockquote
      [:p
-      [:i "Invitations are useful to get more members to your group. You can create invitations here
+      [:i "Invitations are useful to get more users to your group. You can create invitations here
           and share their links or QR codes with the people you'd like to join"]]
      [:p
       [:i "After you create an invitation, you can share it as a link or QR code.
@@ -21,7 +21,7 @@
     [:table {:class "table is-striped is-hoverable is-fullwidth"}
      [:thead
       [:tr
-       [:th "Inviting Member"]
+       [:th "Inviting User"]
        [:th "To Group"]
        [:th "Created At"]
        [:th "Expires At"]
@@ -31,7 +31,7 @@
      [:tbody
       (for [inv invitations]
         [:tr
-         [:td (:inviting-member inv)]
+         [:td (:inviting-user inv)]
          [:td (:to-group inv)]
          [:td (th/short-format (:created-at inv))]
          [:td (th/relative-time (:expires-at inv))]
@@ -48,7 +48,7 @@
     [:table {:class "table is-striped is-hoverable is-fullwidth"}
      [:thead
       [:tr
-       [:th "Inviting Member"]
+       [:th "Inviting User"]
        [:th "To Group"]
        [:th "Created At"]
        [:th "Expires At"]
@@ -57,7 +57,7 @@
      [:tbody
       (for [inv invitations]
         [:tr
-         [:td (:inviting-member inv)]
+         [:td (:inviting-user inv)]
          [:td (:to-group inv)]
          [:td (th/short-format (:created-at inv))]
          [:td (th/relative-time (:expires-at inv))]

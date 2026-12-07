@@ -1,3 +1,3 @@
-(ns galt.members.domain.entities.user)
+(ns galt.users.domain.entities.user)
 
-(defrecord User [id name pub-key created-at])
+(defrecord User [id pub-key name slug avatar description location-id admin created-at])

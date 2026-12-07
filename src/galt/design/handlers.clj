@@ -47,7 +47,7 @@
    :latitude -31.4135
    :longitude -64.18105
    :founded-at "9 months ago (2024-01-01)"
-   :members [{:name "Siimar Sapikas" :href "#"} {:name "Milton Friedman" :href "#"}]
+   :users [{:name "Siimar Sapikas" :href "#"} {:name "Milton Friedman" :href "#"}]
    :description (-> "El liberalismo es el respeto irrestricto del proyecto de vida del prójimo,
                     basado en el principio de no agresión y en defensa del derecho a la vida, a
                     la libertad y a la propiedad."

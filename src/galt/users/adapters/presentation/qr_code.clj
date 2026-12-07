@@ -1,4 +1,4 @@
-(ns galt.members.adapters.presentation.qr-code
+(ns galt.users.adapters.presentation.qr-code
   (:require
     [clj.qrgen])
   (:import

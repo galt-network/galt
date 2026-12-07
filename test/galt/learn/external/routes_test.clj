@@ -10,8 +10,7 @@
             [galt.learn.domain.topic-repository :as topic-repo]
             [galt.learn.domain.topics :as topics]
             [galt.learn.external.routes :as learn-routes]
-            [galt.members.domain.member-repository :as mr]
-            [galt.members.domain.user-repository :as ur]
+            [galt.users.domain.user-repository :as ur]
             [reitit.core :as reitit]
             [reitit.ring :as rr]
             [ring.middleware.session.memory :as memory]
@@ -52,8 +51,7 @@
    (page path user (when user {:user-id 1})))
   ([path user session]
    (let [deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] user))
-               :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
-               :asset-url identity
+                              :asset-url identity
                :render web-helpers/render-html
                :with-new-layout web-helpers/with-new-layout
                :lesson-repo (lesson-repo public-lessons)
@@ -312,8 +310,7 @@
   ([rows modules curricula]
   (let [store (memory/memory-store)
         deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] nil))
-              :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
-              :asset-url identity
+                            :asset-url identity
               :render web-helpers/render-html
               :with-new-layout web-helpers/with-new-layout
               :lesson-repo (lesson-repo rows)

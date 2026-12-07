@@ -21,8 +21,8 @@
    [:div.container
     [:div.columns.has-text-centered
      [:div.column
-      [:p.title.is-2 (:members stats)]
-      [:p.subtitle "members"]]
+      [:p.title.is-2 (:users stats)]
+      [:p.subtitle "users"]]
      [:div.column
       [:p.title.is-2 (:groups stats)]
       [:p.subtitle "groups"]]
@@ -83,8 +83,8 @@
        [:img {:src "/assets/images/about-galt-illustration.jpg" :alt "Decentralized network illustration"}]]]]]])
 
 (defn features-section
-  [{:keys [groups-href members-href events-href]}]
-  (let [features [[:members members-href]
+  [{:keys [groups-href users-href events-href]}]
+  (let [features [[:users users-href]
                   [:groups groups-href]
                   [:events events-href]
                   [:improve "https://github.com/galt-network/galt"]]]

@@ -2,7 +2,7 @@
   (:require
    [galt.core.adapters.presentation-helpers :refer [render-markdown]]
    [galt.core.views.components :refer [message]]
-   [galt.members.adapters.presentation.qr-code :as presentation.qr-code]))
+   [galt.users.adapters.presentation.qr-code :as presentation.qr-code]))
 
 (defn step-navbar-element
   [step]

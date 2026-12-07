@@ -49,10 +49,10 @@
     (is (not (str/includes? html "max-w-7xl")))
     (is (= 3 (count (re-seq #"px-6 lg:px-12" html))))))
 
-(deftest member-sees-name-and-profile-link
-  (let [html (render {:name "Alice" :avatar "/a.png" :href "/members/profile/me"})]
+(deftest user-sees-name-and-profile-link
+  (let [html (render {:name "Alice" :avatar "/a.png" :href "/users/me"})]
     (is (str/includes? html "Alice"))
-    (is (str/includes? html "href=\"/members/profile/me\""))))
+    (is (str/includes? html "href=\"/users/me\""))))
 
 (deftest bottom-tab-bar-lists-main-navigation
   (let [bar (tab-bar-html (render anonymous-user))]

@@ -42,7 +42,7 @@
 (defn create-group
   [{:keys [render layout content add-group-use-case asset-key] :as deps} req]
   (let [params (get req :params)
-        group-creation {:founder-id (get-in req [:session :member-id])
+        group-creation {:founder-id (get-in req [:session :user-id])
                         :name (:group-name params)
                         :avatar (asset-key (:uploaded-url params))
                         :description (:group-description params)
@@ -155,9 +155,9 @@
         viewing-user-id (get-in req [:session :user-id])
         [status result] (show-group-use-case {:viewing-user-id viewing-user-id
                                               :group-id (parse-uuid group-id)})
-        members-to-show 3
+        users-to-show 3
         activity-content-to-show 300
-        {:keys [group location members]} result
+        {:keys [group location users]} result
         model {:name (:name group)
                :description (:description group)
                :avatar ((:asset-url deps) (:avatar group))
@@ -168,12 +168,12 @@
                :founded-at (time-helpers/relative-with-short (:created-at group))
                :new-post-href (-> ((:link-for-route deps) :posts/new)
                                   (add-query-params ,,, {:target-id group-id :target-type "group"}))
-               :members (take members-to-show
-                              (map (fn [m] {:name (:name m)
-                                            :href ((:link-for-route deps) :members/by-id {:id (:id m)})})
-                                   members))
-               :more-members? (> (count members) members-to-show)
-               :more-members-message (str "And " (- (count members) members-to-show) " more")
+               :users (take users-to-show
+                              (map (fn [u] {:name (:name u)
+                                            :href ((:link-for-route deps) :users/by-id {:id (:id u)})})
+                                   users))
+               :more-users? (> (count users) users-to-show)
+               :more-users-message (str "And " (- (count users) users-to-show) " more")
                :activity (->> (:posts result)
                               (map (fn [p] (assoc p
                                                   :content (shorten activity-content-to-show (:content p))

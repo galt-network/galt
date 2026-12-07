@@ -20,7 +20,7 @@
                                      :conflicting true
                                      :get (partial handlers/search-groups deps)}]
        ["/invitations" {:id :invitations
-                        :min-role :member
+                        :min-role :user
                         :name :invitations
                         :get (with-deps-layout handlers/list-invitations)}]
        ["/i/:id"

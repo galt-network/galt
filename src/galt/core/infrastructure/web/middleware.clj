@@ -39,11 +39,10 @@
     (let [match (reitit.core/match-by-path router (:uri request))
           method (:request-method request)
           required-role (get-in match [:result method :data :min-role])
-          role-hierarchy [:admin :member :user nil]
+          role-hierarchy [:admin :user nil]
           session (get-in request [:session])
           role-from-session (cond
                               (:admin session) :admin
-                              (:member-id session) :member
                               (:user-id session) :user
                               :else nil)]
       (if (sufficient-role? role-from-session required-role role-hierarchy)

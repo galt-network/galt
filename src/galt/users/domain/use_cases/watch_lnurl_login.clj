@@ -1,4 +1,4 @@
-(ns galt.members.domain.use-cases.watch-lnurl-login)
+(ns galt.users.domain.use-cases.watch-lnurl-login)
 
 (defn watch-lnurl-login-use-case
   [{:keys [read-session]} {:keys [session-id]}]

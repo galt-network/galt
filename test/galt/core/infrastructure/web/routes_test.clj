@@ -3,16 +3,13 @@
             [clojure.test :refer [deftest is]]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as sut]
-            [galt.members.domain.member-repository :as mr]
-            [galt.members.domain.user-repository :as ur]
+            [galt.users.domain.user-repository :as ur]
             [ring.middleware.session.memory :as memory]
             [ring.mock.request :as mock]))
 
 (def ^:private deps
   {:user-repo (reify ur/UserRepository
                 (find-user-by-id [_ _] nil))
-   :member-repo (reify mr/MemberRepository
-                  (find-member-by-user-id [_ _] nil))
    :asset-url identity
    :render web-helpers/render-html
    :with-layout (fn [_deps h] h)

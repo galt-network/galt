@@ -7,7 +7,7 @@
 
 (def invitation-spec
   {:invitations/id defaults
-   :invitations/inviting_member_id defaults
+   :invitations/inviting_user_id defaults
    :invitations/target_group_id defaults
    :invitations/content defaults
    :invitations/created_at [(first defaults) ->local-date-time]
@@ -30,8 +30,8 @@
   (user-invitation-requests [_ user-id]
     (query db-access {:select [:*] :from [:invitation_requests] :where [:= :requesting_user_id user-id]}))
 
-  (invitations-by-member [_ member-id]
-    (some->> {:select [:*] :from [:invitations] :where [:= :inviting_member_id member-id]}
+  (invitations-by-user [_ user-id]
+    (some->> {:select [:*] :from [:invitations] :where [:= :inviting_user_id user-id]}
              (query db-access ,,,)
              (map #(transform-row invitation-spec %) ,,,)
              (map map->Invitation ,,,)))

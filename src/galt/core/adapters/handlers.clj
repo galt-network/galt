@@ -16,8 +16,7 @@
 (defn view-landing
   [{:keys [render layout landing-page-use-case layout-model] :as deps} req]
   (let [user-id (get-in req [:session :user-id])
-        member-id (get-in req [:session :member-id])
-        [status result] (landing-page-use-case {:member-id member-id})
+        [status result] (landing-page-use-case {:user-id user-id})
         with-links (fn [items route]
                      (map #(assoc % :href ((:link-for-route deps) route {:id (:id %)}))
                           items))]
@@ -27,14 +26,14 @@
                          {:authenticated? (some? user-id)
                           :user (get-in layout-model [:navbar :user])
                           :groups-href ((:link-for-route deps) :groups)
-                          :members-href ((:link-for-route deps) :members)
+                          :users-href ((:link-for-route deps) :users)
                           :events-href ((:link-for-route deps) :events)
                           :map-href "/world-map"
                           :login-href ((:link-for-route deps) :members/login)
                           :recent-groups (with-links (:recent-groups result) :groups/by-id)
                           :recent-posts (with-links (:recent-posts result) :posts/by-id)
                           :recent-events (with-links (:recent-events result) :events/by-id)
-                          :my-groups (when member-id
+                          :my-groups (when user-id
                                        (with-links (:my-groups result) :groups/by-id))})]
         {:status 200
          :body (render (layout {:content (landing-page/page model)}))})
@@ -64,7 +63,7 @@
   [{:keys [file-storage upload-asset-use-case]} req]
   (let [uploaded-file (get-in req [:multipart-params "uploaded-file"])
         visibility (keyword (or (get-in req [:params :visibility]) "public"))
-        owner-member-id (get-in req [:session :member-id])
+        owner-user-id (get-in req [:session :user-id])
         module (get-in req [:params :module])
         as (get-in req [:params :as])
         signal (if (and (string? as) (re-matches #"[A-Za-z]+" as))
@@ -73,7 +72,7 @@
         [status result errors] (upload-asset-use-case
                                 {:file uploaded-file
                                  :visibility visibility
-                                 :owner-member-id owner-member-id
+                                 :owner-user-id owner-user-id
                                  :module module})]
     (case status
       :ok

@@ -34,7 +34,7 @@
                 :user-invitation-requests (constantly [{} {} {}])
                 :add-invitation-request (constantly nil)}
           command {:from-user user
-                   :to-member "member-id"
+                   :to-user "user-id"
                    :to-group "group-id"
                    :email "c@example.com"
                    :content (generate-string-of-length 25)}
@@ -43,17 +43,17 @@
 
   (testing "success cases"
     (let [user-id (random-uuid)
-          target-member-id (random-uuid)
+          target-user-id (random-uuid)
           user {:id user-id}
           invitation-request-storage (constantly
                                        (ir/map->InvitationRequest {:requesting-user-id user-id
-                                                                   :target-member-id target-member-id}))
+                                                                   :target-user-id target-user-id}))
           spy-storage (spy/spy invitation-request-storage)
           deps {:find-user-by-id (constantly user)
                 :user-invitation-requests (constantly [{} {} {}])
                 :add-invitation-request spy-storage}
           command {:from-user-id user-id
-                   :to-member-id target-member-id
+                   :to-user-id target-user-id
                    :to-group-id "group-id"
                    :email "c@example.com"
                    :content (generate-string-of-length 31)}
@@ -61,4 +61,4 @@
       (is (= :ok status) (str "ok status with valid params: " result))
       (spy.assert/called? spy-storage)
       (is (= (:requesting-user-id result) user-id) "invitation from the correct user")
-      (is (= (:target-member-id result) target-member-id) "invitation to the designated member"))))
+      (is (= (:target-user-id result) target-user-id) "invitation to the designated user"))))

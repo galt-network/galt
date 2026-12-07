@@ -71,7 +71,7 @@
 
 (defn create-post
   [{:keys [render layout create-post-use-case]} req]
-  (let [author-id (get-in req [:session :member-id])
+  (let [author-id (get-in req [:session :user-id])
         params (get req :params)
         command {:post {:author-id author-id
                         :title (:title params)
@@ -88,10 +88,10 @@
 
 (defn show-post
   [{:keys [render post-repo layout link-for-route]} req]
-  (let [member-id (get-in req [:session :member-id])
+  (let [user-id (get-in req [:session :user-id])
         post-id (parse-uuid (get-in req [:path-params :id]))
         post (pr/get-post post-repo post-id)
-        author-viewing? (= member-id (:author-id post))
+        author-viewing? (= user-id (:author-id post))
         comments-url (link-for-route :comments {:entity-id post-id :entity-type "posts"})
         edit-href (link-for-route :posts.by-id/edit {:id (:id post)})
         model {:post post
@@ -114,11 +114,11 @@
 (defn update-post
   [{:keys [render update-post-use-case layout link-for-route]} req]
   (let [post-id (parse-uuid (get-in req [:path-params :id]))
-        member-id (get-in req [:session :member-id])
+        user-id (get-in req [:session :user-id])
         post {:title (get-in req [:params :title])
               :content (get-in req [:params :content])}
         command {:post-id post-id
-                 :updater-id member-id
+                 :updater-id user-id
                  :post post}
         [status result] (update-post-use-case command)
         model {:post post

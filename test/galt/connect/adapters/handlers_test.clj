@@ -17,7 +17,7 @@
           :layout (fn [model] model)
           :link-for-route (fn [route & _] (str "/" (subs (str route) 1)))
           :search-repo (memory/new-memory-search-repository
-                        [{:type :member :id 1 :title "Ada" :description "Engineer" :activity-at 1}])
+                        [{:type :user :id 1 :title "Ada" :description "Engineer" :activity-at 1}])
           :infer-location (constantly nil)}
          extra))
 
@@ -53,12 +53,12 @@
 (deftest connect-page-lists-hits
   (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
     (is (str/includes? body "Ada"))
-    (is (str/includes? body "/members"))))
+    (is (str/includes? body "/users"))))
 
 (deftest connect-page-shows-snippet-on-a-hit
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :member :id 1 :title "Ada" :description "Engineer"
+                         [{:type :user :id 1 :title "Ada" :description "Engineer"
                            :snippet "Ada the engineer" :activity-at 1}]))
         body (str (:body (call deps (mock/request :get "/connect"))))]
     (is (str/includes? body "Ada the engineer"))))
@@ -79,7 +79,7 @@
 (deftest connect-page-filters-by-query
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :member :id 1 :title "Ada" :description "x" :activity-at 2}
+                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
                           {:type :group :id 2 :title "Bob's Club" :description "y" :activity-at 1}]))
         body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:query "Ada"}))))]
     (is (str/includes? body "Ada"))
@@ -88,7 +88,7 @@
 (deftest connect-page-filters-by-types
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :member :id 1 :title "Ada" :description "x" :activity-at 2}
+                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
                           {:type :event :id 3 :title "Meetup" :description "y" :activity-at 1}]))
         body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:types "event"}))))]
     (is (str/includes? body "Meetup"))
@@ -111,9 +111,9 @@
   (let [deps (stub-deps
               :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100})
               :search-repo (memory/new-memory-search-repository
-                            [{:type :member :id 1 :title "Nearby Ada" :description "x"
+                            [{:type :user :id 1 :title "Nearby Ada" :description "x"
                               :lat 59.44 :lng 24.75 :activity-at 2}
-                             {:type :member :id 2 :title "Far Bob" :description "y"
+                             {:type :user :id 2 :title "Far Bob" :description "y"
                               :lat 40.7 :lng -74.0 :activity-at 1}]))
         body (str (:body (call deps (mock/request :get "/connect"))))]
     (is (str/includes? body "Tallinn"))
@@ -124,9 +124,9 @@
   (let [deps (stub-deps
               :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100})
               :search-repo (memory/new-memory-search-repository
-                            [{:type :member :id 1 :title "Nearby Ada" :description "x"
+                            [{:type :user :id 1 :title "Nearby Ada" :description "x"
                               :lat 59.44 :lng 24.75 :activity-at 2}
-                             {:type :member :id 2 :title "Far Bob" :description "y"
+                             {:type :user :id 2 :title "Far Bob" :description "y"
                               :lat 40.7 :lng -74.0 :activity-at 1}]))
         body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:geo "off"}))))]
     (is (not (str/includes? body "Tallinn")))
@@ -137,9 +137,9 @@
         deps (stub-deps
               :infer-location (fn [_] (reset! called? true) nil)
               :search-repo (memory/new-memory-search-repository
-                            [{:type :member :id 1 :title "Tartu Ada" :description "x"
+                            [{:type :user :id 1 :title "Tartu Ada" :description "x"
                               :lat 58.38 :lng 26.72 :activity-at 2}
-                             {:type :member :id 2 :title "NYC Bob" :description "y"
+                             {:type :user :id 2 :title "NYC Bob" :description "y"
                               :lat 40.7 :lng -74.0 :activity-at 1}]))
         body (str (:body (call deps (mock/query-string (mock/request :get "/connect")
                                                        {:lat "58.38" :lng "26.72" :label "Tartu"}))))]
@@ -164,7 +164,7 @@
 
 (deftest connect-checkboxes-refetch-on-change
   (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
-    (is (str/includes? body ":data-bind \"member\""))
+    (is (str/includes? body ":data-bind \"user\""))
     (is (str/includes? body "data-on:change"))
     (is (str/includes? body "patch-mode=inner"))))
 
@@ -182,11 +182,11 @@
 (deftest connect-datastar-filters-by-types-signal
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :member :id 1 :title "Ada" :description "x" :activity-at 2}
+                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
                           {:type :group :id 2 :title "Bob's Club" :description "y" :activity-at 1}
                           {:type :post :id 4 :title "A Post" :description "z" :activity-at 3}]))]
     (with-redefs [sse/with-sse capture-sse]
-      (let [htmls (sent-html (call deps (datastar-req {:post true :member false :group false :event false})))
+      (let [htmls (sent-html (call deps (datastar-req {:post true :user false :group false :event false})))
             hits-html (:html (first (filter #(= "#connect-hits" (get-in % [:opts :selector])) htmls)))]
         (is (str/includes? hits-html "A Post"))
         (is (not (str/includes? hits-html "Ada")))
@@ -195,10 +195,10 @@
 (deftest connect-datastar-no-types-shows-all
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :member :id 1 :title "Ada" :description "x" :activity-at 2}
+                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
                           {:type :post :id 4 :title "A Post" :description "z" :activity-at 1}]))]
     (with-redefs [sse/with-sse capture-sse]
-      (let [htmls (sent-html (call deps (datastar-req {:post false :member false :group false :event false})))
+      (let [htmls (sent-html (call deps (datastar-req {:post false :user false :group false :event false})))
             hits-html (:html (first (filter #(= "#connect-hits" (get-in % [:opts :selector])) htmls)))]
         (is (str/includes? hits-html "Ada"))
         (is (str/includes? hits-html "A Post"))))))
@@ -207,9 +207,9 @@
   (let [deps (stub-deps
               :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100})
               :search-repo (memory/new-memory-search-repository
-                            [{:type :member :id 1 :title "Nearby Ada" :description "x"
+                            [{:type :user :id 1 :title "Nearby Ada" :description "x"
                               :lat 59.44 :lng 24.75 :activity-at 2}
-                             {:type :member :id 2 :title "Far Bob" :description "y"
+                             {:type :user :id 2 :title "Far Bob" :description "y"
                               :lat 40.7 :lng -74.0 :activity-at 1}]))]
     (with-redefs [sse/with-sse capture-sse]
       (let [htmls (sent-html (call deps (datastar-req {:geo "off"})))

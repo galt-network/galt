@@ -66,7 +66,7 @@
                       :else :body)
          :snippet (or (window (:description hit) q) (window (:title hit) q))))
 
-(def all-types #{:member :group :event :post})
+(def all-types #{:user :group :event :post})
 
 (defn- in-range?
   [t from to]
@@ -78,7 +78,7 @@
   [hit from to]
   (or (nil? from) (nil? to)
       (case (:type hit)
-        (:member :group) true
+        (:user :group) true
         :event (in-range? (:start-time hit) from to)
         :post (in-range? (:publish-at hit) from to)
         true)))
@@ -110,7 +110,7 @@
             q (seq (words query))]
         (->> hits
              (remove :hidden?)
-             (remove #(and (= :member (:type %)) (:deleted? %)))
+             (remove #(and (= :user (:type %)) (:deleted? %)))
              (filter #(contains? wanted (:type %)))
              (filter #(matches-query? % query))
              (filter #(matches-period? % from to))

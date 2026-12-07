@@ -24,7 +24,7 @@
         event (cond-> {:id (gen-uuid)
                        :name (:name params)
                        :description (:description params)
-                       :author-id (get-in req [:session :member-id])
+                       :author-id (get-in req [:session :user-id])
                        :start-time (th/parse-form-datetime (:start-time params))
                        :end-time (th/parse-form-datetime (:end-time params))
                        :location-id (when (seq (:location-id params)) (:location-id params))

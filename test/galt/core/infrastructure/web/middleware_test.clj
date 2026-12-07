@@ -11,8 +11,8 @@
                 ["/groups" {:name :groups
                             :min-role :user
                             :get {:handler always-ok-handler :min-role :user}
-                            :post {:handler always-ok-handler :min-role :member}}]
-                ["/groups/new" {:name :groups/new :post always-ok-handler :min-role :member}]
+                            :post {:handler always-ok-handler :min-role :user}}]
+                ["/groups/new" {:name :groups/new :post always-ok-handler :min-role :user}]
                 ["/explode" {:name :explode :delete always-ok-handler :min-role :admin}]]
         router (reitit.ring/router routes)
         handler (-> (reitit.ring/ring-handler router nil)
@@ -22,11 +22,11 @@
     (is (= 200 (:status (handler (->req :get "/login" {})))))
     (is (= 302 (:status (handler (->req :get "/groups" {})))))
     (is (= 200 (:status (handler (->req :get "/groups" {:user-id 1})))))
-    (is (= 302 (:status (handler (->req :post "/groups" {:user-id 1})))))
-    (is (= 200 (:status (handler (->req :post "/groups" {:user-id 1 :member-id 2})))))
-    (is (= 302 (:status (handler (->req :post "/groups/new" {:user-id 1})))))
-    (is (= 200 (:status (handler (->req :post "/groups/new" {:user-id 1 :member-id 2})))))
-    (is (= 302 (:status (handler (->req :delete "/explode" {:user-id 1 :member-id 2})))))
+    (is (= 302 (:status (handler (->req :post "/groups" {})))))
+    (is (= 200 (:status (handler (->req :post "/groups" {:user-id 1})))))
+    (is (= 302 (:status (handler (->req :post "/groups/new" {})))))
+    (is (= 200 (:status (handler (->req :post "/groups/new" {:user-id 1})))))
+    (is (= 302 (:status (handler (->req :delete "/explode" {:user-id 1})))))
     (is (= 200 (:status (handler (->req :delete "/explode" {:admin true})))))))
 
 (deftest wrap-with-logger-rethrows-original-exception

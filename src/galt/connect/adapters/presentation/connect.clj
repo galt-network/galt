@@ -56,7 +56,7 @@
 
 (defn- type-flag-signals
   [types]
-  (into {} (map (fn [t] [t (type-checked? types t)]) [:member :group :event :post])))
+  (into {} (map (fn [t] [t (type-checked? types t)]) [:user :group :event :post])))
 
 (defn- page-signals
   [model]
@@ -89,7 +89,7 @@
       [:p.control
        [:button.button.is-primary {:type "submit"} "Search"]]]]
     [:div.field.is-grouped.is-grouped-multiline.mt-3
-     (for [t [:member :group :event :post]]
+     (for [t [:user :group :event :post]]
        [:label.checkbox.mr-3
         [:input {:type "checkbox"
                  :name "types"

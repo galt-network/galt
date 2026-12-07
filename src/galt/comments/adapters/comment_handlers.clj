@@ -16,7 +16,7 @@
         entity-id (parse-uuid (get-in req [:path-params :entity-id]))
         parent-id (some-> (get-in req [:params :parent-id]) parse-long)
         content (get-in req [:params :content])
-        author-id (get-in req [:session :member-id])
+        author-id (get-in req [:session :user-id])
         return-to-url (get-in req [:params :return-to])
         comment {:parent-id parent-id :content content :author-id author-id}]
     (cr/add-comment comment-repo entity-id entity-type comment)
