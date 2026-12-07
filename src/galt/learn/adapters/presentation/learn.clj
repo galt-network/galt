@@ -29,48 +29,52 @@
                           ["bg-surface-container" "text-text-muted"]))}
     count]])
 
+(defn- filter-pill-classes
+  [active?]
+  (into ["shrink-0" "flex" "items-center" "gap-1.5" "px-3" "py-1.5" "rounded-full" "transition-colors"]
+        (if active?
+          ["bg-primary" "text-on-primary" "shadow-[0_0_12px_rgba(245,194,66,0.3)]"]
+          ["bg-surface-container" "text-on-surface" "border" "border-border-gold/40" "hover:bg-surface-container-highest" "hover:text-text-primary"])))
+
+(def ^:private filter-pill-label
+  ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"])
+
 (defn- pill
   [{:keys [view]} label topic active?]
   [:a {:href (learn-href (cond-> {:view (name view)} topic (assoc :topic topic)))
        :aria-current (when active? "true")
-       :class (into ["px-3" "py-1" "rounded-full" "font-label-sm" "text-[11px]" "uppercase" "tracking-wider" "whitespace-nowrap" "transition-colors"]
-                    (if active?
-                      ["bg-primary" "text-on-primary" "font-semibold"]
-                      ["bg-surface-container" "hover:bg-surface-container-high" "border" "border-border-gold/20" "text-on-surface-variant" "font-medium"]))}
-   label])
+       :class (into (filter-pill-classes active?) ["whitespace-nowrap"])}
+   [:span {:class filter-pill-label} label]])
 
 (defn- sub-header
-  [{:keys [tabs topics topic] :as catalog}]
+  [{:keys [tabs]}]
   [:div {:class ["sticky" "top-16" "md:top-20" "z-40" "-mx-6" "lg:-mx-12" "bg-surface-container-lowest/90" "backdrop-blur-xl" "border-b" "border-border"]}
-   [:div {:class ["px-6" "lg:px-12" "flex" "flex-col"]}
+   [:div {:class ["px-6" "lg:px-12"]}
     [:nav {:aria-label "Library Navigation"
            :class ["flex" "items-center" "gap-3" "sm:gap-7" "h-12" "shrink-0" "overflow-x-auto" "no-scrollbar"]}
-     (map tab tabs)]
-    (when (seq topics)
-      [:div {:class ["flex" "items-center" "gap-2" "pb-2"]}
-       [:span {:class ["shrink-0" "font-label-sm" "text-label-sm" "tracking-wider" "uppercase" "text-text-muted"]}
-        "Topic"]
-       [:div {:role "group"
-              :aria-label "Topic filter"
-              :class ["flex" "items-center" "gap-1.5" "min-w-0" "overflow-x-auto" "no-scrollbar"]}
-        (pill catalog "All" nil (nil? topic))
-        (map (fn [name] (pill catalog name name (= name topic))) topics)]])]])
+     (map tab tabs)]]])
 
 (defn- status-pill
   [text active?]
   [:button {:type "button"
-            :class (into ["shrink-0" "flex" "items-center" "gap-1.5" "px-3" "py-1.5" "rounded-full" "cursor-pointer" "transition-colors"]
-                         (if active?
-                           ["bg-primary" "text-on-primary" "shadow-[0_0_12px_rgba(245,194,66,0.3)]"]
-                           ["bg-surface-container" "text-on-surface" "border" "border-border-gold/40" "hover:bg-surface-container-highest" "hover:text-text-primary"]))}
-   [:span {:class ["font-label-sm" "text-label-sm" "tracking-wider" "uppercase"]} text]])
+            :class (into (filter-pill-classes active?) ["cursor-pointer"])}
+   [:span {:class filter-pill-label} text]])
 
-(defn- status-filter
-  []
-  [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Status"]
-   (status-pill "All" true)
-   (map #(status-pill % false) ["New" "In Progress" "Completed"])])
+(defn- filters
+  [{:keys [topics topic] :as catalog}]
+  [:div {:class ["flex" "flex-col" "gap-3"]}
+   (when (seq topics)
+     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
+      [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Topic"]
+      [:div {:role "group"
+             :aria-label "Topic filter"
+             :class ["flex" "flex-wrap" "items-center" "gap-2" "min-w-0"]}
+       (pill catalog "All" nil (nil? topic))
+       (map (fn [name] (pill catalog name name (= name topic))) topics)]])
+   [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
+    [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]} "Status"]
+    (status-pill "All" true)
+    (map #(status-pill % false) ["New" "In Progress" "Completed"])]])
 
 (def ^:private chip
   ["flex" "items-center" "gap-1.5" "px-2.5" "py-1" "rounded" "bg-surface-container" "border" "border-border-gold/20"])
@@ -256,6 +260,6 @@
    :content [:div
              (sub-header catalog)
              [:div {:class ["max-w-7xl" "mx-auto" "flex" "flex-col" "space-y-8" "pt-6" "md:pt-8"]}
-              (status-filter)
+              (filters catalog)
               (hero)
               (view catalog)]]})
