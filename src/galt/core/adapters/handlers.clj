@@ -20,12 +20,17 @@
   "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
 
 (defn view-landing
-  [{:keys [render layout map-points-use-case]} _req]
-  (let [[status result] (map-points-use-case)
-        model (case status
-                :ok result
-                {:cities [] :countries [] :events [] :arcs []})]
-    {:status (if (= :ok status) 200 500)
+  [{:keys [render layout map-points-use-case recent-published-lessons-use-case asset-url]} _req]
+  (let [[map-status map-result] (map-points-use-case)
+        [lessons-status lessons] (recent-published-lessons-use-case)
+        model (cond-> (case map-status
+                        :ok map-result
+                        {:cities [] :countries [] :events [] :arcs []})
+                (= :ok lessons-status)
+                (assoc :lessons
+                       (mapv #(assoc % :thumbnail-url (some-> % :thumbnail-key asset-url))
+                             lessons)))]
+    {:status (if (= :ok map-status) 200 500)
      :body (render (layout {:document-title landing-title
                             :head-tags [[:meta {:name "description"
                                                 :content landing-description}]
