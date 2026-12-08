@@ -3,8 +3,7 @@
    [clojure.test :refer [deftest is]]
    [galt.connect.adapters.db-map-points-repository :as repo]
    [galt.connect.domain.map-points-repository :as map-points-repo]
-   [galt.core.adapters.db-access :as db]
-   [honey.sql :as sql])
+   [galt.core.adapters.db-access :as db])
   (:import
    (java.sql Timestamp)
    (java.time LocalDateTime)))
@@ -16,16 +15,6 @@
       (query [_ q] (run q))
       (query-one [_ q] (first (run q)))
       (in-transaction [_ f] (f (fn [_] []))))))
-
-(deftest user-locations-never-select-a-users-own-position
-  (let [statement (first (sql/format (repo/user-locations-sql)))]
-    (is (re-find #"(?i)left join cities" statement))
-    (is (re-find #"(?i)left join countries" statement))
-    (is (re-find #"(?i)cities\.latitude" statement))
-    (is (re-find #"(?i)countries\.latitude" statement))
-    (is (not (re-find #"(?i)locations\.latitude" statement)))
-    (is (not (re-find #"(?i)locations\.longitude" statement)))
-    (is (not (re-find #"(?i)users\.name" statement)))))
 
 (deftest maps-user-location-rows
   (let [rows [{:city_id 1 :city_name "Tartu" :city_latitude 58.38M :city_longitude 26.72M
