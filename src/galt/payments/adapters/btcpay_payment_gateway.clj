@@ -73,13 +73,13 @@
 ;; ok->> splices into fn forms instead of calling them, so steps are symbols.
 (defn btcpay-request
   [base-url api-key {:keys [method path query body]}]
-  (f/ok->> (f/try* @(http/request (cond-> {:url (str base-url path)
-                                           :method method
-                                           :headers {"Authorization" (str "token " api-key)
-                                                     "Content-Type" "application/json"
-                                                     "Accept" "application/json"}
-                                           :query-params query}
-                                    body (assoc :body (->json body)))))
+  (f/ok->> (f/try-fn (fn [] @(http/request (cond-> {:url (str base-url path)
+                                                :method method
+                                                :headers {"Authorization" (str "token " api-key)
+                                                          "Content-Type" "application/json"
+                                                          "Accept" "application/json"}
+                                                :query-params query}
+                                         body (assoc :body (->json body))))))
            parse-response
            :body
            parse-body))

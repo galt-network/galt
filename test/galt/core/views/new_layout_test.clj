@@ -5,7 +5,7 @@
             [galt.core.views.new-layout :as new-layout]))
 
 (def ^:private anonymous-user
-  {:name "Login" :avatar "/assets/images/profile-user-account.svg" :href "/members/login"})
+  {:name "Login" :avatar "/assets/images/profile-user-account.svg" :href "/login"})
 
 (defn- render
   ([user] (render user {}))
@@ -38,7 +38,7 @@
         tags (re-seq #"<a [^>]*>" html)
         tag-for (fn [href]
                   (some #(when (str/includes? % (str "href=\"" href "\"")) %) tags))]
-    (doseq [href ["/" "/connect" "/learn" "/events" "/about" "/members/login"]]
+    (doseq [href ["/" "/connect" "/learn" "/events" "/about" "/login"]]
       (is (string? (tag-for href))))
     (is (str/includes? (tag-for "/learn") "aria-current=\"page\""))
     (is (not (str/includes? (tag-for "/connect") "aria-current")))))
@@ -49,10 +49,10 @@
     (is (not (str/includes? html "max-w-7xl")))
     (is (= 3 (count (re-seq #"px-6 lg:px-12" html))))))
 
-(deftest member-sees-name-and-profile-link
-  (let [html (render {:name "Alice" :avatar "/a.png" :href "/members/profile/me"})]
+(deftest user-sees-name-and-profile-link
+  (let [html (render {:name "Alice" :avatar "/a.png" :href "/users/me"})]
     (is (str/includes? html "Alice"))
-    (is (str/includes? html "href=\"/members/profile/me\""))))
+    (is (str/includes? html "href=\"/users/me\""))))
 
 (deftest bottom-tab-bar-lists-main-navigation
   (let [bar (tab-bar-html (render anonymous-user))]

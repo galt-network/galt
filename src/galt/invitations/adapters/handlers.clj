@@ -1,6 +1,5 @@
 (ns galt.invitations.adapters.handlers
   (:require
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [java-time.api :as jt]
    [galt.invitations.domain.invitation-repository :as ir]
    [galt.invitations.adapters.presentation.invitation-request :as invitation-request]
@@ -28,12 +27,12 @@
   [{:keys [create-invitation-use-case gen-uuid link-for-route]} req]
   (let [params (get req :params)
         invitation {:id (gen-uuid)
-                    :inviting-member-id (get-in req [:session :member-id])
+                    :inviting-user-id (get-in req [:session :user-id])
                     :target-group-id (when (:group-name-id params) (parse-uuid (:group-name-id params)))
                     :content (:content params)
                     :expires-at (jt/local-date (:expires-at params))
                     :max-usages (Integer/parseInt (:max-usages params))}
-        [status result] (create-invitation-use-case {:invitation invitation})]
+        [_status result] (create-invitation-use-case {:invitation invitation})]
     {:status 303 :headers {"Location" (link-for-route :invitations/by-id {:id (:id result)})}}))
 
 (defn show-invitation
@@ -43,10 +42,10 @@
     {:status 200 :body (render (layout (invitation-page/present model)))}))
 
 (defn new-invitation-request
-  [{:keys [render layout]} req]
+  [{:keys [render layout]} _req]
   (let [
         model {}]
-    ; TODO: implement fuzzy group and member search (members need repository)
+    ; TODO: implement fuzzy group and user search (users need repository)
     ;       This handler function needs to distinguish between SSE and normal
     ;       In the SSE case it'll send the search dropdown hiccup vectors
     {:status 200 :body (render (layout {:content (invitation-request/present model)
@@ -55,11 +54,11 @@
 (defn create-invitation-request
   [{:keys [create-invitation-request-use-case render layout link-for-route]} req]
   (let [from-user-id (get-in req [:session :user-id])
-        to-member-id (get-in req [:params :member-name-id])
+        to-user-id (get-in req [:params :user-name-id])
         to-group-id (get-in req [:params :group-name-id])
         content (get-in req [:params :content])
         use-case-params {:from-user-id from-user-id
-                         :to-member-id (parse-uuid to-member-id)
+                         :to-user-id (parse-uuid to-user-id)
                          :to-group-id (parse-uuid to-group-id)
                          :email (get-in req [:params :email])
                          :content content}
@@ -73,7 +72,7 @@
 
 (defn list-invitations
   [{:keys [render invitation-dashboard-use-case layout link-for-route]} req]
-  (let [[status result] (invitation-dashboard-use-case {:member-id (get-in req [:session :member-id])})
+  (let [[_status result] (invitation-dashboard-use-case {:user-id (get-in req [:session :user-id])})
         active (map #(assoc % :href (link-for-route :invitations/by-id {:id (:id %)})) (:active result))
         model {:active active
                :inactive (:inactive result)}]
@@ -86,10 +85,10 @@
         action (get-in req [:params :action])
         search-signal-name (get-in req [:params :search-signal-name])
         extra-signal-name (get-in req [:params :extra-signal-name])
-        member-id (some-> (get signals (keyword extra-signal-name))
+        user-id (some-> (get signals (keyword extra-signal-name))
                              parse-uuid)
         query (get signals (keyword search-signal-name))
-        fuzzy-find-groups (fn [q] (->> (gr/list-groups group-repo {:query q :member-id member-id})
+        fuzzy-find-groups (fn [q] (->> (gr/list-groups group-repo {:query q :user-id user-id})
                                        (map (fn [g] {:value (:name g) :id (:id g)}) ,,,)))]
     (with-sse req
       (fn [send!]

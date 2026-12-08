@@ -1,7 +1,6 @@
 (ns galt.core.infrastructure.assets-export
   (:require
     [clojure.java.io :as io]
-    [clojure.string :as str]
     [galt.core.domain.asset-store :refer [get-object list-objects]]
     [galt.core.infrastructure.asset-stores :as asset-stores]))
 

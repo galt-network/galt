@@ -1,8 +1,7 @@
 (ns galt.invitations.adapters.presentation.steps
   (:require
    [galt.core.adapters.presentation-helpers :refer [render-markdown]]
-   [galt.core.views.components :refer [message]]
-   [galt.members.adapters.presentation.qr-code :as presentation.qr-code]))
+   [galt.core.adapters.qr-code :refer [qr-code-img]]))
 
 (defn step-navbar-element
   [step]
@@ -27,12 +26,12 @@
   4. Setting up your profile (name, avatar, description) - all voluntary
 
   You for the next step (Login) you can use one of the following Lightning wallets (list not conclusive):
-  - [Phoenix](https://phoenix.acinq.co/) _(that seems to be one of the easiest to set up)_
-  - [Alby](https://getalby.com/)
-  - [Blixt](https://blixtwallet.github.io/)
-  - [Zeus](https://zeusln.com/)
-  - [Wallet of Satoshi](https://www.walletofsatoshi.com/)
-  ")
+   - [Phoenix](https://phoenix.acinq.co/) _(that seems to be one of the easiest to set up)_
+   - [Alby](https://getalby.com/)
+   - [Blixt](https://blixtwallet.github.io/)
+   - [Zeus](https://zeusln.com/)
+   - [Wallet of Satoshi](https://www.walletofsatoshi.com/)
+   ")
 
 (defn start
   [model]
@@ -42,34 +41,7 @@
    [:div.content (render-markdown start-instructions)]
    [:a.button.is-medium.is-primary {:href (:next-step model)} "Go to next step"]])
 
-(def login-instructions
-  "Scan this QR code with your lightning app. You will be prompted to log in
-  and if successful will automatically taken to the next page")
-
-(defn login-success [{:keys [next-step]}]
-  [:div
-   (message {:title "Success!" :content "You have successfully logged in" :type :success})
-   [:a.button.is-primary {:href next-step} "Go to the next step"]])
-
-(defn login-area
-  [content]
-  [:div#login-area content])
-
-(defn login
-  [{:keys [steps lnurl status-poll-action]}]
-  [:div
-   (steps-progress steps)
-   [:h1.title.is-2 "Login"]
-   [:div.columns
-    [:div.column.is-three-fifths.is-offset-one-fifth
-     [:div {
-            :data-on-interval__duration.3s status-poll-action
-            }
-      [:div.content (render-markdown login-instructions)]
-      (login-area (presentation.qr-code/qr-code-img lnurl))]]]])
-
 (defn payment
-  [model]
-  (let []
-    [:div
-     (presentation.qr-code/qr-code-img "Nothing here")]))
+  [_model]
+  [:div
+   (qr-code-img "Nothing here")])

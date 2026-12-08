@@ -12,9 +12,9 @@
 (defn make-globo []
   (let [g (globo/create-globo {:mount-path "/world-map"
                                :placeables (wp/per-user-placeables)})]
-    (protocols/update-user! (:storage g) "member-1"
-                            #(assoc % :id "member-1" :name "Me" :favorites []))
-    (protocols/add-user-connection! (:storage g) "member-1" "conn-1")
+    (protocols/update-user! (:storage g) "user-1"
+                            #(assoc % :id "user-1" :name "Me" :favorites []))
+    (protocols/add-user-connection! (:storage g) "user-1" "conn-1")
     (protocols/add-connection! (:connections g) "conn-1" :channel-1)
     g))
 
@@ -26,12 +26,12 @@
     (let [g (make-globo)
           sent (atom [])
           result (with-redefs [org.httpkit.server/send! (fn [ch data & _] (swap! sent conj [ch data]) true)]
-                   (uc/publish-placeables-use-case {:globo g} {:user-id "member-1"}))]
+                   (uc/publish-placeables-use-case {:globo g} {:user-id "user-1"}))]
       (is (= [:ok true] result))
       (is (= 1 (count @sent)))
       (let [event (recorded-event sent)]
         (is (= "placeable-map-objects" (:type event)))
-        (is (= (set (map :model-id (protocols/placeable-objects (wp/per-user-placeables) "member-1")))
+        (is (= (set (map :model-id (protocols/placeable-objects (wp/per-user-placeables) "user-1")))
                (set (map :model-id (:objects (:content event)))))))))
   (testing "anon user gets restricted list"
     (let [g (make-globo)

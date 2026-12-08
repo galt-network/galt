@@ -16,7 +16,7 @@
   (let [id #uuid "01900000-0000-7000-8000-000000000001"
         ts (java.sql.Timestamp/valueOf "2026-01-02 15:00:00")
         rows [{:id id
-               :type "member"
+               :type "user"
                :title "Ada"
                :description "Engineer"
                :activity_at ts
@@ -24,7 +24,7 @@
                :longitude 24.7}]
         hits (repo/candidates (db-repo/new-db-search-repository (fake-db rows)) {})]
     (is (= 1 (count hits)))
-    (is (= {:type :member
+    (is (= {:type :user
             :id id
             :title "Ada"
             :description "Engineer"
@@ -49,7 +49,7 @@
 (deftest empty-command-sql-unions-all-types
   (let [sql (first (sql/format (db-repo/candidates-sql {})))]
     (is (re-find #"(?i)union all" sql))
-    (is (re-find #"member" sql))
+    (is (re-find #"user" sql))
     (is (re-find #"group" sql))
     (is (re-find #"event" sql))
     (is (re-find #"post" sql))
@@ -58,7 +58,7 @@
 (deftest empty-types-sql-unions-all-types
   (let [sql (first (sql/format (db-repo/candidates-sql {:types #{}})))]
     (is (re-find #"(?i)union all" sql))
-    (is (re-find #"member" sql))
+    (is (re-find #"user" sql))
     (is (re-find #"FROM events" sql))
     (is (re-find #"FROM posts" sql))
     (is (not (re-find #"(?i)^LIMIT" sql)))))
@@ -73,9 +73,9 @@
                     :when (map? expr)]
                 expr))))
 
-(deftest deleted-members-are-excluded-in-sql
-  (let [sql (first (sql/format (db-repo/candidates-sql {:types #{:member}})))]
-    (is (re-find #"members\.deleted_at IS NULL" sql))
+(deftest deleted-users-are-excluded-in-sql
+  (let [sql (first (sql/format (db-repo/candidates-sql {:types #{:user}})))]
+    (is (re-find #"users.deleted_at IS NULL" sql))
     (is (re-find #"users\.deleted_at IS NULL" sql))))
 
 (deftest text-predicate-is-full-text-search
@@ -87,7 +87,7 @@
 
 (deftest no-candidate-cap-before-ranking
   (is (not (re-find #"(?i)limit" (first (sql/format (db-repo/candidates-sql {}))))))
-  (is (not (re-find #"(?i)limit" (first (sql/format (db-repo/candidates-sql {:types #{:member}})))))))
+  (is (not (re-find #"(?i)limit" (first (sql/format (db-repo/candidates-sql {:types #{:user}})))))))
 
 (deftest a-query-asks-for-title-match-and-snippet
   (let [sql (first (sql/format (db-repo/candidates-sql {:query "bitcoin"})))]
@@ -98,10 +98,10 @@
     (is (not (re-find #"(?i)ts_headline" sql)))))
 
 (deftest typo-matching-compares-titles-only
-  (let [sql (first (sql/format (db-repo/candidates-sql {:types #{:member :post} :query "bitcoinn"})))]
+  (let [sql (first (sql/format (db-repo/candidates-sql {:types #{:user :post} :query "bitcoinn"})))]
     (is (seq (re-seq #"<%" sql)))
     (is (= (count (re-seq #"<%" sql))
-           (count (re-seq #"<%\s+(?:members|groups|events)\.name|<%\s+posts\.title" sql))))))
+           (count (re-seq #"<%\s+(?:users|groups|events)\.name|<%\s+posts\.title" sql))))))
 
 (deftest a-short-word-is-not-matched-as-a-typo
   (let [sql (first (sql/format (db-repo/candidates-sql {:query "bit"})))]
@@ -119,7 +119,7 @@
 
 (deftest maps-typo-match-to-the-fuzzy-tier
   (let [row {:id #uuid "01900000-0000-7000-8000-000000000004"
-             :type "member"
+             :type "user"
              :title "Rustaceans"
              :description "We meet"
              :activity_at (java.sql.Timestamp/valueOf "2026-01-02 15:00:00")
@@ -130,7 +130,7 @@
 
 (deftest maps-title-match-and-snippet-to-a-hit
   (let [row {:id #uuid "01900000-0000-7000-8000-000000000003"
-             :type "member"
+             :type "user"
              :title "Bitcoin Meetup"
              :description "Monthly"
              :activity_at (java.sql.Timestamp/valueOf "2026-01-02 15:00:00")}

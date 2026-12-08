@@ -16,7 +16,7 @@
    :assets/original_filename defaults
    :assets/storage_key defaults
    :assets/visibility defaults
-   :assets/owner_member_id defaults
+   :assets/owner_user_id defaults
    :assets/module defaults
    :assets/created_at default-datetime})
 

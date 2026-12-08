@@ -1,9 +1,6 @@
-(ns galt.invitations.domain.use-cases.create-invitation
-  (:require
-    [galt.invitations.domain.entities.invitation-request :refer [->InvitationRequest]]))
+(ns galt.invitations.domain.use-cases.create-invitation)
 
 (defn create-invitation-use-case
   [{:keys [add-invitation]}
-   {:keys [invitation] :as command}]
-  (let []
-    [:ok (add-invitation invitation)]))
+   {:keys [invitation]}]
+  [:ok (add-invitation invitation)])

@@ -31,86 +31,86 @@
                               {:name :learn/admin
                                :get (with-deps-layout learn/show-admin-studio)})]
        ["/learn/admin/lesson/new" (merge admin-page
-                                         {:name :learn/admin/lesson-new
+                                         {:name :learn.admin/lesson-new
                                           :conflicting true
                                           :get (admin (with-deps-layout learn/new-lesson))})]
        ["/learn/admin/lesson/slug-check" (merge admin-page
-                                                {:name :learn/admin/lesson-slug-check
+                                                {:name :learn.admin/lesson-slug-check
                                                  :conflicting true
                                                  :get (admin (with-deps-layout learn/slug-check))})]
        ["/learn/admin/topics/search" (merge admin-page
-                                              {:name :learn/admin/topics-search
+                                              {:name :learn.admin/topics-search
                                                :conflicting true
                                                :get (admin (with-deps-layout learn/search-topics))})]
        ["/learn/admin/lesson" (merge admin-page
-                                     {:name :learn/admin/lesson
+                                     {:name :learn.admin/lesson
                                       :post (admin (with-deps-layout learn/create-lesson))})]
        ["/learn/admin/lesson/:id/edit" (merge admin-page
-                                              {:name :learn/admin/lesson-edit
+                                              {:name :learn.admin/lesson-edit
                                                :conflicting true
                                                :get (admin (with-deps-layout learn/edit-lesson))})]
        ["/learn/admin/lesson/:id/preview" (merge admin-page
-                                                 {:name :learn/admin/lesson-preview
+                                                 {:name :learn.admin/lesson-preview
                                                   :conflicting true
                                                   :get (admin (with-deps-layout learn/preview-lesson))})]
        ["/learn/admin/lesson/:id/publish" (merge admin-page
-                                                 {:name :learn/admin/lesson-publish
+                                                 {:name :learn.admin/lesson-publish
                                                   :conflicting true
                                                   :post (admin (with-deps-layout learn/publish-lesson))})]
        ["/learn/admin/lesson/:id/unpublish" (merge admin-page
-                                                   {:name :learn/admin/lesson-unpublish
+                                                   {:name :learn.admin/lesson-unpublish
                                                     :conflicting true
                                                     :post (admin (with-deps-layout learn/unpublish-lesson))})]
        ["/learn/admin/lesson/:id" (merge admin-page
-                                         {:name :learn/admin/lesson-by-id
+                                         {:name :learn.admin/lesson-by-id
                                           :conflicting true
                                           :put (admin (with-deps-layout learn/update-lesson))
                                           :delete (admin (with-deps-layout learn/delete-lesson))})]
        ["/learn/admin/module/new" (merge admin-page
-                                         {:name :learn/admin/module-new
+                                         {:name :learn.admin/module-new
                                           :conflicting true
                                           :get (admin (with-deps-layout learn/new-module))})]
        ["/learn/admin/module" (merge admin-page
-                                     {:name :learn/admin/module
+                                     {:name :learn.admin/module
                                       :post (admin (with-deps-layout learn/create-module))})]
        ["/learn/admin/module/:id/edit" (merge admin-page
-                                              {:name :learn/admin/module-edit
+                                              {:name :learn.admin/module-edit
                                                :conflicting true
                                                :get (admin (with-deps-layout learn/edit-module))})]
        ["/learn/admin/module/:id/publish" (merge admin-page
-                                                 {:name :learn/admin/module-publish
+                                                 {:name :learn.admin/module-publish
                                                   :conflicting true
                                                   :post (admin (with-deps-layout learn/publish-module))})]
        ["/learn/admin/module/:id/unpublish" (merge admin-page
-                                                   {:name :learn/admin/module-unpublish
+                                                   {:name :learn.admin/module-unpublish
                                                     :conflicting true
                                                     :post (admin (with-deps-layout learn/unpublish-module))})]
        ["/learn/admin/module/:id" (merge admin-page
-                                         {:name :learn/admin/module-by-id
+                                         {:name :learn.admin/module-by-id
                                           :conflicting true
                                           :put (admin (with-deps-layout learn/update-module))
                                           :delete (admin (with-deps-layout learn/delete-module))})]
        ["/learn/admin/curriculum/new" (merge admin-page
-                                             {:name :learn/admin/curriculum-new
+                                             {:name :learn.admin/curriculum-new
                                               :conflicting true
                                               :get (admin (with-deps-layout learn/new-curriculum))})]
        ["/learn/admin/curriculum" (merge admin-page
-                                         {:name :learn/admin/curriculum
+                                         {:name :learn.admin/curriculum
                                           :post (admin (with-deps-layout learn/create-curriculum))})]
        ["/learn/admin/curriculum/:id/edit" (merge admin-page
-                                                  {:name :learn/admin/curriculum-edit
+                                                  {:name :learn.admin/curriculum-edit
                                                    :conflicting true
                                                    :get (admin (with-deps-layout learn/edit-curriculum))})]
        ["/learn/admin/curriculum/:id/publish" (merge admin-page
-                                                     {:name :learn/admin/curriculum-publish
+                                                     {:name :learn.admin/curriculum-publish
                                                       :conflicting true
                                                       :post (admin (with-deps-layout learn/publish-curriculum))})]
        ["/learn/admin/curriculum/:id/unpublish" (merge admin-page
-                                                       {:name :learn/admin/curriculum-unpublish
+                                                       {:name :learn.admin/curriculum-unpublish
                                                         :conflicting true
                                                         :post (admin (with-deps-layout learn/unpublish-curriculum))})]
        ["/learn/admin/curriculum/:id" (merge admin-page
-                                             {:name :learn/admin/curriculum-by-id
+                                             {:name :learn.admin/curriculum-by-id
                                               :conflicting true
                                               :put (admin (with-deps-layout learn/update-curriculum))
                                               :delete (admin (with-deps-layout learn/delete-curriculum))})]

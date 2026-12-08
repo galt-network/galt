@@ -1,6 +1,6 @@
 (ns galt.groups.adapters.presentation.list-groups
   (:require
-    [galt.core.views.datastar-helpers :refer [d*-backend-action js-literal]]
+    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
     [galt.core.adapters.time-helpers :as th :refer [relative-with-short]]))
 
 (defn group-row
@@ -38,7 +38,7 @@
                                     :data-on:keyup "evt.keyCode === 13 && @get('/groups?patch-mode=inner')"}]
         [:span {:class "icon is-left"}
          [:i {:class "fas fa-search" :aria-hidden "true"}]]]
-       [:p.control [:button.button.is-primary {:data-on:click (d*-backend-action "/members")} "Search"]]]]]
+       [:p.control [:button.button.is-primary {:data-on:click (d*-backend-action "/users")} "Search"]]]]]
     [:div.column.is-one-fifth
      [:a.button {:href (:new-group-href model)}
       [:span.icon [:i.fas.fa-calendar]]

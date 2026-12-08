@@ -490,7 +490,8 @@
       (println (str "HTTP status:    " (:status resp)))
       (println (str "response:       " body))
       (if (and (= 200 (:status resp)) (= "OK" (:status parsed)))
-        (println (str "\nLogged in as " user "."))
+        (println (str "\nChallenge accepted for " user
+                      ". Load /login/success with the same session to finish."))
         (do (binding [*out* *err*] (println "\nLNURL-auth failed."))
             (System/exit 1))))))
 

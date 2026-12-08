@@ -12,12 +12,23 @@
    [galt.core.domain.use-cases.landing-page :refer [landing-page-use-case]]
    [galt.core.domain.use-cases.upload-asset :refer [upload-asset-use-case]]
    [galt.core.infrastructure.bitcoin.bouncy-castle-verify :refer [verify-signature]]
-   [galt.core.infrastructure.bitcoin.lnurl :refer [generate-lnurl]]
+    [galt.auth.adapters.db-identity-repository :refer [new-db-identity-repository]]
+    [galt.auth.adapters.db-login-challenge-repository :refer [new-db-login-challenge-repository]]
+    [galt.auth.domain.login-challenge-repository :as lc-repo]
+    [galt.auth.domain.use-cases.complete-login :refer [complete-login-use-case]]
+    [galt.auth.domain.use-cases.issue-challenge :refer [issue-challenge-use-case]]
+    [galt.auth.domain.use-cases.linked-identities :refer [linked-identities-use-case
+                                                          unlink-identity-use-case]]
+    [galt.auth.domain.use-cases.verify-login :refer [verify-lightning-login-use-case
+                                                     verify-nostr-login-use-case]]
+    [galt.auth.external.routes]
+    [galt.core.infrastructure.bitcoin.lnurl :as lnurl]
    [galt.core.infrastructure.asset-stores :as asset-stores]
    [galt.core.infrastructure.database :as database]
    [galt.core.infrastructure.db-migrations :as db-migrations]
    [galt.core.infrastructure.name-generator :as name-generator]
    [galt.core.infrastructure.web.helpers :as web-helpers] ; TODO see if can be removed
+   [galt.core.infrastructure.web.db-session-store :refer [new-db-session-store]]
    [galt.core.infrastructure.web.routes :as core.routes]
    [galt.core.infrastructure.web.server :as web.server]
    [galt.core.views.layout :as layout] ; TODO see if can be removed
@@ -49,33 +60,26 @@
    [galt.world-map.domain.use-cases.publish-placeables :refer [publish-placeables-use-case]]
    [galt.world-map.domain.use-cases.send-globo-message :refer [send-globo-message-use-case]]
    [galt.world-map.external.routes]
-   [galt.members.adapters.db-member-repository :refer [new-db-member-repository]]
-   [galt.members.adapters.db-user-repository :refer [new-db-user-repository]]
-   [galt.members.domain.member-repository :as mr]
+   [galt.users.adapters.db-user-repository :refer [new-db-user-repository]]
    [galt.payments.adapters.db-payment-repository :refer [new-db-payment-repository]]
    [galt.payments.domain.payment-repository :as pr]
-   [galt.members.domain.use-cases.complete-lnurl-login :refer [complete-lnurl-login-use-case]]
-   [galt.members.domain.use-cases.search-members :refer [search-members-use-case]]
-   [galt.members.domain.use-cases.show-profile :refer [show-profile-use-case]]
-   [galt.members.domain.use-cases.start-lnurl-login :refer [start-lnurl-login-use-case]]
-   [galt.members.domain.use-cases.watch-lnurl-login :refer [watch-lnurl-login-use-case]]
-   [galt.members.domain.use-cases.create-member :refer [create-member-use-case]]
-   [galt.members.domain.use-cases.update-member :refer [update-member-use-case]]
+   [galt.users.domain.use-cases.search-users :refer [search-users-use-case]]
+   [galt.users.domain.use-cases.show-profile :refer [show-profile-use-case]]
+   [galt.users.domain.use-cases.update-user :refer [update-user-use-case]]
    [galt.posts.domain.use-cases.create-post :refer [create-post-use-case]]
    [galt.posts.domain.use-cases.update-post :refer [update-post-use-case]]
    [galt.posts.domain.use-cases.delete-post :refer [delete-post-use-case]]
-   [galt.members.domain.user-repository :as ur :refer [find-user-by-id]]
+   [galt.users.domain.user-repository :as ur]
    [galt.posts.domain.post-repository :as po-re]
    [galt.events.domain.event-repository :as er]
    [galt.posts.adapters.db-post-repository :refer [new-db-post-repository]]
-   [galt.comments.domain.comment-repository :as cr]
    [galt.comments.adapters.db-comment-repository :refer [new-db-comment-repository]]
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
-   [galt.members.external.routes]
+   [galt.users.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
    [galt.payments.domain.payment-gateway :as pg]
    [galt.payments.domain.use-cases.membership-payment :refer [membership-payment-use-case]]
@@ -89,9 +93,6 @@
    [galt.events.external.routes]
    [is.galt.globo.server :as globo-server]
    [reitit.ring]
-   [ring.middleware.session.memory :as memory]
-   [ring.middleware.session.store :refer [delete-session read-session
-                                          write-session]]
    [taoensso.telemere :as tel])
   (:import
    [com.zaxxer.hikari HikariDataSource]))
@@ -122,7 +123,8 @@
                    :btcpay-store-id (or-env "BTCPAY_STORE_ID" :btcpay-store-id)
                    :btcpay-webhook-secret (or-env "BTCPAY_WEBHOOK_SECRET" :btcpay-webhook-secret)
                    :db-host (or-env "DB_HOST" :db-host)
-                   :db-port (or (some-> (lookup "DB_PORT") parse-long) (get cfg :db-port)))
+                   :db-port (or (some-> (lookup "DB_PORT") parse-long) (get cfg :db-port))
+                   :nostr-relays (or (:nostr-relays cfg) ["wss://relay.damus.io" "wss://nos.lol"]))
       (System/getenv "APP_PORT") (assoc :web-server-port (parse-long (System/getenv "APP_PORT")))
       (lookup "GALT_ASSET_STORE_BUCKET") (assoc-in [:asset-store :bucket] (lookup "GALT_ASSET_STORE_BUCKET"))
       (lookup "GALT_ASSET_STORE_ENDPOINT") (assoc-in [:asset-store :endpoint] (lookup "GALT_ASSET_STORE_ENDPOINT"))
@@ -153,8 +155,6 @@
 
 (defn- upload-body-limit [upload-config]
   (apply max (vals upload-config)))
-
-(defonce galt-session-atom (atom {}))
 
 (defonce router-atom (atom nil))
 
@@ -190,12 +190,6 @@
      :user
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-user-repository (config :db-access)))
-           :config
-           {:db-access (ds/ref [:storage :db-access])}}
-
-     :member
-     #::ds{:start
-           (fn [{:keys [::ds/config]}] (new-db-member-repository (config :db-access)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -278,24 +272,29 @@
            :config
            {:asset-store (ds/ref [:env :asset-store])}}
 
-     :galt-session
-     #::ds{:start
-           (fn [_] galt-session-atom)}
+      :session-store
+      #::ds{:start
+            (fn [{:keys [::ds/config]}] (new-db-session-store (:db-access config)))
+            :config
+            {:db-access (ds/ref [:storage :db-access])}}
 
-     :session-store
-     #::ds{:start
-           (fn [{:keys [::ds/config]}] (memory/memory-store (:storage config)))
-           :config
-           {:storage (ds/ref [:storage :galt-session])}}
+      :identity
+      #::ds{:start
+            (fn [{:keys [::ds/config]}] (new-db-identity-repository (:db-access config)))
+            :config
+            {:db-access (ds/ref [:storage :db-access])}}
 
-     :session-protocol-methods
-     #::ds{:start
-           (fn [{{:keys [session-store]} ::ds/config}]
-             {:read-session (partial read-session session-store)
-              :write-session (partial write-session session-store)
-              :delete-session (partial delete-session session-store)})
-           :config
-           {:session-store (ds/ref [:storage :session-store])}}
+      :login-challenge
+      #::ds{:start
+            (fn [{:keys [::ds/config]}] (new-db-login-challenge-repository (:db-access config)))
+            :config
+            {:db-access (ds/ref [:storage :db-access])}}
+
+      :admin-keys
+      #::ds{:start
+            (fn [{:keys [::ds/config]}] (set (map str/lower-case (remove nil? (:learn-admin-pubkeys config)))))
+            :config
+            {:learn-admin-pubkeys (ds/ref [:env :learn-admin-pubkeys])}}
 
      :globo-sse
      #::ds{:start
@@ -328,7 +327,7 @@
            (fn [{{:keys [user-repo invitation-repo]} ::ds/config}]
              (partial
               create-invitation-request-use-case
-              {:find-user-by-id (partial find-user-by-id user-repo)
+              {:find-user-by-id (partial ur/find-user-by-id user-repo)
                :user-invitation-requests (partial ir/user-invitation-requests invitation-repo)
                :add-invitation-request (partial ir/add-invitation-request invitation-repo)}))
            :config
@@ -341,7 +340,7 @@
              (partial
               invitation-dashboard-use-case
               {:query (partial galt.core.adapters.postgres-db-access/query db)
-               :find-groups-by-member (partial gr/find-groups-by-member group-repo)
+               :find-groups-by-user (partial gr/find-groups-by-user group-repo)
                :pub-key->name name-generator/generate}))
            :config
            {:db (ds/ref [:storage :db])
@@ -358,109 +357,124 @@
 
      :add-group-use-case
      #::ds{:start
-           (fn [{{:keys [group-repo location-repo member-repo]} ::ds/config}]
+           (fn [{{:keys [group-repo location-repo user-repo]} ::ds/config}]
              (partial add-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
-                       :find-member-by-id (partial mr/find-member-by-id member-repo)
+                       :find-user-by-id (partial ur/find-user-by-id user-repo)
                        :list-groups (partial gr/list-groups group-repo)
                        :add-group (partial gr/add-group group-repo)
                        :add-location (partial lr/add-location location-repo)
                        :gen-uuid clj-uuid/v7}))
            :config
            {:group-repo (ds/ref [:storage :group])
-            :member-repo (ds/ref [:storage :member])
+            :user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])}}
 
      :new-group-use-case
      #::ds{:start
-           (fn [{{:keys [member-repo]} ::ds/config}]
+           (fn [{{:keys [user-repo]} ::ds/config}]
              (partial new-group-use-case
-                      {:find-member-by-user-id (partial mr/find-member-by-user-id member-repo)}))
+                      {:find-user-by-id (partial ur/find-user-by-id user-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])}}
+           {:user-repo (ds/ref [:storage :user])}}
 
      :show-profile-use-case
      #::ds{:start
-           (fn [{{:keys [member-repo group-repo location-repo payment-repo]} ::ds/config}]
+           (fn [{{:keys [user-repo group-repo location-repo]} ::ds/config}]
              (partial show-profile-use-case
-                      {:find-member-by-id (partial mr/find-member-by-id member-repo)
-                       :find-groups-by-member (partial gr/find-groups-by-member group-repo)
-                       :current-membership-payment (partial pr/current-membership-payment payment-repo)
+                      {:find-user-by-id (partial ur/find-user-by-id user-repo)
+                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
+           {:user-repo (ds/ref [:storage :user])
             :group-repo (ds/ref [:storage :group])
-            :payment-repo (ds/ref [:storage :payment])
             :location-repo (ds/ref [:storage :location])}}
 
-     :search-members-use-case
+     :search-users-use-case
      #::ds{:start
-           (fn [{{:keys [member-repo group-repo location-repo]} ::ds/config}]
-             (partial search-members-use-case
-                      {:list-members (partial mr/list-members member-repo)
+           (fn [{{:keys [user-repo group-repo location-repo]} ::ds/config}]
+             (partial search-users-use-case
+                      {:list-users (partial ur/list-users user-repo)
                        :locations-by-id (partial lr/locations-by-id location-repo)
-                       :find-groups-by-member (partial gr/find-groups-by-member group-repo)}))
+                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
+           {:user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])
             :group-repo (ds/ref [:storage :group])}}
 
-     :start-lnurl-login-use-case
-     #::ds{:start
-           (fn [{:keys [::ds/config]}]
-             (partial start-lnurl-login-use-case
-                      {:generate-lnurl (partial generate-lnurl (:galt-root-url config))
-                       :session-store (:session-store config)}))
-           :config
-           {:galt-root-url (ds/ref [:env :galt-root-url])
-            :session-store (ds/ref [:storage :session-store])}}
+      :issue-challenge-use-case
+      #::ds{:start
+            (fn [{{:keys [login-challenge]} ::ds/config}]
+              (partial issue-challenge-use-case
+                       {:challenges login-challenge
+                        :generate-challenge lnurl/random-hex
+                        :gen-id clj-uuid/v7}))
+            :config
+            {:login-challenge (ds/ref [:storage :login-challenge])}}
 
-     :complete-lnurl-login-use-case
-     #::ds{:start
-           (fn [{{:keys [session-store user-repo payment-repo member-repo learn-admin-pubkeys]} ::ds/config}]
-             (partial complete-lnurl-login-use-case
-                      {:session-store session-store
-                       :verify-signature verify-signature
-                       :gen-uuid clj-uuid/v7
-                       :find-user-by-pub-key (partial ur/find-user-by-pub-key user-repo)
-                       :find-member-by-user-id (partial mr/find-member-by-user-id member-repo)
-                       :current-membership-payment (partial pr/current-membership-payment payment-repo)
-                       :add-user (partial ur/add-user user-repo)
-                       :learn-admin-pubkeys learn-admin-pubkeys}))
-           :config
-           {:session-store (ds/ref [:storage :session-store])
-            :user-repo (ds/ref [:storage :user])
-            :payment-repo (ds/ref [:storage :payment])
-            :member-repo (ds/ref [:storage :member])
-            :learn-admin-pubkeys (ds/ref [:env :learn-admin-pubkeys])}}
+      :verify-lightning-login-use-case
+      #::ds{:start
+            (fn [{{:keys [login-challenge identity user-repo admin-keys]} ::ds/config}]
+              (partial verify-lightning-login-use-case
+                       {:challenges login-challenge
+                        :identities identity
+                        :users user-repo
+                        :gen-id clj-uuid/v7
+                        :admin-keys admin-keys
+                        :verify-signature verify-signature}))
+            :config
+            {:login-challenge (ds/ref [:storage :login-challenge])
+             :identity (ds/ref [:storage :identity])
+             :user-repo (ds/ref [:storage :user])
+             :admin-keys (ds/ref [:storage :admin-keys])}}
 
-     :watch-lnurl-login-use-case
-     #::ds{:start
-           (fn [{{:keys [session-methods]} ::ds/config}]
-             (partial watch-lnurl-login-use-case (select-keys session-methods [:read-session])))
-           :config
-           {:session-methods (ds/ref [:storage :session-protocol-methods])}}
+      :verify-nostr-login-use-case
+      #::ds{:start
+            (fn [{{:keys [login-challenge identity user-repo admin-keys]} ::ds/config}]
+              (partial verify-nostr-login-use-case
+                       {:challenges login-challenge
+                        :identities identity
+                        :users user-repo
+                        :gen-id clj-uuid/v7
+                        :admin-keys admin-keys}))
+            :config
+            {:login-challenge (ds/ref [:storage :login-challenge])
+             :identity (ds/ref [:storage :identity])
+             :user-repo (ds/ref [:storage :user])
+             :admin-keys (ds/ref [:storage :admin-keys])}}
 
-     :create-member-use-case
+      :complete-login-use-case
+      #::ds{:start
+            (fn [{{:keys [login-challenge identity]} ::ds/config}]
+              (partial complete-login-use-case {:challenges login-challenge :identities identity}))
+            :config
+            {:login-challenge (ds/ref [:storage :login-challenge])
+             :identity (ds/ref [:storage :identity])}}
+
+      :linked-identities-use-case
+      #::ds{:start
+            (fn [{{:keys [identity]} ::ds/config}]
+              (partial linked-identities-use-case {:identities identity}))
+            :config
+            {:identity (ds/ref [:storage :identity])}}
+
+      :unlink-identity-use-case
+      #::ds{:start
+            (fn [{{:keys [identity]} ::ds/config}]
+              (partial unlink-identity-use-case {:identities identity}))
+            :config
+            {:identity (ds/ref [:storage :identity])}}
+
+     :update-user-use-case
      #::ds{:start
-           (fn [{{:keys [location-repo member-repo]} ::ds/config}]
-             (partial create-member-use-case
+           (fn [{{:keys [location-repo user-repo]} ::ds/config}]
+             (partial update-user-use-case
                       {:add-location (partial lr/add-location location-repo)
-                       :add-member (partial mr/add-member member-repo)}))
-           :config
-           {:member-repo (ds/ref [:storage :member])
-            :location-repo (ds/ref [:storage :location])}}
-
-     :update-member-use-case
-     #::ds{:start
-           (fn [{{:keys [location-repo member-repo]} ::ds/config}]
-             (partial update-member-use-case
-                      {:add-location (partial lr/add-location location-repo)
-                       :find-member-by-id (partial mr/find-member-by-id member-repo)
+                       :find-user-by-id (partial ur/find-user-by-id user-repo)
                        :update-location (partial lr/update-location location-repo)
-                       :update-member (partial mr/update-member member-repo)}))
+                       :update-user (partial ur/update-user user-repo)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
+           {:user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])}}
 
      :update-group-use-case
@@ -478,7 +492,7 @@
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)
                        :list-posts (partial po-re/list-posts post-repo)
-                       :list-members (partial gr/list-members group-repo)}))
+                       :list-users (partial gr/list-users group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
             :post-repo (ds/ref [:storage :post])
@@ -510,7 +524,7 @@
            (fn [{{:keys [group-repo]} ::ds/config}]
              (partial edit-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
-                       :find-membership-by-member (partial gr/find-membership-by-member group-repo)}))
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])}}
 
@@ -522,8 +536,7 @@
                        :add-membership-invoice (partial pr/add-membership-invoice payment-repo)
                        :create-invoice (partial pg/create-invoice payment-gw)}))
            :config
-           {:member-repo (ds/ref [:storage :member])
-            :payment-repo (ds/ref [:storage :payment])
+           {:payment-repo (ds/ref [:storage :payment])
             :payment-gw (ds/ref [:gateways :payment])}}
 
      :update-invoice-use-case
@@ -594,18 +607,18 @@
 
      :landing-page-use-case
      #::ds{:start
-           (fn [{{:keys [group-repo member-repo event-repo post-repo]} ::ds/config}]
+           (fn [{{:keys [group-repo user-repo event-repo post-repo]} ::ds/config}]
              (partial landing-page-use-case
-                      {:count-members (partial mr/count-members member-repo)
+                      {:count-users (partial ur/count-users user-repo)
                        :count-groups (partial gr/count-groups group-repo)
                        :count-events (partial er/count-events event-repo)
                        :list-recent-groups (partial gr/list-recent-groups group-repo)
                        :list-recent-posts (partial po-re/list-recent-posts post-repo)
                        :list-recent-events (partial er/list-recent-events event-repo)
-                       :find-groups-by-member (partial gr/find-groups-by-member group-repo)}))
+                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
-            :member-repo (ds/ref [:storage :member])
+            :user-repo (ds/ref [:storage :user])
             :event-repo (ds/ref [:storage :event])
             :post-repo (ds/ref [:storage :post])}}
 
@@ -634,7 +647,6 @@
                :with-new-layout web-helpers/with-new-layout
                :group-repo (config :group-repo)
                :user-repo (config :user-repo)
-               :member-repo (config :member-repo)
                :location-repo (config :location-repo)
                :invitation-repo (config :invitation-repo)
                :post-repo (config :post-repo)
@@ -649,7 +661,7 @@
                                 {:mmdb-path (or (System/getenv "GALT_GEOIP_MMDB")
                                                 (:geoip-mmdb config)
                                                 "data/geoip/dbip-city-lite.mmdb")
-                                 :find-member (partial mr/find-member-by-id (config :member-repo))
+                                 :find-user (partial ur/find-user-by-id (config :user-repo))
                                  :find-location (partial lr/find-location-by-id (config :location-repo))})
                :db-access (config :db-access)
                :generate-name name-generator/generate
@@ -663,14 +675,14 @@
                :gen-uuid clj-uuid/v7
                :globo-mount-path (config :globo-mount-path)
                :globo (config :globo-sse)
-               :read-session (partial read-session (:session-store config))
-               :write-session (partial write-session (:session-store config))
-               :delete-session (partial delete-session (:session-store config))}
-              (config :use-cases)))
+                :root-url (:galt-root-url config)
+                :nostr-relays (:nostr-relays config)
+                :generate-lnurl (partial lnurl/generate-lnurl (:galt-root-url config))
+                :find-challenge (partial lc-repo/find-challenge (:login-challenge config))}
+               (config :use-cases)))
            :config
            {:group-repo (ds/ref [:storage :group])
             :user-repo (ds/ref [:storage :user])
-            :member-repo (ds/ref [:storage :member])
             :location-repo (ds/ref [:storage :location])
             :invitation-repo (ds/ref [:storage :invitation])
             :post-repo (ds/ref [:storage :post])
@@ -686,14 +698,22 @@
             :galt-url (ds/ref [:env :galt-root-url])
             :btcpay-webhook-secret (ds/ref [:env :btcpay-webhook-secret])
             :geoip-mmdb (ds/ref [:env :geoip-mmdb])
-            :session-store (ds/ref [:storage :session-store])
+             :login-challenge (ds/ref [:storage :login-challenge])
+             :galt-root-url (ds/ref [:env :galt-root-url])
+             :nostr-relays (ds/ref [:env :nostr-relays])
             :globo-mount-path (ds/ref [:env :globo-mount-path])
             :globo-sse (ds/ref [:storage :globo-sse])
             :use-cases (ds/ref [:use-cases])}}
-     :members/routes
+      :auth/routes
+      #::ds{:start
+            (fn [{:keys [::ds/config]}]
+              (galt.auth.external.routes/router (:route-deps config)))
+            :config
+            {:route-deps (ds/ref [:app :route-deps])}}
+      :users/routes
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (galt.members.external.routes/router (:route-deps config)))
+             (galt.users.external.routes/router (:route-deps config)))
            :config
            {:route-deps (ds/ref [:app :route-deps])}}
      :groups/routes
@@ -765,7 +785,7 @@
      :router
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (let [members-router (get-in config [:members/routes])
+             (let [users-router (get-in config [:users/routes])
                    groups-router (get-in config [:groups/routes])
                    locations-router (get-in config [:locations/routes])
                    invitations-router (get-in config [:invitations/routes])
@@ -776,11 +796,12 @@
                    design-router (get-in config [:design/routes])
                    world-map-router (get-in config [:world-map/routes])
                    connect-router (get-in config [:connect/routes])
-                   learn-router (get-in config [:learn/routes])
+                    learn-router (get-in config [:learn/routes])
+                    auth-router (get-in config [:auth/routes])
                    route-deps (get-in config [:route-deps])
-                   core-router (core.routes/router route-deps)]
-               (let [router (core.routes/merge-routers
-                             members-router
+                   core-router (core.routes/router route-deps)
+                   router (core.routes/merge-routers
+                             users-router
                              groups-router
                              locations-router
                              invitations-router
@@ -792,11 +813,13 @@
                              design-router
                              world-map-router
                              connect-router
-                             learn-router)]
-                 (reset! router-atom router)
-                 router)))
+                              learn-router
+                              auth-router)]
+               (reset! router-atom router)
+               router))
            :config
-           {:members/routes (ds/ref [:app :members/routes])
+           {:route-deps (ds/ref [:app :route-deps])
+            :users/routes (ds/ref [:app :users/routes])
             :groups/routes (ds/ref [:app :groups/routes])
             :locations/routes (ds/ref [:app :locations/routes])
             :invitations/routes (ds/ref [:app :invitations/routes])
@@ -807,19 +830,23 @@
             :design/routes (ds/ref [:app :design/routes])
             :world-map/routes (ds/ref [:app :world-map/routes])
             :connect/routes (ds/ref [:app :connect/routes])
-            :learn/routes (ds/ref [:app :learn/routes])
-            :route-deps (ds/ref [:app :route-deps])}}
+             :learn/routes (ds/ref [:app :learn/routes])
+             :auth/routes (ds/ref [:app :auth/routes])}}
 
      :route-handler
      #::ds{:start
            (fn [{:keys [::ds/config]}]
-             (core.routes/handler (:session-store config)
-                                  (:router config)
-                                  {:max-upload-bytes (upload-body-limit (:upload-config config))}))
+              (core.routes/handler (:session-store config)
+                                   (:router config)
+                                   {:max-upload-bytes (upload-body-limit (:upload-config config))
+                                    :root-url (:galt-root-url config)
+                                    :find-user-by-id (partial ur/find-user-by-id (:user-repo config))}))
            :config
            {:session-store (ds/ref [:storage :session-store])
             :router (ds/ref [:app :router])
-            :upload-config (ds/ref [:env :asset-store :upload-config])}}
+             :upload-config (ds/ref [:env :asset-store :upload-config])
+             :user-repo (ds/ref [:storage :user])
+             :galt-root-url (ds/ref [:env :galt-root-url])}}
 
      :web-server
      #::ds{:start
@@ -833,7 +860,7 @@
            :config
            {:port (ds/ref [:env :web-server-port])
             :handler (ds/ref [:app :route-handler])
-            :upload-config (ds/ref [:env :asset-store :upload-config])}}}}})
+             :upload-config (ds/ref [:env :asset-store :upload-config])}}}}})
 
 (defmethod ds/named-system :base [_] system)
 

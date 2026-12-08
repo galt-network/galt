@@ -12,8 +12,8 @@
    :author_id defaults
    :created_at db-transform/default-datetime
    :level defaults
-   :members/author_name defaults
-   :members/author_avatar defaults})
+   :users/author_name defaults
+   :users/author_avatar defaults})
 
 (defn entity-type->table-info
   [entity-type]
@@ -38,9 +38,9 @@
                         :comment-id (:comments/id added-comment)}]})
       added-comment))
 
-  (get-comment [_ comment-id])
+  (get-comment [_ _comment-id])
 
-  (delete-comment [_ comment-id])
+  (delete-comment [_ _comment-id])
 
   (list-comments [_ entity-id entity-type {:keys [comment-id limit offset] :or {limit 10 offset 0}}]
     (let [[table-name fk-column] (entity-type->table-info entity-type)
@@ -60,9 +60,9 @@
                        :join [table-name [:= table-comment-column :comments.id]
                               :comments-hierarchy [:= :comments.parent_id :comments-hierarchy.id]]
                        :where [:= table-fk-column entity-id]}]}]]
-                  :select [:comments-hierarchy.* [:members.name :author_name] [:members.avatar :author_avatar]]
+                  :select [:comments-hierarchy.* [:users.name :author_name] [:users.avatar :author_avatar]]
                   :from [:comments-hierarchy]
-                  :join [:members [:= :members.id :comments-hierarchy.author-id]]
+                  :join [:users [:= :users.id :comments-hierarchy.author-id]]
                   :order-by [:created-at :level]}
           final-q (cond-> base-q
                      comment-id (where [:= :comment_id comment-id])

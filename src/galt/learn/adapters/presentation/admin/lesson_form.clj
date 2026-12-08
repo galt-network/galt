@@ -180,7 +180,7 @@
           :enctype "multipart/form-data"}])
 
 (defn thumbnail-field
-  [thumbnail-url]
+  [_thumbnail-url]
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:label {:class label-classes}
     [:span "Thumbnail"]

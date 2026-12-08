@@ -1,7 +1,6 @@
 (ns galt.posts.adapters.handlers
   (:require
    [clojure.core.match :as m]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
@@ -39,7 +38,7 @@
               period (keyword (get signals :period "this-month"))
               [start-time end-time] (th/period-range period)
               command {:limit limit :offset offset :from-date start-time :to-date end-time}
-              [status result] (list-posts-use-case deps command)
+              [_status result] (list-posts-use-case deps command)
                model (map (fn [p] (-> (add-post-links deps p) (update :author-avatar asset-url)))
                           result)]
           (send! :html (map presentation.list-posts/post-card model) {:selector "#post-cards"
@@ -48,7 +47,7 @@
     (let [limit 5
           offset 0
           [start-time end-time] (th/period-range :this-month)
-          [status result] (list-posts-use-case deps {:limit limit
+          [_status result] (list-posts-use-case deps {:limit limit
                                                      :offset offset
                                                      :start-time start-time
                                                      :end-time end-time})
@@ -71,7 +70,7 @@
 
 (defn create-post
   [{:keys [render layout create-post-use-case]} req]
-  (let [author-id (get-in req [:session :member-id])
+  (let [author-id (get-in req [:session :user-id])
         params (get req :params)
         command {:post {:author-id author-id
                         :title (:title params)
@@ -80,7 +79,7 @@
                         :target-id (parse-uuid (:target-id params))
                         :comments-policy "everybody"}}
         ; TODO Add validations to use case, show validation errors in the form
-        [status result] (create-post-use-case command)
+        [status _result] (create-post-use-case command)
         model {}]
     (case status
       :ok {:status 302 :headers {"Location" "/posts"}}
@@ -88,10 +87,10 @@
 
 (defn show-post
   [{:keys [render post-repo layout link-for-route]} req]
-  (let [member-id (get-in req [:session :member-id])
+  (let [user-id (get-in req [:session :user-id])
         post-id (parse-uuid (get-in req [:path-params :id]))
         post (pr/get-post post-repo post-id)
-        author-viewing? (= member-id (:author-id post))
+        author-viewing? (= user-id (:author-id post))
         comments-url (link-for-route :comments {:entity-id post-id :entity-type "posts"})
         edit-href (link-for-route :posts.by-id/edit {:id (:id post)})
         model {:post post
@@ -114,11 +113,11 @@
 (defn update-post
   [{:keys [render update-post-use-case layout link-for-route]} req]
   (let [post-id (parse-uuid (get-in req [:path-params :id]))
-        member-id (get-in req [:session :member-id])
+        user-id (get-in req [:session :user-id])
         post {:title (get-in req [:params :title])
               :content (get-in req [:params :content])}
         command {:post-id post-id
-                 :updater-id member-id
+                 :updater-id user-id
                  :post post}
         [status result] (update-post-use-case command)
         model {:post post

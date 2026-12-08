@@ -4,8 +4,6 @@
             [galt.core.views.new-layout :refer [icon]]
             [galt.learn.domain.use-cases.publish :as publish]))
 
-(def ^:private lessons-per-page 5)
-
 (def ^:private sections
   [{:id "lessons-inventory"
     :title "Lessons"

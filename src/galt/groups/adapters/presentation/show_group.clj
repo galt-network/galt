@@ -53,13 +53,13 @@
         (map (fn [lang] [:span.tag lang]) (:languages model))]]
       [:div.field [:label.label "Founded At"]
        [:div.control [:p (:founded-at model)]]]
-      [:div.field [:label.label "Members"]
+      [:div.field [:label.label "Users"]
        [:div.control.content
         [:ul
-         (map (fn [member] [:li [:a {:href (:href member)} (:name member)]])
-              (:members model))]
-        (when (:more-members? model)
-          [:ul (:more-members-message model)])]]]
+         (map (fn [user] [:li [:a {:href (:href user)} (:name user)]])
+              (:users model))]
+        (when (:more-users? model)
+          [:ul (:more-users-message model)])]]]
      [:div.column
       [:div {:id "map"
              :style {:height "400px"}

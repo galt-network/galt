@@ -10,8 +10,7 @@
             [galt.learn.domain.topic-repository :as topic-repo]
             [galt.learn.domain.topics :as topics]
             [galt.learn.external.routes :as learn-routes]
-            [galt.members.domain.member-repository :as mr]
-            [galt.members.domain.user-repository :as ur]
+            [galt.users.domain.user-repository :as ur]
             [reitit.core :as reitit]
             [reitit.ring :as rr]
             [ring.middleware.session.memory :as memory]
@@ -52,8 +51,7 @@
    (page path user (when user {:user-id 1})))
   ([path user session]
    (let [deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] user))
-               :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
-               :asset-url identity
+                              :asset-url identity
                :render web-helpers/render-html
                :with-new-layout web-helpers/with-new-layout
                :lesson-repo (lesson-repo public-lessons)
@@ -312,8 +310,7 @@
   ([rows modules curricula]
   (let [store (memory/memory-store)
         deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] nil))
-              :member-repo (reify mr/MemberRepository (find-member-by-user-id [_ _] nil))
-              :asset-url identity
+                            :asset-url identity
               :render web-helpers/render-html
               :with-new-layout web-helpers/with-new-layout
               :lesson-repo (lesson-repo rows)
@@ -325,7 +322,8 @@
               :galt-url "http://localhost:8081"}]
     {:handler (core-routes/handler store
                                    (learn-routes/router deps)
-                                   {:max-upload-bytes 1048576})
+                                   {:max-upload-bytes 1048576
+                                    :find-user-by-id (fn [id] {:id id :admin (= id 1)})})
      :store store})))
 
 (defn- full-page*
@@ -346,10 +344,10 @@
        (handler request)))))
 
 (deftest admin-studio-is-admin-only
-  (doseq [session [nil {:user-id 1}]]
+  (doseq [session [nil {:user-id 2}]]
     (let [{:keys [status headers]} (full-page "/learn/admin" session)]
       (is (= 302 status))
-      (is (str/starts-with? (get headers "Location") "/members/login"))))
+      (is (str/starts-with? (get headers "Location") "/login"))))
   (let [{:keys [status body]} (full-page "/learn/admin" {:user-id 1 :admin true})]
     (is (= 200 status))
     (is (str/includes? body "Learn Studio"))
@@ -523,12 +521,12 @@
       (is (= {"matches" []} (charred/read-json body))))))
 
 (deftest topic-search-is-admin-only
-  (doseq [session [nil {:user-id 1}]]
+  (doseq [session [nil {:user-id 2}]]
     (let [{:keys [status headers]} (full-page "/learn/admin/topics/search" session (atom [])
                                               (signal-request "/learn/admin/topics/search"
                                                               {:topicInput "money"}))]
       (is (= 302 status))
-      (is (str/starts-with? (get headers "Location") "/members/login")))))
+      (is (str/starts-with? (get headers "Location") "/login")))))
 
 (defn- created-lesson-id
   [rows]
@@ -591,7 +589,7 @@
 (deftest lesson-preview-is-admin-only
   (let [row (stored-lesson 1)
         {:keys [status]} (full-page (str "/learn/admin/lesson/" (:id row) "/preview")
-                                    {:user-id 1} (atom [row]))]
+                                    {:user-id 2} (atom [row]))]
     (is (= 302 status))))
 
 

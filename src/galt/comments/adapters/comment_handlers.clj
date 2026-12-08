@@ -3,7 +3,6 @@
    [galt.comments.adapters.presentation :as presentation]
    [galt.comments.domain.comment-repository :as cr]
    [galt.comments.domain.entities.comment :refer [nest-comments]]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
@@ -16,7 +15,7 @@
         entity-id (parse-uuid (get-in req [:path-params :entity-id]))
         parent-id (some-> (get-in req [:params :parent-id]) parse-long)
         content (get-in req [:params :content])
-        author-id (get-in req [:session :member-id])
+        author-id (get-in req [:session :user-id])
         return-to-url (get-in req [:params :return-to])
         comment {:parent-id parent-id :content content :author-id author-id}]
     (cr/add-comment comment-repo entity-id entity-type comment)

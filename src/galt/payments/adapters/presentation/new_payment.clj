@@ -2,7 +2,7 @@
   (:require
    [galt.core.views.components :refer [errors-list]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
-   [galt.members.adapters.presentation.qr-code :refer [qr-code-img]]))
+   [galt.core.adapters.qr-code :refer [qr-code-img]]))
 
 (defn show-invoice-payable
   [model]
@@ -19,7 +19,7 @@
    [:a.button {:href (:return-to model)} "Return to your previous page"]])
 
 (defn show-invoice-expired
-  [model]
+  [_model]
   [:div#payment-container
    [:h1.title.is-1 "Invoice expired"]])
 

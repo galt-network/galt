@@ -21,7 +21,7 @@
   [word]
   (>= (count word) typo-min-length))
 
-(def all-types #{:member :group :event :post})
+(def all-types #{:user :group :event :post})
 
 (defn- ->ldt [v]
   (when v (->local-date-time v)))
@@ -120,7 +120,7 @@
   (vec (mapcat identity pairs)))
 
 ;; shortcut: activity_at is aggregated per search instead of stored, move to a
-;; stored column if members/comments/events/posts outgrow these grouped scans.
+;; stored column if users/comments/events/posts outgrow these grouped scans.
 (defn- latest-created
   [{:keys [key created from joins where]}]
   (cond-> {:select [[key :key] [[:max created] :latest]]
@@ -133,36 +133,34 @@
   [q & pairs]
   (assoc q :left-join (flat-joins pairs)))
 
-(defn- member-q
+(defn- user-q
   [{:keys [query location]}]
-  (-> {:select (into [[:members.id :id]
-                      [[:inline "member"] :type]
-                      [:members.name :title]
-                      [:members.description :description]
+  (-> {:select (into [[:users.id :id]
+                      [[:inline "user"] :type]
+                      [:users.name :title]
+                      [:users.description :description]
                       [(greatest-of
-                        :members.created_at
-                        :member_events.latest
-                        :member_comments.latest)
+                        :users.created_at
+                        :user_events.latest
+                        :user_comments.latest)
                        :activity_at]
                       [:locations.latitude :latitude]
                       [:locations.longitude :longitude]
                       [nil-ts :start_time]
                       [nil-ts :publish_at]]
-                     (query-selects :members.name :members.description query))
-       :from [:members]}
+                     (query-selects :users.name :users.description query))
+       :from [:users]}
       (with-joins
-        [:locations [:= :locations.id :members.location_id]]
+        [:locations [:= :locations.id :users.location_id]]
         [[(latest-created {:key :author_id :created :created_at :from :events})
-          :member_events]
-         [:= :member_events.key :members.id]]
+          :user_events]
+         [:= :user_events.key :users.id]]
         [[(latest-created {:key :author_id :created :created_at :from :comments})
-          :member_comments]
-         [:= :member_comments.key :members.id]]
-        [:users [:= :users.id :members.id]])
+          :user_comments]
+         [:= :user_comments.key :users.id]])
       (with-where
-        [:is :members.deleted_at nil]
         [:is :users.deleted_at nil]
-        (text-where :members.name :members.description query)
+        (text-where :users.name :users.description query)
         (geo-where location))))
 
 (defn- group-q
@@ -278,7 +276,7 @@
   [{:keys [types] :as command}]
   (let [wanted (if (seq types) types all-types)
         branches (cond-> []
-                   (wanted :member) (conj (member-q command))
+                   (wanted :user) (conj (user-q command))
                    (wanted :group) (conj (group-q command))
                    (wanted :event) (conj (event-q command))
                    (wanted :post) (conj (post-q command)))]

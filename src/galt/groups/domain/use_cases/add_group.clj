@@ -2,15 +2,15 @@
   (:require
     [clojure.spec.alpha :as s]))
 
-(def max-group-per-member 100)
+(def max-groups-per-user 100)
 
 (defn within-group-creation-limits?
   [{:keys [list-groups]} {:keys [founder-id]}]
-  (>= max-group-per-member (count (list-groups {:founder-id founder-id}))))
+  (>= max-groups-per-user (count (list-groups {:founder-id founder-id}))))
 
 (defn active-membership?
-  [{:keys [find-member-by-id]} {:keys [founder-id]}]
-  (not (nil? (find-member-by-id founder-id))))
+  [{:keys [find-user-by-id]} {:keys [founder-id]}]
+  (not (nil? (find-user-by-id founder-id))))
 
 (defn unique-name?
   [{:keys [list-groups]} group-creation]
@@ -18,7 +18,7 @@
 
 (def requirements
   [[active-membership? "User must have an active membership on GALT"]
-   [within-group-creation-limits? "Maximum number of groups per member reached"]
+   [within-group-creation-limits? "Maximum number of groups per user reached"]
    [unique-name? "There already is a group with that name"]])
 
 (defn validate-all

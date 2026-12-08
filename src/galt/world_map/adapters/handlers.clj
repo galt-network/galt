@@ -3,22 +3,21 @@
    [galt.core.adapters.view-models :as core-view-models]
    [galt.core.infrastructure.web.helpers :as web-helpers]
    [galt.core.views.layout :as layout]
-   [galt.members.domain.member-repository :as mr]
-   [galt.members.domain.user-repository :as ur]
+   [galt.users.domain.user-repository :as ur]
    [galt.world-map.adapters.placeables :as placeables]
    [galt.world-map.adapters.presentation :as presentation]
    [is.galt.globo.protocols :as protocols]
    [taoensso.telemere :as tel]))
 
 (defn wrap-globo-user-id
-  "Sets the globo user-id on the request from the GALT session:
-  member-id, else user-id, else a persistent anonymous id seeded into the
-  session so the outer wrap-session middleware persists it."
+  "Sets the globo user-id on the request from the GALT session: user-id,
+  else a persistent anonymous id seeded into the session so the outer
+  wrap-session middleware persists it."
   [handler]
   (fn [req]
     (let [session (:session req)
           anon-id (or (:globo-anon-id session) (str "anon-" (random-uuid)))
-          user-id (str (or (:member-id session) (:user-id session) anon-id))
+          user-id (str (or (:user-id session) anon-id))
           seeded? (nil? (:globo-anon-id session))
           req' (cond-> (assoc req :user-id user-id)
                  seeded? (assoc :session (assoc session :globo-anon-id anon-id)))
@@ -28,14 +27,12 @@
         resp))))
 
 (defn galt-user-name
-  "Display name for a GALT user-id: the member profile name when one
-   exists, else the generated user name. The user-id arrives as a string
-   (globo key form); it is parsed back to a UUID for the repository
-   lookups, since the DB id columns are uuid-typed."
-  [{:keys [user-repo member-repo]} user-id]
+  "Display name for a GALT user-id: the profile name when one exists. The
+   user-id arrives as a string (globo key form); it is parsed back to a UUID
+   for the repository lookup, since the DB id columns are uuid-typed."
+  [{:keys [user-repo]} user-id]
   (let [user-id (try (java.util.UUID/fromString user-id) (catch Exception _ nil))]
-    (or (some->> user-id (mr/find-member-by-id member-repo) :name)
-        (some->> user-id (ur/find-user-by-id user-repo) :name))))
+    (some->> user-id (ur/find-user-by-id user-repo) :name)))
 
 (defn wrap-globo-user-name
   "Seeds the user's GALT display name into globo storage so the

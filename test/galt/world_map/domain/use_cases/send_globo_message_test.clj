@@ -7,9 +7,9 @@
 
 (defn make-globo []
   (let [g (globo/create-globo {:mount-path "/world-map"})]
-    (protocols/update-user! (:storage g) "member-1"
-                            #(assoc % :id "member-1" :name "Me" :favorites []))
-    (protocols/add-user-connection! (:storage g) "member-1" "conn-1")
+    (protocols/update-user! (:storage g) "user-1"
+                            #(assoc % :id "user-1" :name "Me" :favorites []))
+    (protocols/add-user-connection! (:storage g) "user-1" "conn-1")
     (protocols/add-connection! (:connections g) "conn-1" :channel-1)
     g))
 
@@ -20,7 +20,7 @@
           result (with-redefs [org.httpkit.server/send! (fn [ch data & _] (swap! sent conj [ch data]) true)]
                    (uc/send-globo-message-use-case
                     {:globo g}
-                    {:type :new-message :user-id "member-1"
+                    {:type :new-message :user-id "user-1"
                      :content {:text "hello"}}))]
       (is (= [:ok true] result))
       (is (= 1 (count @sent)))))
@@ -38,7 +38,7 @@
     (let [g (make-globo)
           result (uc/send-globo-message-use-case
                   {:globo g}
-                  {:type :new-message :user-id "member-1"
+                  {:type :new-message :user-id "user-1"
                    :content {:text 42}})]
       (is (= :error (first result)))
       (is (some? (nth result 2))))))

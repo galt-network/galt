@@ -1,0 +1,2 @@
+{:lint-as {failjure.core/as-ok-> clojure.core/as->}
+ :linters {:unresolved-var {:exclude [clj-uuid/v7]}}}

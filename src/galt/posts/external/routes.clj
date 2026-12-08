@@ -10,12 +10,14 @@
     (rr/router
       [["/posts" {:id :posts
                   :name :posts
-                  :post (with-deps-layout handlers/create-post)
-                  :get (with-deps-layout handlers/list-posts)}]
+                  :post {:handler (with-deps-layout handlers/create-post)
+                          :min-role :user}
+                   :get (with-deps-layout handlers/list-posts)}]
        ["/posts/new" {:id :posts
                       :name :posts/new
                       :conflicting true
-                      :get (with-deps-layout handlers/new-post)}]
+                       :min-role :user
+                       :get (with-deps-layout handlers/new-post)}]
        ["/posts/:id"
         ["" {:id :posts
              :conflicting true
@@ -23,5 +25,7 @@
              :get (with-deps-layout handlers/show-post)}]
         ["/edit" {:id :posts
                   :name :posts.by-id/edit
-                  :get (with-deps-layout handlers/edit-post)
-                  :put (with-deps-layout handlers/update-post)}]]])))
+                  :get {:handler (with-deps-layout handlers/edit-post)
+                        :min-role :user}
+                  :put {:handler (with-deps-layout handlers/update-post)
+                         :min-role :user}}]]])))

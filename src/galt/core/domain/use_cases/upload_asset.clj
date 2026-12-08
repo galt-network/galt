@@ -54,11 +54,11 @@
           :public-prefix \"public\" :private-prefix \"private\"}
   command: {:file {:filename :content-type :size :tempfile}
             :visibility :public | :private
-            :owner-member-id uuid | nil :module string | nil}
+            :owner-user-id uuid | nil :module string | nil}
   Returns [:ok {:key ... :deduplicated? ... :asset ...} nil] or
   [:error nil [error-messages]]."
   [{:keys [asset-store asset-repo upload-config public-prefix private-prefix]} command]
-  (let [{:keys [file visibility owner-member-id module]} command
+  (let [{:keys [file visibility owner-user-id module]} command
         {:keys [filename content-type]} file
         size (file-size file)
         max-bytes (when (contains? content-type->ext content-type)
@@ -94,6 +94,6 @@
                                     :original-filename filename
                                     :storage-key key
                                     :visibility (name visibility)
-                                    :owner-member-id owner-member-id
+                                    :owner-user-id owner-user-id
                                     :module module})]
               [:ok {:key key :deduplicated? false :asset asset} nil])))))))

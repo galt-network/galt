@@ -20,7 +20,7 @@
      [:span.tag (:type event)]]
     [:div.mx-3
      [:time "Created " (relative-with-short (:created-at event))]
-     " by " [:a {:href (str "/members/" (:author-id event))} (:author event)]]]])
+     " by " [:a {:href (str "/users/" (:author-id event))} (:author event)]]]])
 
 (defn present
   [model]

@@ -1,6 +1,6 @@
 (ns galt.posts.adapters.presentation.list-posts
   (:require
-    [galt.core.adapters.time-helpers :as th :refer [relative-with-short]]))
+    [galt.core.adapters.time-helpers :as th]))
 
 (defn post-card
   [post]
@@ -18,7 +18,7 @@
       [:i.fas.fa-clock {:style {:margin-right "0.5em"}}]
       (th/long-format-with-time (:publish-at post))]]
     [:div.mx-3
-     "By " [:a {:href (str "/members/" (:author-id post))} (:author post)]]]])
+     "By " [:a {:href (str "/users/" (:author-id post))} (:author post)]]]])
 
 (defn present
   [model]

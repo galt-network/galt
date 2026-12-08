@@ -126,27 +126,29 @@
                         ["h-16" "md:h-20" "flex" "items-center" "justify-between" "gap-4"])}
     [:div {:class ["flex" "items-center" "gap-6" "lg:gap-8"]}
      (brand)
-     (into [:nav {:class ["hidden" "md:flex" "items-center" "gap-6" "lg:gap-7"]}]
-           (map (partial nav-link model) (nav-items model)))]
+     (when-not (:auth? model)
+       (into [:nav {:class ["hidden" "md:flex" "items-center" "gap-6" "lg:gap-7"]}]
+             (map (partial nav-link model) (nav-items model))))]
     [:div {:class ["flex" "items-center" "gap-3" "shrink-0"]}
      (theme-toggle)
-     [:a {:class ["group" "flex" "items-center" "gap-2" "shrink-0"]
-          :href (-> model :user :href)
-          :title (-> model :user :name)}
-      [:span {:class ["w-9" "h-9" "rounded-full" "shrink-0" "overflow-hidden"
-                      "bg-surface-container" "border" "border-border-gold/30"
-                      "flex" "items-center" "justify-center"
-                      "shadow-[0_0_10px_rgba(245,194,66,0.15)]"
-                      "group-hover:border-primary/60" "group-hover:scale-105"
-                      "transition-all"]}
-       (if (-> model :user :placeholder?)
-         (icon ["text-[18px]" "text-primary-fixed"] "person")
-         [:img {:class ["w-full" "h-full" "object-cover"]
-                :src (-> model :user :avatar)
-                :alt ""}])]
-      [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
-                      "text-text-primary"]}
-       (-> model :user :name)]]]]])
+     (when-not (:auth? model)
+       [:a {:class ["group" "flex" "items-center" "gap-2" "shrink-0"]
+            :href (-> model :user :href)
+            :title (-> model :user :name)}
+        [:span {:class ["w-9" "h-9" "rounded-full" "shrink-0" "overflow-hidden"
+                        "bg-surface-container" "border" "border-border-gold/30"
+                        "flex" "items-center" "justify-center"
+                        "shadow-[0_0_10px_rgba(245,194,66,0.15)]"
+                        "group-hover:border-primary/60" "group-hover:scale-105"
+                        "transition-all"]}
+         (if (-> model :user :placeholder?)
+           (icon ["text-[18px]" "text-primary-fixed"] "person")
+           [:img {:class ["w-full" "h-full" "object-cover"]
+                  :src (-> model :user :avatar)
+                  :alt ""}])]
+        [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
+                        "text-text-primary"]}
+         (-> model :user :name)]])]]])
 
 (defn- tab
   [model {:keys [title href tab-icon] :as item}]
@@ -230,6 +232,6 @@
     (header model)
     (content (:content model))
     (toast)
-    (tab-bar model)
-    (footer)
+    (when-not (:auth? model) (tab-bar model))
+    (when-not (:auth? model) (footer))
     [:script (hu/raw-string "(function(){var b=document.querySelector('[data-theme-toggle]');if(!b)return;function s(){var l=document.documentElement.classList.contains('light');b.setAttribute('aria-pressed',String(l));b.setAttribute('aria-label',l?'Switch to dark theme':'Switch to light theme');b.querySelector('.material-symbols-outlined').textContent=l?'light_mode':'dark_mode';b.querySelector('[data-theme-label]').textContent=l?'Light':'Dark'}s();b.addEventListener('click',function(){var r=document.documentElement,l=r.classList.contains('light');r.classList.toggle('light',!l);r.classList.toggle('dark',l);try{localStorage.setItem('galt-theme',l?'dark':'light')}catch(e){}s()})})()")]]])

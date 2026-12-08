@@ -12,19 +12,21 @@
                    :name :groups
                    :get (with-deps-layout groups/list-groups)
                    :post {:handler (with-deps-layout groups/create-group)
-                          :min-role :member}}]
+                          :min-role :user}}]
        ["/groups/new" {:id :groups
                        :name :groups/new
                        :conflicting true
                        :get (with-deps-layout groups/new-group)
-                       :min-role :member}]
+                       :min-role :user}]
        ["/groups/:id" {:id :groups
                        :name :groups/by-id
                        :conflicting true
                        :get {:handler (with-deps-layout groups/show-group)}
-                       :put (with-deps-layout groups/update-group)
-                       :delete (with-deps-layout groups/delete-group)}]
+                       :put {:handler (with-deps-layout groups/update-group)
+                              :min-role :user}
+                        :delete {:handler (with-deps-layout groups/delete-group)
+                                 :min-role :user}}]
        ["/groups/:id/edit" {:id :groups
                             :name :groups/edit-group
-                            :min-role :member
+                            :min-role :user
                             :get (with-deps-layout groups/edit-group)}]])))

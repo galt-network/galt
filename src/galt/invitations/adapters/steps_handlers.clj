@@ -1,11 +1,7 @@
 (ns galt.invitations.adapters.steps-handlers
   (:require
    [clojure.string :as str]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
-   [galt.core.adapters.sse-helpers :refer [with-sse]]
-   [galt.core.infrastructure.web.helpers :refer [->json read-json]]
-   [galt.core.views.components :refer [message]]
-   [galt.core.views.datastar-helpers :refer [d*-backend-action]]
+   [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.invitations.adapters.presentation.steps :as steps]))
 
 (defn steps-model [current-step href-for-step]
@@ -36,55 +32,18 @@
     {:status 200 :body (-> model steps/start layout render)}))
 
 (defn show-login
-  [{:keys [render start-lnurl-login-use-case layout link-for-route]} req]
-  (let [invitation-id (get-in req [:path-params :id])
-        steps (steps-model :invitations.steps/login (partial href-for-step link-for-route invitation-id))
-        session-id (get-in req [:cookies "ring-session" :value])
-        callback-path (link-for-route :invitations.steps/lnurl-callback {:id invitation-id})
-        [status lnurl] (start-lnurl-login-use-case {:session-id session-id
-                                                    :callback-path callback-path})
-        status-url (link-for-route :invitations.steps/login-status {:id invitation-id})
-        model {:steps steps
-               :lnurl lnurl
-               :status-poll-action (d*-backend-action status-url)}]
-    {:status 200 :body (-> model steps/login layout render)}))
-
-(defn login-status
-  [{:keys [watch-lnurl-login-use-case link-for-route]} req]
-  (let [invitation-id (get-in req [:path-params :id])
-        [status result] (watch-lnurl-login-use-case {:session-id (:session/key req)})
-        login-status (:status result)
-        result-message (:message result)
-        next-step-url (link-for-route :invitations.steps/payment {:id invitation-id})]
-    (with-sse req
-      (fn [send!]
-        (case login-status
-          :logged-in
-          (send! :html (steps/login-area (steps/login-success {:next-step next-step-url})))
-          :expired
-          (send! :html (steps/login-area (message {:title (name login-status)
-                                                   :content result-message
-                                                   :type :error}))))))))
-
-(defn lnurl-callback
-  [{:keys [complete-lnurl-login-use-case]} req]
-  (let [params (:params req)
-        command {:challenge (:k1 params)
-                 :signed-challenge (:sig params)
-                 :user-pub-key (:key params)
-                 :session-id (:galt-session-id params)}
-        [status result] (complete-lnurl-login-use-case command)]
-    (case status
-      :ok {:status 200 :body (->json {:status "OK"})}
-      :error {:status 200 :body (->json {:status "ERROR" :reason result})})))
-
+  [{:keys [link-for-route]} req]
+  (let [payment (href-for-step link-for-route (get-in req [:path-params :id]) :invitations.steps/payment)]
+    {:status 302
+     :headers {"Location" (if (get-in req [:session :user-id])
+                            payment
+                            (add-query-params "/login/lightning" {:return_to payment}))}}))
 
 (defn show-payment
-  [{:keys [layout render]} req]
+  [{:keys [layout render]} _req]
   (let [model {}]
-  {:status 200 :body (-> model steps/payment layout render)}))
+   {:status 200 :body (-> model steps/payment layout render)}))
 
 (defn show-complete
-  [deps req]
+  [_deps _req]
   {:status 200 :body "Complete"})
-

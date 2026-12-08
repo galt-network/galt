@@ -39,7 +39,7 @@
          vec)))
 
 (defn move-order
-  [params move order]
+  [move order]
   (let [[id direction] (str/split (str move) #":")
         id (parse-uuid (str id))
         index (.indexOf ^java.util.List order id)
@@ -79,7 +79,7 @@
   (let [module (parse-form params)
         lesson-ids (-> params
                        (ordered-ids :lesson-ids :lesson-order)
-                       (cond-> (:move params) (move-order (:move params))))]
+                       (cond->> (:move params) (move-order (:move params))))]
     (finish (validate module)
             #(do (mr/update-module module-repo id (assoc module :publish-at publish-at) lesson-ids)
                  (assoc module :id id :lesson-ids lesson-ids)))))
@@ -96,7 +96,7 @@
   (let [curriculum (parse-form params)
         module-ids (-> params
                        (ordered-ids :module-ids :module-order)
-                       (cond-> (:move params) (move-order (:move params))))]
+                       (cond->> (:move params) (move-order (:move params))))]
     (finish (validate curriculum)
             #(do (cr/update-curriculum curriculum-repo id (assoc curriculum :publish-at publish-at) module-ids)
                 (assoc curriculum :id id :module-ids module-ids)))))

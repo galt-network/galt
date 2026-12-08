@@ -10,9 +10,9 @@
   {:posts/id defaults
    :posts/title defaults
    :posts/content defaults
-   :members/author defaults
-   :members/author_avatar defaults
-   :members/author_id defaults
+   :users/author defaults
+   :users/author_avatar defaults
+   :users/author_id defaults
    :posts/target_type defaults
    :posts/target_id defaults
    :posts/comment_policy defaults
@@ -28,12 +28,12 @@
 
   (get-post [_ post-id]
     (some->> {:select [:posts.*
-                          [:members.name :author]
-                          [:members.avatar :author-avatar]
-                          [:members.id :author-id]
-                          [:members.slug :author-slug]]
+                          [:users.name :author]
+                          [:users.avatar :author-avatar]
+                          [:users.id :author-id]
+                          [:users.slug :author-slug]]
               :from [:posts]
-              :join [:members [:= :members.id :posts.author-id]]
+              :join [:users [:= :users.id :posts.author-id]]
               :where [:= :posts.id post-id]}
              (query-one db-access ,,,)
              (transform-row post-spec ,,,)))
@@ -49,12 +49,12 @@
 
   (list-posts [_ {:keys [group-id limit offset from-date to-date] :or {limit 10 offset 0}}]
     (let [base-q {:select [:posts.*
-                          [:members.name :author]
-                          [:members.avatar :author-avatar]
-                          [:members.id :author-id]
-                          [:members.slug :author-slug]]
+                          [:users.name :author]
+                          [:users.avatar :author-avatar]
+                          [:users.id :author-id]
+                          [:users.slug :author-slug]]
                  :from [:posts]
-                 :join [:members [:= :members.id :posts.author-id]]
+                 :join [:users [:= :users.id :posts.author-id]]
                  :where [:and [:= 1 1]]
                  :limit limit
                  :offset offset
@@ -72,12 +72,12 @@
 
   (list-recent-posts [_ {:keys [limit] :or {limit 5}}]
     (->> {:select [:posts.*
-                   [:members.name :author]
-                   [:members.avatar :author-avatar]
-                   [:members.id :author-id]
-                   [:members.slug :author-slug]]
+                   [:users.name :author]
+                   [:users.avatar :author-avatar]
+                   [:users.id :author-id]
+                   [:users.slug :author-slug]]
           :from [:posts]
-          :join [:members [:= :members.id :posts.author-id]]
+          :join [:users [:= :users.id :posts.author-id]]
           :where [:= :posts.hidden false]
           :order-by [[:posts.created-at :desc]]
           :limit limit}

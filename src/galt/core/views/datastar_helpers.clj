@@ -63,6 +63,5 @@
 
 (comment
   (d*-backend-action "/end/of/the-world" :post {:windows 95 :name "unknown thing"})
-  (require '[galt.core.infrastructure.web.helpers :refer [->json]])
-  (js-literal {:filter-signals {:exclude-things "/files/"}})
+    (js-literal {:filter-signals {:exclude-things "/files/"}})
   (d*-backend-action "/geocoding/search-cities" :get {:id "el.value"} {:filter-signals {:exclude "/files/"}}))
