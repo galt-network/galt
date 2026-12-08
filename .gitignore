@@ -13,3 +13,4 @@ data/countries-states-cities-database/
 node_modules
 .cpcache
 resources/public/css/tailwind.css
+.clj-kondo/.cache
