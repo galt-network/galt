@@ -80,6 +80,7 @@
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
+   [galt.learn.domain.use-cases.recent-published-lessons :refer [recent-published-lessons-use-case]]
    [galt.users.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
    [galt.payments.domain.payment-gateway :as pg]
@@ -627,6 +628,15 @@
                        :clock (fn [] (java.time.LocalDateTime/now))}))
            :config
            {:map-points-repo (ds/ref [:storage :map-points])}}
+
+     :recent-published-lessons-use-case
+     #::ds{:start
+           (fn [{{:keys [lesson-repo]} ::ds/config}]
+             (partial recent-published-lessons-use-case
+                      {:lesson-repo lesson-repo
+                       :clock (fn [] (java.time.LocalDateTime/now))}))
+           :config
+           {:lesson-repo (ds/ref [:storage :lesson])}}
 
      :upload-asset-use-case
      #::ds{:start
