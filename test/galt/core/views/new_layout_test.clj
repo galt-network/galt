@@ -124,6 +124,11 @@
   (let [html (render anonymous-user)]
     (is (str/includes? html (str "© " (java.time.Year/now))))))
 
+(deftest new-shell-pages-open-exactly-one-live-connection
+  (let [html (render anonymous-user)]
+    (is (= 1 (count (re-seq #"/live-sse" html))))
+    (is (re-find #"data-init=\"@get\([^)]*/live-sse[^)]*\)\"" html))))
+
 (deftest old-page-shell-is-deleted
   (doseq [var-name ['main-layout 'app-container 'history-js]]
     (is (nil? (ns-resolve 'galt.core.views.layout var-name)))))

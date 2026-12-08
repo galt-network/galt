@@ -295,7 +295,8 @@
               :src assets/datastar-bundle-url}]]
    [:body {:class ["bg-canvas-base" "text-on-surface" "font-body-md" "text-body-md"
                    "min-h-screen" "flex" "flex-col" "selection:bg-primary"
-                   "selection:text-canvas-base"]}
+                   "selection:text-canvas-base"]
+           :data-init "@get('/live-sse')"}
     (header model)
     (content (:content model))
     (toast)

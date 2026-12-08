@@ -72,7 +72,8 @@
       (is (str/includes? body "is.galt.globo.ui.init"))
       (is (str/includes? body "/assets/js/world-map.js"))
       (is (str/includes? body "globo-api-base-url"))
-      (is (not (str/includes? body "footer"))))))
+      (is (not (str/includes? body "footer")))
+      (is (not (str/includes? body "/live-sse"))))))
 
 (deftest old-navbar-lists-only-ready-pages-test
   (let [body (:body ((test-handler (test-deps {})) (->req :get "/world-map")))]
