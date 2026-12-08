@@ -13,6 +13,12 @@
     [ring.middleware.multipart-params :refer [wrap-multipart-params]]
     ))
 
+(defn- wrap-asset-cache
+  [handler]
+  (fn [req]
+    (when-let [response (handler req)]
+      (assoc-in response [:headers "Cache-Control"] "public, max-age=86400"))))
+
 (defn router
   [deps]
   (let [with-layout (:with-layout deps)
@@ -26,7 +32,7 @@
                            :headers {"content-type" "text/plain"}
                            :body "ok"})}]
        ["/" {:id :home
-             :get (with-deps-layout core-handlers/view-landing)}]
+             :get (with-deps-new-layout core-handlers/view-landing)}]
        ["/about" {:id :about
                   :name :about
                   :get (with-deps-new-layout core-handlers/view-about)}]
@@ -47,7 +53,8 @@
                                   (wrap-cors ,,,
                                             :access-control-allow-origin #".*"
                                             :access-control-allow-methods [:get])
-                                  (wrap-content-type ,,, {:mime-types {"cljs" "application/x-scittle"}}))}]])))
+                                  (wrap-content-type ,,, {:mime-types {"cljs" "application/x-scittle"}})
+                                  (wrap-asset-cache ,,,))}]])))
 
 (defn handler
   [session-store router {:keys [max-upload-bytes root-url find-user-by-id]}]

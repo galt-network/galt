@@ -1,17 +1,22 @@
 (ns galt.core.infrastructure.web.routes-test
-  (:require [clojure.string :as str]
+  (:require [charred.api :as charred]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [clojure.walk]
             [galt.connect.domain.search-repository :as search-repo]
             [galt.connect.external.routes :as connect-routes]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as sut]
+            [galt.design.routes :as design-routes]
             [galt.events.domain.event-repository :as er]
             [galt.events.external.routes :as event-routes]
             [galt.groups.external.routes :as group-routes]
+            [galt.locations.domain.location-repository :as lr]
             [galt.posts.domain.post-repository :as pr]
             [galt.posts.external.routes :as post-routes]
             [galt.users.domain.user-repository :as ur]
             [galt.users.external.routes :as user-routes]
+            [reitit.core]
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock]))
@@ -27,7 +32,8 @@
    :asset-url identity
    :render web-helpers/render-html
    :with-layout (fn [_deps h] h)
-   :with-new-layout web-helpers/with-new-layout})
+   :with-new-layout web-helpers/with-new-layout
+   :map-points-use-case (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])})
 
 (defn- page
   [path session]
@@ -101,7 +107,8 @@
     (is (str/includes? body "aria-label=\"Mobile Navigation\""))
     (is (str/includes? body "href=\"/about\""))
     (is (str/includes? body "Who is behind it"))
-    (is (str/includes? body "Get in touch"))))
+    (is (str/includes? body "Get in touch"))
+    (is (not (str/includes? body "/assets/js/galt-maps.js")))))
 
 (deftest about-page-marks-about-active
   (let [active (re-seq #"(?s)<a [^>]*aria-current=\"page\"[^>]*>" (:body (page "/about" nil)))]
@@ -153,3 +160,122 @@
     (let [{:keys [status body]} (shell-page path nil)]
       (is (= 200 status) path)
       (is (str/includes? body "aria-label=\"Mobile Navigation\"") path))))
+
+(defn- attribute
+  [html attribute-name]
+  (some-> (re-find (re-pattern (str attribute-name "=\"([^\"]*)\"")) html)
+          second
+          (str/replace "&quot;" "\"")
+          (str/replace "&amp;" "&")
+          (str/replace "&#39;" "'")))
+
+(defn- signals
+  [html]
+  (some-> (attribute html "data-signals")
+          charred/read-json
+          clojure.walk/keywordize-keys))
+
+(defn- landing
+  [map-points-use-case]
+  (let [deps (assoc deps :map-points-use-case map-points-use-case)
+        handler (sut/handler (memory/memory-store) (sut/router deps) {})]
+    (handler (mock/request :get "/"))))
+
+(def ^:private headline
+  "Coordinate locally. Learn sovereignly. Build without permission.")
+
+(def ^:private lead
+  "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
+
+(deftest landing-page-is-public-and-uses-the-new-shell
+  (let [{:keys [status body] :as response} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))]
+    (is (= 200 status))
+    (is (str/starts-with? body "<html class=\"dark\" lang=\"en\">"))
+    (is (str/includes? body "<title>GALT — Global Alliance for Libertarian Transformation</title>"))
+    (is (not (str/includes? body "| Galt</title>")))
+    (is (= 1 (count (re-seq #"<meta [^>]*name=\"description\"" body))))
+    (is (str/includes? body "galt.is • Global Alliance for Libertarian Transformation"))
+    (is (str/includes? body headline))
+    (is (str/includes? body lead))
+    (is (str/includes? body "Explore Map"))
+    (is (str/includes? body "Browse Lessons"))
+    (is (str/includes? body "Not a social feed • Keep Signal, Telegram, or Nostr • Founding phase"))
+    (is (str/includes? body "GALT map"))
+    (is (str/includes? body "Liberty Signals"))
+    (is (str/includes? body "Interactive 3D Atlas"))
+    (is (str/includes? body "Self-governed local circles"))
+    (is (str/includes? body "/assets/js/galt-maps.js"))
+    (is (str/includes? body "window.GaltMaps.initGlobe(el)"))
+    (is (str/includes? body "window.GaltMaps.setPoints($mapPoints)"))
+    (is (str/includes? body "window.GaltMaps.setArcs($mapArcs)"))
+    (is (not (str/includes? body "bulma")))
+    (is (not (str/includes? body "Find your people")))
+    (is (not (str/includes? body "og:")))
+    (is (not (str/includes? body "Search curriculum")))
+    (is (not (str/includes? body "aria-current=\"page\"")))
+    (is (= [] (:mapPoints (signals body))))
+    (is (= [] (:mapArcs (signals body))))))
+
+(deftest landing-page-carries-real-map-points-and-links
+  (let [city-a {:id 1 :label "Tartu" :lat 58.38 :lng 26.72 :count 3 :rank 1}
+        city-b {:id 2 :label "Tallinn" :lat 59.44 :lng 24.75 :count 1 :rank 2}
+        country {:code "EE" :label "Estonia" :lat 58.6 :lng 25.0 :count 2}
+        event {:id #uuid "01900000-0000-7000-8000-000000000001"
+               :title "Tartu Salon"
+               :lat 58.37 :lng 26.73
+               :start-time (java.time.LocalDateTime/of 2026 12 9 18 0)
+               :end-time nil}
+        arcs [{:start-lat 58.38 :start-lng 26.72 :end-lat 59.44 :end-lng 24.75}]
+        {:keys [status body]} (landing (fn [] [:ok {:cities [city-a city-b]
+                                                    :countries [country]
+                                                    :events [event]
+                                                    :arcs arcs}]))
+        page-signals (signals body)]
+    (is (= 200 status))
+    (is (= [{:id "city-1" :kind "city" :lat 58.38 :lng 26.72 :label "Tartu"
+             :href "/connect?lat=58.38&lng=26.72&label=Tartu"}
+            {:id "city-2" :kind "city" :lat 59.44 :lng 24.75 :label "Tallinn"
+             :href "/connect?lat=59.44&lng=24.75&label=Tallinn"}
+            {:id "country-EE" :kind "city" :lat 58.6 :lng 25.0 :label "Estonia"
+             :href "/connect?lat=58.6&lng=25.0&label=Estonia"}
+            {:id "event-01900000-0000-7000-8000-000000000001" :kind "event"
+             :lat 58.37 :lng 26.73 :label "Tartu Salon"
+             :href "/events/01900000-0000-7000-8000-000000000001"}]
+           (:mapPoints page-signals)))
+    (is (= arcs (:mapArcs page-signals)))
+    (is (every? #(= #{:id :kind :lat :lng :label :href} (set (keys %)))
+                (:mapPoints page-signals)))))
+
+(deftest assets-are-cached-for-a-day
+  (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
+        response (handler (mock/request :get "/assets/css/style.css"))]
+    (is (= 200 (:status response)))
+    (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))))
+
+(deftest maps-helper-pins-globe-gl-and-can-fall-back
+  (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
+        response (handler (mock/request :get "/assets/js/galt-maps.js"))
+        body (slurp (:body response))]
+    (is (= 200 (:status response)))
+    (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))
+    (is (str/includes? body "https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js"))
+    (is (str/includes? body "sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT"))
+    (is (str/includes? body "crossOrigin = \"anonymous\""))
+    (is (str/includes? body "window.addEventListener(\"load\""))
+    (is (str/includes? body "window.GaltMaps"))
+    (is (str/includes? body "initGlobe"))
+    (is (str/includes? body "setPoints"))
+    (is (str/includes? body "setArcs"))
+    (is (str/includes? body "controls.enableZoom = false"))
+    (is (str/includes? body "(prefers-reduced-motion: reduce)"))
+    (is (str/includes? body "Interactive 3D Atlas"))))
+
+(deftest design-landing-preview-is-gone-and-group-previews-remain
+  (let [deps (assoc (shell-deps nil)
+                    :location-repo (reify lr/LocationRepository
+                                     (all-countries [_] [])))
+        router (sut/merge-routers (sut/router deps)
+                                  (design-routes/router deps))]
+    (is (nil? (reitit.core/match-by-path router "/design/landing")))
+    (is (some? (reitit.core/match-by-path router "/design/edit-group")))
+    (is (some? (reitit.core/match-by-path router "/design/show-group")))))

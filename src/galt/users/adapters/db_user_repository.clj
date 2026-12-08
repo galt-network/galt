@@ -113,13 +113,7 @@
     (fuzzy-find-user* db-access s nil))
 
   (fuzzy-find-user [_ s group-id]
-    (fuzzy-find-user* db-access s group-id))
-
-  (count-users [_]
-    (->> {:select [[:%count.*]] :from [:users]}
-         (query db-access ,,,)
-         (first ,,,)
-         :count)))
+    (fuzzy-find-user* db-access s group-id)))
 
 (defn new-db-user-repository [db-access]
   (DbUserRepository. db-access))
