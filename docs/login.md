@@ -21,8 +21,8 @@ a new User is created on the first successful login.
    `{"event": ...}` to `/login/nostr/verify`. The server verifies the proof,
    creates the User and links the key as an Identity on first login.
 4. The browser opens `GET /login/success`, which completes the login and rotates
-   the session. A new User is sent to `/users/me/edit?return_to=<target>`, an
-   existing User sees the success page and continues to the target.
+   the session. Every User sees the success page; a new User's Continue goes to
+   `/users/me/edit?return_to=<target>`, an existing User's goes to the target.
 
 A User has at most one Lightning and one Nostr Identity and can link or unlink
 them at `/users/me/identities`. The last Identity cannot be unlinked.
