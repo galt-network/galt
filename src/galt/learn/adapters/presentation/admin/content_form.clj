@@ -54,7 +54,7 @@
          (badge (if (nil? publish-at) :draft :published))])]]))
 
 (defn present
-  [{:keys [kind item errors saved? mode root-url] :as model}]
+  [{:keys [kind item errors saved? mode] :as model}]
   (let [module? (= kind :module)
         noun (if module? "Module" "Curriculum")
         title (str (if (= mode :new) "New " (str "Edit " noun ": ")) (if (= mode :new) noun (:title item)))

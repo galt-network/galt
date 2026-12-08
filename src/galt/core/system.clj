@@ -73,7 +73,6 @@
    [galt.posts.domain.post-repository :as po-re]
    [galt.events.domain.event-repository :as er]
    [galt.posts.adapters.db-post-repository :refer [new-db-post-repository]]
-   [galt.comments.domain.comment-repository :as cr]
    [galt.comments.adapters.db-comment-repository :refer [new-db-comment-repository]]
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
@@ -800,8 +799,8 @@
                     learn-router (get-in config [:learn/routes])
                     auth-router (get-in config [:auth/routes])
                    route-deps (get-in config [:route-deps])
-                   core-router (core.routes/router route-deps)]
-               (let [router (core.routes/merge-routers
+                   core-router (core.routes/router route-deps)
+                   router (core.routes/merge-routers
                              users-router
                              groups-router
                              locations-router
@@ -816,8 +815,8 @@
                              connect-router
                               learn-router
                               auth-router)]
-                 (reset! router-atom router)
-                  router)))
+               (reset! router-atom router)
+               router))
            :config
            {:route-deps (ds/ref [:app :route-deps])
             :users/routes (ds/ref [:app :users/routes])

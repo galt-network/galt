@@ -67,7 +67,7 @@
       (future (async/<!! stop-ch)))))
 
 (comment
-  (require '[galt.groups.domain.group-repository :refer [list-groups find-groups-by-user]])
+  (require '[galt.groups.domain.group-repository :refer [find-groups-by-user]])
   (def repo (get-in @running-system [:donut.system/instances :storage :group]))
   (find-groups-by-user repo 42)
   (get-in @running-system [:donut.system/instances :use-cases])

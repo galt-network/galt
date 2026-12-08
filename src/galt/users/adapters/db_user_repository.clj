@@ -9,7 +9,7 @@
    [galt.core.infrastructure.name-generator :as name-generator]
    [galt.users.domain.entities.user :as user]
    [galt.users.domain.user-repository :refer [UserRepository]]
-   [honey.sql.helpers :refer [where limit]]))
+   [honey.sql.helpers :refer [where]]))
 
 (def user-spec
   {:users/id defaults

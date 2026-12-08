@@ -58,8 +58,7 @@
 
 (defn send! [sse type data & [extra]]
   (case type
-    :html (do
-            (send-html sse data extra))
+    :html (send-html sse data extra)
     :to-url (d*/execute-script! sse (str "window.location.href = '" data "';"))
     :signals (send-signals sse data)
     :js (d*/execute-script! sse data)

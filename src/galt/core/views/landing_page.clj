@@ -71,7 +71,7 @@
       [:p [:a {:href events-href} "Browse all events →"]])]])
 
 (defn about-section
-  [model]
+  [_model]
   [:section.section {:id "about"}
    [:div.container
     [:div.columns

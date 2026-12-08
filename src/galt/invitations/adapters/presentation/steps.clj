@@ -42,7 +42,6 @@
    [:a.button.is-medium.is-primary {:href (:next-step model)} "Go to next step"]])
 
 (defn payment
-  [model]
-  (let []
-    [:div
-     (qr-code-img "Nothing here")]))
+  [_model]
+  [:div
+   (qr-code-img "Nothing here")])

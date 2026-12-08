@@ -340,7 +340,7 @@
 
       :else
       (let [[timing publish-at publish-errors] (publish-at-for (:publish-at existing) params)
-            [status item errors] (if (= :ok timing)
+            [status _item errors] (if (= :ok timing)
                                    (update deps id (merge params (media-command deps params)) publish-at)
                                    [:error nil publish-errors])]
         (if (= :ok status)

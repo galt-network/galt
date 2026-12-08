@@ -4,12 +4,10 @@
     [clojure.java.io :as io]
     [clojure.string :as str]
     [ring.util.response]
-    [galt.core.domain.asset-store :refer [AssetStore put-object get-object
-                                          get-content-response delete-object
-                                          presign-url list-objects]])
+    [galt.core.domain.asset-store :refer [AssetStore]])
   (:import
-    [java.io File FileInputStream]
-    [java.nio.file Files Path]))
+    [java.io FileInputStream]
+    [java.nio.file Files]))
 
 (defrecord DiskAssetStore [storage-root root-url]
   AssetStore
@@ -27,7 +25,7 @@
     (ring.util.response/file-response key {:root storage-root}))
   (delete-object [_ key]
     (Files/deleteIfExists (.toPath (io/file storage-root key))))
-  (presign-url [_ key expires-in-seconds]
+  (presign-url [_ key _expires-in-seconds]
     (str root-url "/files/" key))
   (list-objects [_ prefix]
     (let [root (.toPath (io/file storage-root))

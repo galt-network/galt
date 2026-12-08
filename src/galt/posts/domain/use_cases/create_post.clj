@@ -1,7 +1,7 @@
 (ns galt.posts.domain.use-cases.create-post
   (:require
     [clojure.spec.alpha :as s]
-    [clojure.spec.test.alpha :as st]))
+    ))
 
 (defn between [min max v]
   (<= min v max))

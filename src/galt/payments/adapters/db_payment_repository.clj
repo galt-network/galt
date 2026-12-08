@@ -3,7 +3,7 @@
    [galt.core.adapters.db-access :refer [query query-one]]
    [galt.core.adapters.db-result-transformations :refer [transform-row defaults ->local-date-time]]
    [galt.payments.domain.payment-repository :refer [PaymentRepository] :as pr]
-   [galt.payments.domain.entities.membership-payment :refer [map->MembershipPayment]]))
+   ))
 
 (def invoice-spec
   {:invoices/id defaults

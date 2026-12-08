@@ -1,6 +1,6 @@
 (ns galt.posts.adapters.presentation.list-posts
   (:require
-    [galt.core.adapters.time-helpers :as th :refer [relative-with-short]]))
+    [galt.core.adapters.time-helpers :as th]))
 
 (defn post-card
   [post]

@@ -4,7 +4,6 @@
    [galt.core.adapters.db-access :as db-access]
    [galt.core.infrastructure.name-generator :as name-generator]
    [galt.locations.domain.location-repository :as lr]
-   [galt.core.adapters.time-helpers :as th]
    [java-time.api :as jt]
    [galt.users.domain.user-repository :as ur]
    [galt.events.domain.event-repository :as er]

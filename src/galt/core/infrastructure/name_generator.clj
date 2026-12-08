@@ -68,7 +68,7 @@
   Example: (generate \"abcde12345\") ; => Left Love"
   ([input] (generate names-db input))
   ([db input]
-    (when nil? @db (reset! db (pre-populate-db)))
+    (when (nil? @db) (reset! db (pre-populate-db)))
     (generate-username @db input)))
 
 (comment

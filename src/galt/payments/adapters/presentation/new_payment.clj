@@ -19,7 +19,7 @@
    [:a.button {:href (:return-to model)} "Return to your previous page"]])
 
 (defn show-invoice-expired
-  [model]
+  [_model]
   [:div#payment-container
    [:h1.title.is-1 "Invoice expired"]])
 

@@ -1,7 +1,6 @@
 (ns galt.invitations.adapters.steps-handlers
   (:require
    [clojure.string :as str]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.invitations.adapters.presentation.steps :as steps]))
 
@@ -41,10 +40,10 @@
                             (add-query-params "/login/lightning" {:return_to payment}))}}))
 
 (defn show-payment
-  [{:keys [layout render]} req]
+  [{:keys [layout render]} _req]
   (let [model {}]
    {:status 200 :body (-> model steps/payment layout render)}))
 
 (defn show-complete
-  [deps req]
+  [_deps _req]
   {:status 200 :body "Complete"})

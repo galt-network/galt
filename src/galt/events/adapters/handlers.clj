@@ -1,9 +1,7 @@
 (ns galt.events.adapters.handlers
   (:require
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
-   [galt.comments.domain.entities.comment :refer [nest-comments]]
    [galt.events.adapters.presentation.list-events :as presentation.list-events]
    [galt.events.adapters.presentation.new-event :as presentation.new-event]
    [galt.events.adapters.presentation.show-event :as presentation.show-event]
@@ -14,7 +12,7 @@
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 
 (defn new-event
-  [{:keys [render layout]} req]
+  [{:keys [render layout]} _req]
   {:status http-status/ok :body (-> {} presentation.new-event/present layout render)})
 
 (defn create
@@ -30,7 +28,7 @@
                        :location-id (when (seq (:location-id params)) (:location-id params))
                        :type (:type params)}
                 publish-at (assoc :publish-at publish-at))
-        [status result] (add-event-use-case {:event event})
+        [_status _result] (add-event-use-case {:event event})
         events (er/list-events event-repo {})]
     {:status http-status/created :body (-> {:events events} presentation.list-events/present layout render)}))
 
@@ -52,7 +50,7 @@
               [start-time end-time] (th/period-range (keyword (:period signals)))
               type (:type signals)
               command {:limit limit :offset offset :from-date start-time :to-date end-time :type type}
-              [status result] (list-events-use-case command)
+              [_status result] (list-events-use-case command)
               model (map (fn [e] (-> (add-event-links deps e) (update :author-avatar asset-url)))
                           result)]
           (send! :html (map presentation.list-events/event-card model) {:selector "#event-cards"
@@ -61,7 +59,7 @@
     (let [limit 5
           offset 0
           [start-time end-time] (th/period-range :all)
-          [status result] (list-events-use-case {:limit limit
+          [_status result] (list-events-use-case {:limit limit
                                                  :offset offset
                                                  :from-date start-time
                                                  :to-date end-time})

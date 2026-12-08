@@ -1,7 +1,6 @@
 (ns galt.core.adapters.handlers
   (:require
    [clojure.string :as str]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.infrastructure.web.sse-connection-store :refer [add-connection
                                                                remove-connection]]
@@ -86,7 +85,7 @@
         {:status 400 :body {:errors errors}}))))
 
 (defn datastar-sse
-  [deps req]
+  [_deps req]
   (let [session-id (get-in req [:cookies "ring-session" :value])
         connection-id (or (get-in req [:query-params "connection-id"]) session-id)]
     (->sse-response

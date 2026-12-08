@@ -11,7 +11,7 @@
   {})
 
 (defn landing
-  [{:keys [layout render]} req]
+  [{:keys [layout render]} _req]
   {:status 200 :body (-> landing-model l-views/page layout render)})
 
 (def edit-model
@@ -33,7 +33,7 @@
           :delete-action ""}})
 
 (defn edit-group
-  [{:keys [layout render location-repo]} req]
+  [{:keys [layout render location-repo]} _req]
   (let [model (merge edit-model {:countries (lr/all-countries location-repo)})]
     {:status 200 :body (render (layout {:content (g-views/edit-group model)
                                         :head-tags head-tags-for-maps}))}))
@@ -57,6 +57,6 @@
     {:author "Thomas Sowell" :slug "@sowell" :content "If the socialists knew economics, they wouldn't be socialists"}]})
 
 (defn show-group
-  [{:keys [layout render]} req]
+  [{:keys [layout render]} _req]
   {:status 200 :body (render (layout {:content (presentation.show-group/present show-model)
                                       :head-tags head-tags-for-maps}))})

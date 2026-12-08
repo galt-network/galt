@@ -34,11 +34,11 @@
              (query-one db-access ,,,)
              (transform-row event-spec ,,,)))
 
-  (update-event [_ event-id attrs])
+  (update-event [_ _event-id _attrs])
 
-  (delete-event [_ event-id])
+  (delete-event [_ _event-id])
 
-  (rsvp-event [_ event-id user-id])
+  (rsvp-event [_ _event-id _user-id])
 
   (list-events [_ {:keys [group-id author-id from-date to-date offset limit type]
                       :or {limit 10 offset 0}}]

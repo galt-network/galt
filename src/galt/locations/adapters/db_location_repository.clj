@@ -1,8 +1,7 @@
 (ns galt.locations.adapters.db-location-repository
   (:require
     [galt.locations.domain.location-repository :as lr :refer [LocationRepository]]
-    [galt.core.adapters.db-access :refer [query query-one in-transaction]]
-    [honey.sql.helpers :refer [where]]
+    [galt.core.adapters.db-access :refer [query query-one]]
     [galt.locations.domain.entities.city :as city]
     [galt.locations.domain.entities.country :as country]
     [galt.locations.domain.entities.location :as location]

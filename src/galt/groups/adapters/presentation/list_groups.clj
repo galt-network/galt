@@ -1,6 +1,6 @@
 (ns galt.groups.adapters.presentation.list-groups
   (:require
-    [galt.core.views.datastar-helpers :refer [d*-backend-action js-literal]]
+    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
     [galt.core.adapters.time-helpers :as th :refer [relative-with-short]]))
 
 (defn group-row

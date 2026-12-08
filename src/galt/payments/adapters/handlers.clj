@@ -15,8 +15,7 @@
 
 (defn new-payment
   [{:keys [membership-payment-use-case layout render]} req]
-  (let [payment-type (get-in req [:params :payment-type])
-        return-to (get-in req [:params :return-to])
+  (let [return-to (get-in req [:params :return-to])
         user-id (get-in req [:session :user-id])
         [status result] (membership-payment-use-case {:user-id user-id})
         sse-connection-id (:label result)

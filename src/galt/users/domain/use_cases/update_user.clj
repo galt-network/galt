@@ -3,7 +3,7 @@
 ;; If parameter value didn't change, do nothing with it
 (defn update-user-use-case
   [{:keys [update-user find-user-by-id add-location update-location]}
-   {:keys [user location] :as command}]
+   {:keys [user location]}]
   (let [user-id (:id user)
         db-user (find-user-by-id user-id)
         location-id (:location-id db-user)

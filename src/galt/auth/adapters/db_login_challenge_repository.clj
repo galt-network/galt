@@ -1,7 +1,7 @@
 (ns galt.auth.adapters.db-login-challenge-repository
   (:require [galt.auth.domain.login-challenge :as lc]
             [galt.auth.domain.login-challenge-repository :refer [LoginChallengeRepository]]
-            [galt.core.adapters.db-access :refer [query query-one]]
+            [galt.core.adapters.db-access :refer [query-one]]
             [galt.core.adapters.db-result-transformations :refer [plain-row]]))
 
 (defn- row->challenge

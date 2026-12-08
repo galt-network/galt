@@ -38,9 +38,9 @@
                         :comment-id (:comments/id added-comment)}]})
       added-comment))
 
-  (get-comment [_ comment-id])
+  (get-comment [_ _comment-id])
 
-  (delete-comment [_ comment-id])
+  (delete-comment [_ _comment-id])
 
   (list-comments [_ entity-id entity-type {:keys [comment-id limit offset] :or {limit 10 offset 0}}]
     (let [[table-name fk-column] (entity-type->table-info entity-type)

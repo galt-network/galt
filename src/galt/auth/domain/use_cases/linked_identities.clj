@@ -1,6 +1,5 @@
 (ns galt.auth.domain.use-cases.linked-identities
-  (:require [galt.auth.domain.identity :as id]
-            [galt.auth.domain.identity-repository :as identities]))
+  (:require [galt.auth.domain.identity-repository :as identities]))
 
 (defn linked-identities-use-case
   "The Identities of a User by method."

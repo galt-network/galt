@@ -1,6 +1,5 @@
 (ns galt.groups.domain.use-cases.edit-group
   (:require
-    [galt.groups.domain.group-repository :as gr]
     [galt.groups.domain.entities.group-membership :refer [allowed-action?]]))
 
 (defn edit-group-use-case

@@ -1,6 +1,5 @@
 (ns galt.invitations.adapters.handlers
   (:require
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [java-time.api :as jt]
    [galt.invitations.domain.invitation-repository :as ir]
    [galt.invitations.adapters.presentation.invitation-request :as invitation-request]
@@ -33,7 +32,7 @@
                     :content (:content params)
                     :expires-at (jt/local-date (:expires-at params))
                     :max-usages (Integer/parseInt (:max-usages params))}
-        [status result] (create-invitation-use-case {:invitation invitation})]
+        [_status result] (create-invitation-use-case {:invitation invitation})]
     {:status 303 :headers {"Location" (link-for-route :invitations/by-id {:id (:id result)})}}))
 
 (defn show-invitation
@@ -43,7 +42,7 @@
     {:status 200 :body (render (layout (invitation-page/present model)))}))
 
 (defn new-invitation-request
-  [{:keys [render layout]} req]
+  [{:keys [render layout]} _req]
   (let [
         model {}]
     ; TODO: implement fuzzy group and user search (users need repository)
@@ -73,7 +72,7 @@
 
 (defn list-invitations
   [{:keys [render invitation-dashboard-use-case layout link-for-route]} req]
-  (let [[status result] (invitation-dashboard-use-case {:user-id (get-in req [:session :user-id])})
+  (let [[_status result] (invitation-dashboard-use-case {:user-id (get-in req [:session :user-id])})
         active (map #(assoc % :href (link-for-route :invitations/by-id {:id (:id %)})) (:active result))
         model {:active active
                :inactive (:inactive result)}]

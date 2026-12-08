@@ -3,7 +3,6 @@
    [galt.comments.adapters.presentation :as presentation]
    [galt.comments.domain.comment-repository :as cr]
    [galt.comments.domain.entities.comment :refer [nest-comments]]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]

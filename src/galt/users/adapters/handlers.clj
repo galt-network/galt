@@ -24,7 +24,7 @@
         query (or (get-in req [:query-params "query"]) (get (get-signals req) :query))
         offset (->int (get (get-signals req) :offset 0))
         patch-mode (get-in req [:params :patch-mode])
-        [status result] (search-users-use-case {:query query :offset offset})
+        [_status result] (search-users-use-case {:query query :offset offset})
         next-offset (+ 10 offset)
         model (view-models/users-search-view-model (merge result
                                                            {:active-tab active-tab
@@ -122,7 +122,7 @@
   [{:keys [update-user-use-case render layout] :as deps} req]
   (let [user-params (user-input-port deps req)
         model (assoc user-params :form (get-in req [:params :form]))
-        [status result] (update-user-use-case user-params)]
+        [status _result] (update-user-use-case user-params)]
     (if (= :ok status)
       {:status 303
        :headers {"Location" (or (url-helpers/safe-return-to (get-in req [:params :return_to]))
@@ -138,7 +138,7 @@
         group-id (some-> (get signals (keyword extra-signal-name))
                              parse-uuid)
         query (get signals (keyword search-signal-name))
-        fuzzy-find-users (fn [q] (->> (ur/find-users-by-name user-repo query group-id)
+        fuzzy-find-users (fn [_q] (->> (ur/find-users-by-name user-repo query group-id)
                                       (map (fn [u] {:value (:name u) :id (:id u)}) ,,,)))]
     (with-sse req
       (fn [send!]

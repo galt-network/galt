@@ -4,7 +4,7 @@
     [galt.groups.domain.group-repository :as gr :refer [GroupRepository]]
     [galt.core.adapters.db-access :as db-access :refer [query in-transaction]]
     [galt.groups.domain.entities.group :refer [map->Group]]
-    [galt.users.adapters.db-user-repository :refer [user-spec row->user]]
+    [galt.users.adapters.db-user-repository :refer [row->user]]
     [galt.core.adapters.db-result-transformations :refer [transform-row defaults ->local-date-time]]
     [galt.groups.domain.entities.group-membership :refer [map->GroupMembership]])
   )

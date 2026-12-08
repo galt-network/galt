@@ -30,9 +30,8 @@
    :invitations/current_usages defaults})
 
 (defn invitation-dashboard-use-case
-  [{:keys [query find-groups-by-user pub-key->name]} {:keys [user-id]}]
-  (let [user-groups (find-groups-by-user user-id)
-        active (query (update-in (active-invitations user-id)
+  [{:keys [query]} {:keys [user-id]}]
+  (let [active (query (update-in (active-invitations user-id)
                                              [:where] conj [:> :invitations.expires-at :%now]))
         inactive (query (update-in (active-invitations user-id)
                                              [:where] conj [:<= :invitations.expires-at :%now]))]

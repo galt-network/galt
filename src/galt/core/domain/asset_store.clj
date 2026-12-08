@@ -2,8 +2,7 @@
   "Protocol for object storage backends (disk, S3-compatible like R2/B2/MinIO).
   Data in/out only - no web-framework specifics. Keys are relative storage keys
   (e.g. \"public/<sha256>.png\"), never absolute URLs."
-  (:import
-    [java.io InputStream]))
+)
 
 (defprotocol AssetStore
   (put-object

@@ -1,7 +1,6 @@
 (ns galt.groups.adapters.handlers
   (:require
     [galt.core.adapters.number-helpers :refer [->int]]
-   [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
    [galt.core.adapters.time-helpers :as time-helpers]
    [galt.core.adapters.url-helpers :refer [add-query-params]]
@@ -123,14 +122,14 @@
               next-offset (+ limit offset)
               query-str (get signals :query "")
               command {:limit limit :offset offset :query query-str}
-              [status result] (list-groups-use-case command)
+              [_status result] (list-groups-use-case command)
               model (group-rows deps result)]
           (send! :html (map presentation.list-groups/group-row model) {:selector "#group-rows"
                                                                        :patch-mode patch-mode})
           (send! :signals {:offset next-offset :limit limit}))))
     (let [limit 5
           offset 0
-          [status result] (list-groups-use-case {:query "" :limit limit :offset offset})
+          [_status result] (list-groups-use-case {:query "" :limit limit :offset offset})
           model {:new-group-href ((:link-for-route deps) :groups/new)
                  :groups (group-rows deps result)
                  :location (:locations result)
@@ -147,13 +146,11 @@
     (str (subs s 0 limit) "... (continues)")
     s))
 
-(defn add-links
-  [link-gen])
 (defn show-group
   [{:keys [layout render show-group-use-case] :as deps} req]
   (let [group-id (get-in req [:path-params :id])
         viewing-user-id (get-in req [:session :user-id])
-        [status result] (show-group-use-case {:viewing-user-id viewing-user-id
+        [_status result] (show-group-use-case {:viewing-user-id viewing-user-id
                                               :group-id (parse-uuid group-id)})
         users-to-show 3
         activity-content-to-show 300

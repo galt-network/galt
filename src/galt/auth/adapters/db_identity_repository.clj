@@ -2,7 +2,7 @@
   (:require [galt.auth.domain.identity :as id]
             [galt.auth.domain.identity-repository :refer [IdentityRepository]]
             [galt.core.adapters.db-access :refer [query query-one]]
-            [galt.core.adapters.db-result-transformations :refer [map-without-nils plain-row]]))
+            [galt.core.adapters.db-result-transformations :refer [plain-row]]))
 
 (defn- row->identity
   [row]

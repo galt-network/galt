@@ -62,7 +62,7 @@
 
 (defn verify-lightning-login-use-case
   "Accepts the LUD-04 callback of a wallet: proves control of `key` over the Challenge `k1` with `sig`."
-  [{:keys [verify-signature now] :or {now lc/now-ms} :as deps} {:keys [k1 key sig]}]
+  [{:keys [verify-signature] :as deps} {:keys [k1 key sig]}]
   (verify-and-accept! deps
                       k1
                       :lightning
