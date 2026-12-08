@@ -90,6 +90,7 @@ function init(root) {
           signer = BunkerSigner.fromBunker(secretKey, pointer, { pool })
           await signer.connect()
         }
+        tell('signing', 'Approve the signature prompt in your signer.')
         await submit(signer)
       } catch (error) {
         tell('rejected', error.message || 'Could not connect to that signer.')

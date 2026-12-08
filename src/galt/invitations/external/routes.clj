@@ -30,6 +30,6 @@
         ["/steps"
          ["" {:name :invitations.steps :get (with-deps-layout steps/steps)}]
          ["/1-start" {:name :invitations.steps/start :get (with-deps-layout steps/show-start)}]
-         ["/2-login" {:name :invitations.steps/login :min-role :user :get (with-deps-layout steps/show-login)}]
+         ["/2-login" {:name :invitations.steps/login :get (with-deps-layout steps/show-login)}]
          ["/3-payment" {:name :invitations.steps/payment :get (with-deps-layout steps/show-payment)}]
          ["/4-complete" {:name :invitations.steps/complete :get (with-deps-layout steps/show-complete)}]]]])))

@@ -2,6 +2,7 @@
   (:require
    [clojure.string :as str]
    [galt.core.adapters.link-generator :refer [link-for-route]]
+   [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.invitations.adapters.presentation.steps :as steps]))
 
 (defn steps-model [current-step href-for-step]
@@ -33,8 +34,11 @@
 
 (defn show-login
   [{:keys [link-for-route]} req]
-  {:status 302
-   :headers {"Location" (href-for-step link-for-route (get-in req [:path-params :id]) :invitations.steps/payment)}})
+  (let [payment (href-for-step link-for-route (get-in req [:path-params :id]) :invitations.steps/payment)]
+    {:status 302
+     :headers {"Location" (if (get-in req [:session :user-id])
+                            payment
+                            (add-query-params "/login/lightning" {:return_to payment}))}}))
 
 (defn show-payment
   [{:keys [layout render]} req]

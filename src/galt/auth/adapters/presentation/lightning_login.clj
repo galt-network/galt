@@ -68,7 +68,7 @@
          :data-init stream-action
          :data-signals:remaining expires-in
          :data-signals:feedback ""
-         :data-on:interval__duration.1000ms "$remaining = Math.max(0, $remaining - 1)"
+         :data-on-interval__duration.1s "$remaining = Math.max(0, $remaining - 1)"
          :class ["w-full" "flex" "flex-col" "items-center" "gap-6"]}
    [:div {:class ["relative" "w-56" "h-56" "sm:w-64" "sm:h-64" "p-4" "bg-white"
                   "rounded-xl" "border" "border-border-gold/40" "shadow-md"

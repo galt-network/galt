@@ -14,8 +14,8 @@
   [{:keys [method-label key-label continue-url profile-url redirect-ms]}]
   [:div {:class page-classes
          :data-signals:left (quot redirect-ms 1000)
-         :data-on:interval__duration.1000ms "$left = Math.max(0, $left - 1)"
-         :data-on:load (str "setTimeout(() => { window.location.href = "
+         :data-on-interval__duration.1s "$left = Math.max(0, $left - 1)"
+         :data-init (str "setTimeout(() => { window.location.href = "
                             (pr-str continue-url)
                             " }, " redirect-ms ")")}
    [:section {:class card-classes}

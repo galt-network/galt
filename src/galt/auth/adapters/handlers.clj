@@ -181,12 +181,13 @@
             profile-url (add-query-params "/users/me/edit" {:return_to target})
             session (with-meta (assoc (select-keys (:session req) [:globo-anon-id]) :user-id (:user-id challenge))
                       {:recreate true})]
-        (if (:created-user challenge)
-          {:status 302 :headers {"Location" profile-url} :session session}
-          (-> (auth-page deps req (success-view/login-success
-                                   (view-models/login-success challenge {:continue-url target
-                                                                         :profile-url profile-url})))
-              (assoc :session session)))))))
+        (-> (auth-page deps req (success-view/login-success
+                                 (view-models/login-success challenge
+                                                            {:continue-url (if (:created-user challenge)
+                                                                             profile-url
+                                                                             target)
+                                                             :profile-url profile-url})))
+            (assoc :session session))))))
 
 (defn logout
   [_ req]

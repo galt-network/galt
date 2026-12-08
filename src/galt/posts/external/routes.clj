@@ -25,6 +25,7 @@
              :get (with-deps-layout handlers/show-post)}]
         ["/edit" {:id :posts
                   :name :posts.by-id/edit
-                  :get (with-deps-layout handlers/edit-post)
+                  :get {:handler (with-deps-layout handlers/edit-post)
+                        :min-role :user}
                   :put {:handler (with-deps-layout handlers/update-post)
                          :min-role :user}}]]])))

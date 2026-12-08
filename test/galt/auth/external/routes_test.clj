@@ -101,8 +101,10 @@
       (let [{:keys [status body]} (browser :get "/login/lightning")]
         (is (= 200 status))
         (is (re-find #"Scan with your Lightning wallet" body)))
-      (let [session-key (subs (:cookie (ask-challenge app)) (count "ring-session="))
-            callback-url (support/decode-lnurl (support/lnurl-of (:body (ask-challenge app))))]
+      (let [qr (ask-challenge app)
+            session-key (subs (:cookie qr) (count "ring-session="))
+            callback-url (support/decode-lnurl (support/lnurl-of (:body qr)))]
+        (is (str/includes? (:body qr) "data-on-interval__duration.1s"))
         (is (str/starts-with? callback-url (str root-url "/login/lightning/callback?")))
         (is (str/includes? callback-url "tag=login"))
         (testing "the session of the browser stays out of the QR"
@@ -110,9 +112,12 @@
       (let [answer (scan app alice (ask-challenge app))]
         (is (= 200 (:status answer)))
         (is (= {"status" "OK"} (support/json-of (:body answer)))))
-      (let [{:keys [status headers cookie]} (browser :get "/login/success")]
-        (is (= 302 status))
-        (is (= "/users/me/edit?return_to=%2F" (get headers "location")))
+      (let [{:keys [status body cookie]} (browser :get "/login/success")]
+        (is (= 200 status))
+        (is (re-find #"Logged in" body))
+        (is (str/includes? body "data-on-interval__duration.1s"))
+        (is (str/includes? body "data-init"))
+        (is (str/includes? body "href=\"/users/me/edit?return_to=%2F\""))
         (is (some? cookie)))
       (let [{:keys [status body]} (browser :get "/users/me/identities")]
         (is (= 200 status))
@@ -128,7 +133,7 @@
 (deftest a-returning-user-signs-in-to-the-same-account
   (with-app
     (fn [app]
-      (is (= 302 (:status (complete-lightning-login app alice))))
+      (is (= 200 (:status (complete-lightning-login app alice))))
       (let [second (browser app)
             _ (lightning-login (assoc app :browser second) alice)
             {:keys [status body]} (second :get "/login/success")]
@@ -183,9 +188,10 @@
 (deftest a-nostr-key-creates-a-user-and-can-link-the-other-method
   (with-app
     (fn [{:keys [stores] :as app}]
-      (let [{:keys [status headers]} (complete-lightning-login app alice)]
-        (is (= 302 status))
-        (is (= "/users/me/edit?return_to=%2F" (get headers "location"))))
+      (let [{:keys [status body]} (complete-lightning-login app alice)]
+        (is (= 200 status))
+        (is (re-find #"Logged in" body))
+        (is (str/includes? body "return_to=%2F")))
       (let [{:keys [status body]} ((:browser app) :get "/login/nostr/link")]
         (is (= 200 status))
         (is (re-find #"Link Nostr" body)))
@@ -207,9 +213,9 @@
       (let [b (:browser app)]
         (is (= 200 (:status (b :get "/login/lightning?return_to=%2Fgroups%3Fx%3D1"))))
         (is (= 200 (:status (scan app alice (ask-challenge app)))))
-        (let [{:keys [status headers]} (b :get "/login/success")]
-          (is (= 302 status))
-          (is (= "/users/me/edit?return_to=%2Fgroups%3Fx%3D1" (get headers "location"))))))))
+        (let [{:keys [status body]} (b :get "/login/success")]
+          (is (= 200 status))
+          (is (str/includes? body "href=\"/users/me/edit?return_to=%2Fgroups%3Fx%3D1\"")))))))
 
 (deftest off-site-return-to-is-ignored
   (with-app
@@ -217,7 +223,10 @@
       (let [b (:browser app)]
         (is (= 200 (:status (b :get "/login/lightning?return_to=%2F%2Fevil.example"))))
         (is (= 200 (:status (scan app alice (ask-challenge app)))))
-        (is (= "/users/me/edit?return_to=%2F" (get-in (b :get "/login/success") [:headers "location"])))))))
+        (let [{:keys [status body]} (b :get "/login/success")]
+          (is (= 200 status))
+          (is (str/includes? body "href=\"/users/me/edit?return_to=%2F\""))
+          (is (not (str/includes? body "evil.example"))))))))
 
 (deftest linking-a-key-owned-by-another-user-is-refused
   (with-app
@@ -292,11 +301,49 @@
         (is (= 400 (:status stale)))
         (is (= "Invalid signature" (get (support/json-of (:body stale)) "reason")))
         (is (= 200 (:status fresh)))
-        (let [{:keys [status headers]} (b :get "/login/success")]
-          (is (= 302 status))
-          (is (= "/users/me/edit?return_to=%2F" (get headers "location"))))
+        (let [{:keys [status body]} (b :get "/login/success")]
+          (is (= 200 status))
+          (is (str/includes? body "return_to=%2F")))
         (is (= [[:nostr (:nostr bob)]] (map (juxt :method :pub-key) (identities app))))
         (is (= 1 (count (users app))))))))
+
+(deftest a-challenge-only-works-for-the-method-that-issued-it
+  (with-app
+    (fn [app]
+      (let [b (:browser app)]
+        (is (= 200 (:status (b :get "/login/nostr"))))
+        (let [challenge (nostr-challenge app)
+              params {:k1 challenge :key (:lightning alice) :sig (support/lightning-sign alice challenge)}
+              answer (support/request (:client app) :get
+                                      (str (:root-url app) "/login/lightning/callback?" (query-string params)))]
+          (is (= 400 (:status answer)))
+          (is (= "Unknown challenge" (get (support/json-of (:body answer)) "reason"))))
+        (is (empty? (users app))))))
+  (with-app
+    (fn [app]
+      (let [b (:browser app)]
+        (is (= 200 (:status (b :get "/login/lightning"))))
+        (let [challenge (support/k1-of (support/lnurl-of (:body (ask-challenge app))))
+              event (support/nostr-auth-event alice {:challenge challenge
+                                                     :created-at (quot (System/currentTimeMillis) 1000)
+                                                     :relay (:root-url app)})
+              answer (support/request (:client app) :post (str (:root-url app) "/login/nostr/verify")
+                                      {:headers {"Content-Type" "application/json"}
+                                       :body (json/write-json-str {:event event})})]
+          (is (= 400 (:status answer)))
+          (is (= "Unknown challenge" (get (support/json-of (:body answer)) "reason"))))
+        (is (empty? (users app)))))))
+
+(deftest a-second-identity-of-the-same-method-is-refused
+  (with-app
+    (fn [app]
+      (complete-lightning-login app alice)
+      (let [challenge (link-challenge app)
+            answer (scan app bob challenge)]
+        (is (= 400 (:status answer)))
+        (is (= "This account already has a Lightning identity"
+               (get (support/json-of (:body answer)) "reason"))))
+      (is (= 1 (count (identities app)))))))
 
 (deftest challenges-are-rate-limited
   (with-app

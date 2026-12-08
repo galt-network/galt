@@ -14,9 +14,11 @@
         admin? (and (= :lightning method) (contains? admin-keys key))]
     (cond
       (= :link purpose)
-      (if (and owner (not= owner user-id))
-        [:error "This key is already linked to another account"]
-        [:ok {:kind :link :user-id user-id :key key}])
+      (cond
+        (and owner (not= owner user-id)) [:error "This key is already linked to another account"]
+        (and (nil? owner) (some #(= method (:method %)) (identities/identities-by-user identities user-id)))
+        [:error (str "This account already has a " (if (= :lightning method) "Lightning" "Nostr") " identity")]
+        :else [:ok {:kind :link :user-id user-id :key key}])
 
       (some? owner)
       [:ok {:kind :existing :user-id owner :key key :promote-admin? admin?}]
@@ -36,10 +38,11 @@
   nil)
 
 (defn- verify-and-accept!
-  [{:keys [challenges identities now] :or {now lc/now-ms} :as deps} challenge-hex verified-key]
+  [{:keys [challenges identities now] :or {now lc/now-ms} :as deps} challenge-hex method verified-key]
   (if-let [{:keys [used-at] :as record} (challenges/find-challenge challenges challenge-hex)]
     (let [now-ms (now)]
       (cond
+        (not= method (:method record)) [:error "Unknown challenge"]
         (some? used-at) [:error "Challenge already used"]
         (> now-ms (:expires-at record)) [:error "Challenge expired"]
         (nil? verified-key) [:error "Invalid signature"]
@@ -62,6 +65,7 @@
   [{:keys [verify-signature now] :or {now lc/now-ms} :as deps} {:keys [k1 key sig]}]
   (verify-and-accept! deps
                       k1
+                      :lightning
                       (when (and (id/valid-key? :lightning key) (string? k1) (string? sig)
                                  (verify-signature k1 key sig))
                         key)))
@@ -70,5 +74,6 @@
   "Accepts a signed NIP-42 event whose content is the Challenge."
   [{:keys [now] :or {now lc/now-ms} :as deps} {:keys [event]}]
   (if (and (map? event) (string? (:content event)))
-    (verify-and-accept! deps (:content event) (nostr-event/verified-pubkey event (:content event) (now)))
+    (verify-and-accept! deps (:content event) :nostr
+                        (nostr-event/verified-pubkey event (:content event) (now)))
     [:error "Invalid event"]))
