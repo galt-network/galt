@@ -1,6 +1,6 @@
 (ns galt.core.views.landing-dialogs
   (:require
-   [hiccup.util :as hu]))
+   [charred.api :as charred]))
 
 (def join-dialog-id "join-dialog")
 (def be-first-dialog-id "be-first-dialog")
@@ -63,20 +63,84 @@
        "Not now"]
       [:a {:href login-href :class primary-button-classes} "Log in"]])]])
 
+(def ^:private field-label-classes
+  ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"])
+
+(def ^:private input-classes
+  ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+   "focus:border-border-gold" "text-on-surface" "rounded" "px-3" "py-2"
+   "font-body-sm" "text-body-sm" "focus:outline-none"])
+
+(def ^:private field-error-classes
+  ["font-body-sm" "text-body-sm" "text-status-error"])
+
+(defn- suggestion-form
+  []
+  [:form {:id "topic-suggestion-form"
+          :class ["flex" "flex-col" "gap-4"]
+          :data-show "!$suggestionSent"
+          :data-on:submit__prevent "@post('/learn/topic-suggestions')"}
+   [:div {:class ["flex" "flex-col" "gap-1.5"]}
+    [:label {:for "topic-suggestion-title" :class field-label-classes} "Topic title"]
+    [:input {:id "topic-suggestion-title"
+             :name "title"
+             :type "text"
+             :maxlength "120"
+             :data-bind "title"
+             :class input-classes}]
+    [:p {:id "topic-title-error"
+         :class field-error-classes
+         :data-show "$titleError !== ''"
+         :data-text "$titleError"}]]
+   [:div {:class ["flex" "flex-col" "gap-1.5"]}
+    [:label {:for "topic-suggestion-description" :class field-label-classes}
+     "What should it be about?"]
+    [:textarea {:id "topic-suggestion-description"
+                :name "description"
+                :rows "5"
+                :maxlength "2000"
+                :data-bind "description"
+                :class input-classes}]
+    [:p {:id "topic-description-error"
+         :class field-error-classes
+         :data-show "$descriptionError !== ''"
+         :data-text "$descriptionError"}]]
+   (button-row
+    [[:button {:type "button"
+               :data-on:click "$dialog = ''"
+               :class secondary-button-classes}
+      "Cancel"]
+     [:button {:type "submit" :class primary-button-classes}
+      "Submit suggestion"]])])
+
+(defn- suggestion-thanks
+  []
+  [:div {:class ["flex" "flex-col" "gap-4"]
+         :style "display: none"
+         :data-show "$suggestionSent"}
+   [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+    "Thank you for your suggestion."]
+   (button-row
+    [[:button {:type "button"
+               :data-on:click "$dialog = ''"
+               :class primary-button-classes}
+      "Close"]])])
+
 (defn- suggestion-dialog
   []
-  [:dialog (dialog-attributes suggestion-dialog-id)
+  [:dialog (assoc (dialog-attributes suggestion-dialog-id)
+                  :data-signals (charred/write-json-str {:title "" :description ""
+                                                         :titleError "" :descriptionError ""
+                                                         :suggestionSent false})
+                  :data-on:close "$dialog = ''; $suggestionSent = false"
+                  :data-on:click "evt.target === el && ($dialog = '', $suggestionSent = false)")
    [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
     [:h2 {:id (str suggestion-dialog-id "-title")
           :class ["font-headline-md" "text-headline-md" "text-text-primary"]}
      "Propose a Lesson Topic"]
     [:div {:id "topic-suggestion-form-slot"}
-     (hu/raw-string "<!-- Topic suggestion form (#36) lands here -->")]
-    (button-row
-     [[:button {:type "button"
-                :data-on:click "$dialog = ''"
-                :class secondary-button-classes}
-       "Cancel"]])]])
+     (suggestion-form)
+     (suggestion-thanks)]]])
 
 (def ^:private anonymous-dialog-specs
   [{:id join-dialog-id

@@ -489,11 +489,33 @@
     (is (str/includes? (some-> (tag-with-id body "propose-topic-cta") unescape)
                        "$dialog = 'topic-suggestion-dialog'"))
     (is (some? (dialog-html body "topic-suggestion-dialog")))
-    (is (str/includes? body "Topic suggestion form (#36)"))
+    (is (str/includes? body ">Topic title<"))
     (is (not (str/includes? body "id=\"join-dialog\"")))
     (is (not (str/includes? body "id=\"be-first-dialog\"")))
     (is (not (str/includes? body "id=\"start-group-dialog\"")))
     (is (not (str/includes? body "id=\"propose-dialog\"")))))
+
+(deftest landing-page-signed-in-suggestion-dialog-is-a-form
+  (let [body (:body (signed-in-landing
+                     (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))
+        dialog (some-> (dialog-html body "topic-suggestion-dialog") unescape)]
+    (is (some? dialog))
+    (is (str/includes? dialog "id=\"topic-suggestion-form-slot\""))
+    (is (not (str/includes? dialog "Topic suggestion form (#36)")))
+    (is (str/includes? dialog "@post('/learn/topic-suggestions')"))
+    (is (str/includes? dialog ">Topic title<"))
+    (is (re-find #"<input[^>]*data-bind=\"title\"[^>]*type=\"text\"" dialog))
+    (is (str/includes? dialog ">What should it be about?<"))
+    (is (re-find #"<textarea[^>]*data-bind=\"description\"" dialog))
+    (is (str/includes? dialog ">Cancel<"))
+    (is (str/includes? dialog ">Submit suggestion<"))
+    (is (str/includes? dialog ">Thank you for your suggestion.<"))
+    (is (str/includes? dialog ">Close<"))
+    (is (str/includes? dialog "data-show=\"!$suggestionSent\""))
+    (is (str/includes? dialog "data-show=\"$suggestionSent\""))
+    (is (str/includes? dialog "data-text=\"$titleError\""))
+    (is (str/includes? dialog "data-text=\"$descriptionError\""))
+    (is (str/includes? dialog "$suggestionSent = false"))))
 
 (deftest landing-page-keeps-the-design-section-order
   (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])

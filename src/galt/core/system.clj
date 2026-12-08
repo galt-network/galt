@@ -80,6 +80,7 @@
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
+   [galt.learn.adapters.db-topic-suggestion-repository :refer [new-db-topic-suggestion-repository]]
    [galt.learn.domain.use-cases.recent-published-lessons :refer [recent-published-lessons-use-case]]
    [galt.users.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
@@ -240,6 +241,12 @@
      :topic
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-topic-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :topic-suggestion
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-topic-suggestion-repository (:db-access config)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -669,6 +676,7 @@
                :module-repo (config :module-repo)
                :curriculum-repo (config :curriculum-repo)
                :topic-repo (config :topic-repo)
+               :topic-suggestion-repo (config :topic-suggestion-repo)
                :event-repo (config :event-repo)
                :comment-repo (config :comment-repo)
                :search-repo (config :search-repo)
@@ -706,6 +714,7 @@
             :module-repo (ds/ref [:storage :module])
             :curriculum-repo (ds/ref [:storage :curriculum])
             :topic-repo (ds/ref [:storage :topic])
+            :topic-suggestion-repo (ds/ref [:storage :topic-suggestion])
             :event-repo (ds/ref [:storage :event])
             :comment-repo (ds/ref [:storage :comment])
             :search-repo (ds/ref [:storage :search])

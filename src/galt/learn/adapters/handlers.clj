@@ -1,5 +1,6 @@
 (ns galt.learn.adapters.handlers
   (:require [clojure.string :as str]
+            [galt.core.adapters.sse-helpers :refer [with-sse]]
             [galt.core.infrastructure.web.helpers :as web]
             [galt.learn.adapters.presentation.admin.content-form :as content-form]
             [galt.learn.adapters.presentation.admin.lesson-form :as lesson-form]
@@ -16,6 +17,7 @@
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
             [galt.learn.domain.use-cases.publish :as publish]
+            [galt.learn.domain.use-cases.save-topic-suggestion :as save-topic-suggestion]
             [ring.util.http-status :as http-status]))
 
 (defn- form-lesson
@@ -214,6 +216,24 @@
      :body (web/->json {:matches (if text
                                    (vec (topic-repo/search-topics topic-repo text chosen))
                                    [])})}))
+
+(defn suggest-topic
+  [{:keys [topic-suggestion-repo gen-uuid]} req]
+  (let [{:keys [title description]} (web/get-signals req)
+        [status _ errors] (save-topic-suggestion/save-topic-suggestion-use-case
+                           {:topic-suggestion-repo topic-suggestion-repo
+                            :gen-uuid gen-uuid}
+                           {:title title
+                            :description description
+                            :user-id (get-in req [:session :user-id])})]
+    (with-sse req
+      (fn [send!]
+        (if (= :ok status)
+          (send! :signals {:title "" :description ""
+                           :titleError "" :descriptionError ""
+                           :suggestionSent true})
+          (send! :signals {:titleError (or (:title errors) "")
+                           :descriptionError (or (:description errors) "")}))))))
 
 (defn publish-lesson
   [{:keys [lesson-repo] :as deps} req]

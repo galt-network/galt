@@ -1,6 +1,7 @@
 (ns galt.learn.external.routes-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [galt.core.adapters.sse-helpers :as sse]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as core-routes]
             [galt.learn.adapters.handlers :as handlers]
@@ -8,6 +9,7 @@
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
             [galt.learn.domain.module-repository :as module-repo]
             [galt.learn.domain.topic-repository :as topic-repo]
+            [galt.learn.domain.topic-suggestion-repository :as topic-suggestion-repo]
             [galt.learn.domain.topics :as topics]
             [galt.learn.external.routes :as learn-routes]
             [galt.users.domain.user-repository :as ur]
@@ -966,3 +968,132 @@
       (let [{:keys [status body]} (admin-get path state)]
         (is (= 200 status) path)
         (is (str/includes? body "&quot;topics&quot;:[&quot;praxeology&quot;,&quot;austrian econ&quot;]") path)))))
+
+(def ^:private suggestion-user-id
+  #uuid "11111111-1111-1111-1111-111111111111")
+
+(defn- fake-topic-suggestion-repo
+  [rows]
+  (reify topic-suggestion-repo/TopicSuggestionRepository
+    (add-topic-suggestion [_ suggestion]
+      (swap! rows conj suggestion)
+      suggestion)))
+
+(defn- suggestion-handler
+  [suggestions]
+  (let [store (memory/memory-store)
+        find-user (fn [id] (when (= id suggestion-user-id)
+                             {:id suggestion-user-id :admin false}))
+        deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ id] (find-user id)))
+              :asset-url identity
+              :render web-helpers/render-html
+              :with-new-layout web-helpers/with-new-layout
+              :with-layout web-helpers/with-layout
+              :lesson-repo (lesson-repo (atom []))
+              :module-repo (fake-module-repo (atom []))
+              :curriculum-repo (fake-curriculum-repo (atom []))
+              :topic-repo (fake-topic-repo topic-names)
+              :topic-suggestion-repo (fake-topic-suggestion-repo suggestions)
+              :asset-key asset-key
+              :gen-uuid random-uuid
+              :galt-url "http://localhost:8081"}
+        router (core-routes/merge-routers (core-routes/router deps) (learn-routes/router deps))]
+    {:handler (core-routes/handler store router {:max-upload-bytes 1048576
+                                                 :find-user-by-id find-user})
+     :store store}))
+
+(defn- capture-sse
+  [_req callback]
+  (let [sent (atom [])]
+    (callback (fn [& args] (swap! sent conj (vec args))))
+    {:status 200 :body @sent}))
+
+(defn- sent-signals
+  [body]
+  (->> body
+       (filter #(= :signals (first %)))
+       (map second)
+       (apply merge)))
+
+(defn- post-signals
+  ([path signals session suggestions]
+   (post-signals path signals session suggestions "http://localhost:8081"))
+  ([path signals session suggestions origin]
+   (let [{:keys [handler store]} (suggestion-handler suggestions)
+         request (-> (mock/request :post path)
+                     (mock/header "origin" origin)
+                     (mock/header "datastar-request" "true")
+                     (mock/header "content-type" "application/json")
+                     (assoc :body (java.io.ByteArrayInputStream.
+                                   (.getBytes (charred/write-json-str signals) "UTF-8"))))]
+     (if session
+       (do (ss/write-session store "test-session" session)
+           (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"})))
+       (handler request)))))
+
+(deftest a-valid-topic-suggestion-is-stored-and-acknowledged
+  (let [suggestions (atom [])
+        response (with-redefs [sse/with-sse capture-sse]
+                   (post-signals "/learn/topic-suggestions"
+                                 {:title "Sound money" :description "Why scarcity matters."}
+                                 {:user-id suggestion-user-id}
+                                 suggestions))
+        stored (first @suggestions)
+        signals (sent-signals (:body response))]
+    (is (= 200 (:status response)))
+    (is (= 1 (count @suggestions)))
+    (is (= "Sound money" (:title stored)))
+    (is (= "Why scarcity matters." (:description stored)))
+    (is (= suggestion-user-id (:user-id stored)))
+    (is (= "" (:title signals)))
+    (is (= "" (:description signals)))
+    (is (true? (:suggestionSent signals)))))
+
+(deftest invalid-topic-suggestions-are-not-stored
+  (doseq [[signals expected]
+          [[{:title "" :description "Why scarcity matters."}
+            {:title true :description false}]
+           [{:title (apply str (repeat 121 "x")) :description "Why scarcity matters."}
+            {:title true :description false}]
+           [{:title "Sound money" :description ""}
+            {:title false :description true}]
+           [{:title "Sound money" :description (apply str (repeat 2001 "x"))}
+            {:title false :description true}]
+           [{:title " " :description " "}
+            {:title true :description true}]]]
+    (let [suggestions (atom [])
+          response (with-redefs [sse/with-sse capture-sse]
+                     (post-signals "/learn/topic-suggestions" signals
+                                   {:user-id suggestion-user-id} suggestions))
+          errors (sent-signals (:body response))]
+      (is (= 200 (:status response)) (pr-str signals))
+      (is (empty? @suggestions) (pr-str signals))
+      (is (= (:title expected) (not (str/blank? (:titleError errors)))) (pr-str signals))
+      (is (= (:description expected)
+             (not (str/blank? (:descriptionError errors))))
+          (pr-str signals)))))
+
+(deftest anonymous-topic-suggestions-redirect-to-login-and-store-nothing
+  (let [suggestions (atom [])
+        response (with-redefs [sse/with-sse capture-sse]
+                   (post-signals "/learn/topic-suggestions"
+                                 {:title "Sound money" :description "Why scarcity matters."}
+                                 nil
+                                 suggestions))
+        redirect (->> (:body response)
+                      (filter #(= :to-url (first %)))
+                      first
+                      second)]
+    (is (empty? @suggestions))
+    (is (str/starts-with? redirect "/login"))
+    (is (str/includes? redirect "return_to=%2Flearn%2Ftopic-suggestions"))))
+
+(deftest foreign-origin-topic-suggestions-are-forbidden
+  (let [suggestions (atom [])
+        response (post-signals "/learn/topic-suggestions"
+                               {:title "Sound money" :description "Why scarcity matters."}
+                               {:user-id suggestion-user-id}
+                               suggestions
+                               "https://evil.example")]
+    (is (= 403 (:status response)))
+    (is (empty? @suggestions))))
