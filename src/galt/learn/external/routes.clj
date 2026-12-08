@@ -120,6 +120,10 @@
                                     :conflicting true
                                     :min-role :user
                                     :post (same-origin (partial learn/suggest-topic deps))}]
+       ["/learn/topic-suggestions/:id" (merge admin-page
+                                              {:name :learn.admin/topic-suggestion-dismiss
+                                               :conflicting true
+                                               :delete (admin (partial learn/dismiss-topic-suggestion deps))})]
        ["/learn/:lesson-slug" {:id :learn
                                             :name :learn/lesson
                                             :conflicting true
