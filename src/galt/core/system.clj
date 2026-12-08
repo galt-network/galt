@@ -29,6 +29,7 @@
    [galt.core.infrastructure.name-generator :as name-generator]
    [galt.core.infrastructure.web.helpers :as web-helpers] ; TODO see if can be removed
    [galt.core.infrastructure.web.db-session-store :refer [new-db-session-store]]
+   [galt.core.infrastructure.web.live-connections :as live-connections]
    [galt.core.infrastructure.web.routes :as core.routes]
    [galt.core.infrastructure.web.server :as web.server]
    [galt.groups.adapters.db-group-repository :refer [new-group-repository]]
@@ -276,6 +277,13 @@
             (fn [{:keys [::ds/config]}] (new-db-session-store (:db-access config)))
             :config
             {:db-access (ds/ref [:storage :db-access])}}
+
+      :live-connections
+      #::ds{:start
+            (fn [_] (live-connections/new-registry {:heartbeat-ms 25000}))
+            :stop
+            (fn [{:keys [::ds/instance]}]
+              (live-connections/stop! instance))}
 
       :identity
       #::ds{:start
@@ -673,6 +681,7 @@
                :gen-uuid clj-uuid/v7
                :globo-mount-path (config :globo-mount-path)
                :globo (config :globo-sse)
+               :live-connections (config :live-connections)
                 :root-url (:galt-root-url config)
                 :nostr-relays (:nostr-relays config)
                 :generate-lnurl (partial lnurl/generate-lnurl (:galt-root-url config))
@@ -701,6 +710,7 @@
              :nostr-relays (ds/ref [:env :nostr-relays])
             :globo-mount-path (ds/ref [:env :globo-mount-path])
             :globo-sse (ds/ref [:storage :globo-sse])
+            :live-connections (ds/ref [:storage :live-connections])
             :use-cases (ds/ref [:use-cases])}}
       :auth/routes
       #::ds{:start
