@@ -1,7 +1,7 @@
 (ns galt.events.adapters.db-event-repository
   (:require
     [galt.core.adapters.db-access :refer [query query-one]]
-    [honey.sql.helpers :refer [where limit]]
+    [honey.sql.helpers :refer [where]]
     [galt.core.adapters.db-result-transformations :as db-transform :refer [transform-row defaults]]
     [galt.events.domain.event-repository :as er :refer [EventRepository]]))
 

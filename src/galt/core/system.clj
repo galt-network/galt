@@ -69,7 +69,7 @@
    [galt.posts.domain.use-cases.create-post :refer [create-post-use-case]]
    [galt.posts.domain.use-cases.update-post :refer [update-post-use-case]]
    [galt.posts.domain.use-cases.delete-post :refer [delete-post-use-case]]
-   [galt.users.domain.user-repository :as ur :refer [find-user-by-id]]
+   [galt.users.domain.user-repository :as ur]
    [galt.posts.domain.post-repository :as po-re]
    [galt.events.domain.event-repository :as er]
    [galt.posts.adapters.db-post-repository :refer [new-db-post-repository]]
@@ -327,7 +327,7 @@
            (fn [{{:keys [user-repo invitation-repo]} ::ds/config}]
              (partial
               create-invitation-request-use-case
-              {:find-user-by-id (partial find-user-by-id user-repo)
+              {:find-user-by-id (partial ur/find-user-by-id user-repo)
                :user-invitation-requests (partial ir/user-invitation-requests invitation-repo)
                :add-invitation-request (partial ir/add-invitation-request invitation-repo)}))
            :config

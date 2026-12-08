@@ -2,7 +2,7 @@
   (:require
     [honey.sql.helpers :refer [where]]
     [galt.groups.domain.group-repository :as gr :refer [GroupRepository]]
-    [galt.core.adapters.db-access :as db-access :refer [query in-transaction]]
+    [galt.core.adapters.db-access :as db-access :refer [in-transaction]]
     [galt.groups.domain.entities.group :refer [map->Group]]
     [galt.users.adapters.db-user-repository :refer [row->user]]
     [galt.core.adapters.db-result-transformations :refer [transform-row defaults ->local-date-time]]
@@ -42,18 +42,18 @@
 
   (find-group-by-id [_ id]
     (->> {:select [:*] :from [:groups] :where [:= :id id] :limit 1}
-         (query db-access ,,,)
+         (db-access/query db-access ,,,)
          (first ,,,)
          (transform-row group-spec ,,,)
          (map->Group ,,,)))
 
   (update-group [_ group]
-    (query db-access {:update [:groups]
+    (db-access/query db-access {:update [:groups]
                       :set group
                       :where [:= :id (:id group)]}))
 
   (add-user-to-group [_ group-id user-id role]
-    (query db-access {:insert-into [:group-memberships]
+    (db-access/query db-access {:insert-into [:group-memberships]
                       :columns [:group_id :user_id :role]
                       :values [[group-id user-id role]]}))
 
@@ -62,7 +62,7 @@
           :from [:groups]
           :join [:group_memberships [:= :groups.id :group_memberships.group_id]]
           :where [:= :group_memberships.user_id user-id]}
-         (query db-access ,,,)
+         (db-access/query db-access ,,,)
          (map #(transform-row group-spec %) ,,,)
          (map map->Group)))
 
@@ -72,7 +72,7 @@
                :join [:group_memberships [:and
                                           [:= :group_memberships/group_id group-id]
                                           [:= :users/id :group_memberships/user_id]]]}]
-      (->> (query db-access
+      (->> (db-access/query db-access
                   (cond-> sql
                     limit (assoc ,,, :limit limit)))
            (map row->user))))
@@ -98,14 +98,14 @@
     (->> {:select [:group_memberships.*]
           :from [:group_memberships]
           :where [:and [:= :group_id group-id] [:= :user_id user-id]]}
-         (query db-access ,,,)
+         (db-access/query db-access ,,,)
          (first ,,,)
          (transform-row group-membership-spec ,,,)
          (map->GroupMembership ,,,)))
 
   (count-groups [_]
     (->> {:select [[:%count.*]] :from [:groups]}
-         (query db-access ,,,)
+         (db-access/query db-access ,,,)
          (first ,,,)
          :count))
 
@@ -113,12 +113,12 @@
     (->> {:select [:*] :from [:groups]
           :order-by [[:created-at :desc]]
           :limit limit}
-         (query db-access ,,,)
+         (db-access/query db-access ,,,)
          (map #(transform-row group-spec %) ,,,)
          (map map->Group ,,,)))
 
   (delete-group [_ group-id]
-    (query db-access {:delete-from [:groups]
+    (db-access/query db-access {:delete-from [:groups]
                       :where [:= :id group-id]})))
 
 (def last-db (atom nil))

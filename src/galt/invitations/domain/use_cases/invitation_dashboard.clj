@@ -1,8 +1,6 @@
 (ns galt.invitations.domain.use-cases.invitation-dashboard
   (:require
-    [galt.core.adapters.db-result-transformations :refer [transform-row defaults ->local-date-time]]
-    [java-time.api :refer [local-time with-zone]]
-    ))
+    [galt.core.adapters.db-result-transformations :refer [transform-row defaults ->local-date-time]]))
 
 (defn active-invitations
   [user-id]
