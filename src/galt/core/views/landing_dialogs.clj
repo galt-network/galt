@@ -1,6 +1,7 @@
 (ns galt.core.views.landing-dialogs
   (:require
-   [charred.api :as charred]))
+   [charred.api :as charred]
+   [galt.core.views.landing-buttons :as buttons]))
 
 (def join-dialog-id "join-dialog")
 (def be-first-dialog-id "be-first-dialog")
@@ -12,19 +13,6 @@
   ["m-auto" "w-full" "max-w-md" "rounded-xl" "border" "border-border-gold/40"
    "bg-surface-container-low" "text-text-primary" "shadow-2xl"
    "backdrop:bg-canvas-base/80"])
-
-(def ^:private primary-button-classes
-  ["inline-flex" "items-center" "justify-center" "px-4" "py-2.5" "rounded-lg"
-   "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md"
-   "text-label-md" "uppercase" "transition-colors" "duration-150" "cursor-pointer"
-   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
-
-(def ^:private secondary-button-classes
-  ["inline-flex" "items-center" "justify-center" "px-4" "py-2.5" "rounded-lg"
-   "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
-   "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
-   "uppercase" "transition-colors" "duration-150" "cursor-pointer"
-   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
 (defn open-dialog
   [dialog-id]
@@ -47,7 +35,7 @@
                         "gap-3" "pt-2"]}]
         buttons))
 
-(defn- sign-in-dialog
+(defn- anonymous-login-dialog
   [{:keys [id title copy login-href]}]
   [:dialog (dialog-attributes id)
    [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
@@ -59,9 +47,9 @@
     (button-row
      [[:button {:type "button"
                 :data-on:click "$dialog = ''"
-                :class secondary-button-classes}
+                :class buttons/secondary-dialog-classes}
        "Not now"]
-      [:a {:href login-href :class primary-button-classes} "Log in"]])]])
+      [:a {:href login-href :class buttons/primary-dialog-classes} "Log in"]])]])
 
 (def ^:private field-label-classes
   ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"])
@@ -108,9 +96,9 @@
    (button-row
     [[:button {:type "button"
                :data-on:click "$dialog = ''"
-               :class secondary-button-classes}
+               :class buttons/secondary-dialog-classes}
       "Cancel"]
-     [:button {:type "submit" :class primary-button-classes}
+     [:button {:type "submit" :class buttons/primary-dialog-classes}
       "Submit suggestion"]])])
 
 (defn- suggestion-thanks
@@ -123,7 +111,7 @@
    (button-row
     [[:button {:type "button"
                :data-on:click "$dialog = ''"
-               :class primary-button-classes}
+               :class buttons/primary-dialog-classes}
       "Close"]])])
 
 (defn- suggestion-dialog
@@ -164,4 +152,4 @@
   [signed-in?]
   (if signed-in?
     (list (suggestion-dialog))
-    (map sign-in-dialog anonymous-dialog-specs)))
+    (map anonymous-login-dialog anonymous-dialog-specs)))

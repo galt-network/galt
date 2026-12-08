@@ -2,6 +2,7 @@
   (:require
    [charred.api :as charred]
    [clojure.string :as str]
+   [galt.core.views.landing-buttons :as buttons]
    [galt.core.views.landing-dialogs :as dialogs]
    [galt.core.views.landing-map :as landing-map]
    [galt.core.views.new-layout :as layout])
@@ -35,37 +36,29 @@
   [{:keys [lat lng label]}]
   (str "/connect?lat=" lat "&lng=" lng "&label=" (encode label)))
 
-(defn- city-point
-  [{:keys [id label] :as city}]
-  {:id (str "city-" id)
+(defn- place-point
+  [id-prefix {:keys [id code label lat lng count] :as place}]
+  {:id (str id-prefix (or id code))
    :kind "city"
-   :lat (:lat city)
-   :lng (:lng city)
+   :lat lat
+   :lng lng
    :label label
-   :href (city-href city)})
-
-(defn- country-point
-  [{:keys [code] :as country}]
-  {:id (str "country-" code)
-   :kind "city"
-   :lat (:lat country)
-   :lng (:lng country)
-   :label (:label country)
-   :href (city-href country)})
+   :count count
+   :href (city-href place)})
 
 (defn- event-point
-  [{:keys [id title] :as event}]
+  [{:keys [id title lat lng]}]
   {:id (str "event-" id)
    :kind "event"
-   :lat (:lat event)
-   :lng (:lng event)
+   :lat lat
+   :lng lng
    :label title
    :href (str "/events/" id)})
 
 (defn points
   [{:keys [cities countries events]}]
-  (into (into (mapv city-point cities)
-              (map country-point countries))
+  (into (into (mapv #(place-point "city-" %) cities)
+              (map #(place-point "country-" %) countries))
         (map event-point events)))
 
 (def ^:private principles
@@ -151,19 +144,6 @@
                   "items-stretch"]}
     (map step-card how-it-works)]])
 
-(def ^:private primary-cta-classes
-  ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3.5"
-   "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md" "text-label-md"
-   "uppercase" "rounded-lg" "transition-colors" "duration-300" "cursor-pointer"
-   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
-
-(def ^:private secondary-cta-classes
-  ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-3"
-   "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
-   "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
-   "uppercase" "rounded-lg" "transition-colors" "duration-300" "cursor-pointer"
-   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
-
 (defn- founding-phase-section
   [signed-in?]
   [:section {:id "founding-phase"
@@ -182,26 +162,26 @@
    [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "gap-3" "pt-2"]}
     (when-not signed-in?
       [:button {:type "button"
-                :id "join-early-member-cta"
+                :id "join-early-user-cta"
                 :data-on:click (dialogs/open-dialog dialogs/join-dialog-id)
-                :class primary-cta-classes}
+                :class buttons/primary-cta-classes}
        (layout/icon ["text-lg"] "bolt")
        [:span "Join as an early member"]])
     [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-3"]}
      (if signed-in?
-       [:a {:href "/groups/new" :id "start-group-cta" :class secondary-cta-classes}
+       [:a {:href "/groups/new" :id "start-group-cta" :class buttons/secondary-cta-classes}
         [:span "Start a Group"]]
        [:button {:type "button"
                  :id "start-group-cta"
                  :data-on:click (dialogs/open-dialog dialogs/start-group-dialog-id)
-                 :class secondary-cta-classes}
+                 :class buttons/secondary-cta-classes}
         [:span "Start a Group"]])
      [:button {:type "button"
                :id "propose-topic-cta"
                :data-on:click (dialogs/open-dialog (if signed-in?
                                                      dialogs/suggestion-dialog-id
                                                      dialogs/propose-dialog-id))
-               :class secondary-cta-classes}
+               :class buttons/secondary-cta-classes}
       [:span "Propose a Lesson Topic"]]]]])
 
 (defn- discovery-map-legend
@@ -258,11 +238,7 @@
       [:button {:type "button"
                 :id "be-first-cta"
                 :data-on:click (dialogs/open-dialog dialogs/be-first-dialog-id)
-                :class ["inline-flex" "items-center" "gap-2" "px-5" "py-2.5"
-                        "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
-                        "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
-                        "uppercase" "rounded-lg" "transition-colors" "duration-300" "cursor-pointer"
-                        "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"]}
+                :class buttons/secondary-cta-classes}
        [:span (:cta discovery-map-copy)]
        (layout/icon ["text-lg" "text-primary-fixed"] "arrow_forward")]])])
 
@@ -383,7 +359,7 @@
 
 (defn- carousel-dots
   [lessons]
-  [:div {:role "tablist"
+  [:div {:role "group"
          :aria-label "Lesson carousel pagination"
          :class ["flex" "items-center" "justify-center" "gap-2"]}
    (map-indexed (fn [index _] (carousel-dot index)) lessons)])
@@ -464,16 +440,11 @@
     lead]
    [:div {:class ["flex" "flex-wrap" "items-center" "gap-4" "pt-1"]}
     [:a {:href "#connect-preview"
-         :class ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3"
-                 "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md"
-                 "text-label-md" "uppercase" "rounded-lg" "transition-colors" "duration-300"]}
+         :class buttons/primary-cta-classes}
      (layout/icon ["text-[18px]"] "explore")
      [:span "Explore Map"]]
     [:a {:href "/learn"
-         :class ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3"
-                 "bg-surface-container-high" "hover:bg-surface-container-highest"
-                 "border" "border-border-gold/30" "text-text-primary" "font-label-md"
-                 "text-label-md" "uppercase" "rounded-lg" "transition-colors" "duration-300"]}
+         :class buttons/secondary-cta-classes}
      (layout/icon ["text-[18px]" "text-primary-fixed"] "menu_book")
      [:span "Browse Lessons"]]]
    [:p {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted" "pt-1"]}

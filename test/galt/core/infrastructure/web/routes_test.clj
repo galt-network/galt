@@ -3,7 +3,9 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [clojure.walk]
+            [galt.connect.domain.map-points-repository :as map-points-repo]
             [galt.connect.domain.search-repository :as search-repo]
+            [galt.connect.domain.use-cases.map-points :as map-points]
             [galt.connect.external.routes :as connect-routes]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as sut]
@@ -53,6 +55,14 @@
            {:lesson-repo (fake-lesson-repository rows)
             :clock (constantly fixed-now)}))
 
+(defn- map-points-use-case
+  [user-rows event-rows]
+  (partial map-points/map-points-use-case
+           {:map-points-repo (reify map-points-repo/MapPointsRepository
+                               (user-locations [_] user-rows)
+                               (events-around [_ _] event-rows))
+            :clock (constantly fixed-now)}))
+
 (def ^:private deps
   {:user-repo (reify ur/UserRepository
                 (find-user-by-id [_ _] nil))
@@ -60,7 +70,7 @@
    :render web-helpers/render-html
    :with-layout (fn [_deps h] h)
    :with-new-layout web-helpers/with-new-layout
-   :map-points-use-case (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])
+   :map-points-use-case (map-points-use-case [] [])
    :recent-published-lessons-use-case (recent-lessons-use-case [])})
 
 (defn- page
@@ -210,23 +220,24 @@
           clojure.walk/keywordize-keys))
 
 (defn- landing
-  ([map-points-use-case]
-   (landing map-points-use-case (fn [] [:ok []]) identity))
-  ([map-points-use-case recent-published-lessons-use-case]
-   (landing map-points-use-case recent-published-lessons-use-case identity))
-  ([map-points-use-case recent-published-lessons-use-case asset-url]
+  ([]
+   (landing [] [] (recent-lessons-use-case []) identity))
+  ([user-rows event-rows]
+   (landing user-rows event-rows (recent-lessons-use-case []) identity))
+  ([user-rows event-rows recent-published-lessons-use-case]
+   (landing user-rows event-rows recent-published-lessons-use-case identity))
+  ([user-rows event-rows recent-published-lessons-use-case asset-url]
    (let [deps (assoc deps
-                     :map-points-use-case map-points-use-case
+                     :map-points-use-case (map-points-use-case user-rows event-rows)
                      :recent-published-lessons-use-case recent-published-lessons-use-case
                      :asset-url asset-url)
          handler (sut/handler (memory/memory-store) (sut/router deps) {})]
      (handler (mock/request :get "/")))))
 
 (defn- signed-in-landing
-  [map-points-use-case]
+  []
   (let [find-user (fn [id] (when (= id (:id test-user)) test-user))
         deps (assoc deps
-                    :map-points-use-case map-points-use-case
                     :user-repo (reify ur/UserRepository
                                  (find-user-by-id [_ id] (find-user id))))
         store (memory/memory-store)
@@ -240,8 +251,21 @@
 (def ^:private lead
   "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
 
+(defn- city-user-row
+  [id name lat lng]
+  {:city-id id :city-name name :city-latitude lat :city-longitude lng})
+
+(defn- country-user-row
+  [code name lat lng]
+  {:country-code code :country-name name :country-latitude lat :country-longitude lng})
+
+(defn- event-row
+  [id title start end lat lng]
+  {:id id :title title :start-time start :end-time end
+   :latitude lat :longitude lng :hidden? false})
+
 (deftest landing-page-is-public-and-uses-the-new-shell
-  (let [{:keys [status body] :as response} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))]
+  (let [{:keys [status body] :as response} (landing)]
     (is (= 200 status))
     (is (str/starts-with? body "<html class=\"dark\" lang=\"en\">"))
     (is (str/includes? body "<title>GALT — Global Alliance for Libertarian Transformation</title>"))
@@ -270,33 +294,35 @@
     (is (= [] (:mapArcs (signals body))))))
 
 (deftest landing-page-carries-real-map-points-and-links
-  (let [city-a {:id 1 :label "Tartu" :lat 58.38 :lng 26.72 :count 3 :rank 1}
-        city-b {:id 2 :label "Tallinn" :lat 59.44 :lng 24.75 :count 1 :rank 2}
-        country {:code "EE" :label "Estonia" :lat 58.6 :lng 25.0 :count 2}
-        event {:id #uuid "01900000-0000-7000-8000-000000000001"
-               :title "Tartu Salon"
-               :lat 58.37 :lng 26.73
-               :start-time (java.time.LocalDateTime/of 2026 12 9 18 0)
-               :end-time nil}
-        arcs [{:start-lat 58.38 :start-lng 26.72 :end-lat 59.44 :end-lng 24.75}]
-        {:keys [status body]} (landing (fn [] [:ok {:cities [city-a city-b]
-                                                    :countries [country]
-                                                    :events [event]
-                                                    :arcs arcs}]))
+  (let [event-id #uuid "01900000-0000-7000-8000-000000000001"
+        user-rows (concat (repeat 3 (city-user-row 1 "Tartu" 58.38 26.72))
+                          [(city-user-row 2 "Tallinn" 59.44 24.75)]
+                          (repeat 2 (country-user-row "EE" "Estonia" 58.6 25.0)))
+        event-rows [(event-row event-id "Tartu Salon"
+                               (.plusDays fixed-now 1) nil 58.37 26.73)]
+        {:keys [status body]} (landing user-rows event-rows)
         page-signals (signals body)]
     (is (= 200 status))
     (is (= [{:id "city-1" :kind "city" :lat 58.38 :lng 26.72 :label "Tartu"
+             :count 3
              :href "/connect?lat=58.38&lng=26.72&label=Tartu"}
             {:id "city-2" :kind "city" :lat 59.44 :lng 24.75 :label "Tallinn"
+             :count 1
              :href "/connect?lat=59.44&lng=24.75&label=Tallinn"}
             {:id "country-EE" :kind "city" :lat 58.6 :lng 25.0 :label "Estonia"
+             :count 2
              :href "/connect?lat=58.6&lng=25.0&label=Estonia"}
-            {:id "event-01900000-0000-7000-8000-000000000001" :kind "event"
+            {:id (str "event-" event-id) :kind "event"
              :lat 58.37 :lng 26.73 :label "Tartu Salon"
-             :href "/events/01900000-0000-7000-8000-000000000001"}]
+             :href (str "/events/" event-id)}]
            (:mapPoints page-signals)))
-    (is (= arcs (:mapArcs page-signals)))
-    (is (every? #(= #{:id :kind :lat :lng :label :href} (set (keys %)))
+    (is (= [{:start-lat 58.38 :start-lng 26.72 :end-lat 59.44 :end-lng 24.75}]
+           (:mapArcs page-signals)))
+    (is (every? (fn [point]
+                  (= (if (= "city" (:kind point))
+                       #{:id :kind :lat :lng :label :href :count}
+                       #{:id :kind :lat :lng :label :href})
+                     (set (keys point))))
                 (:mapPoints page-signals)))))
 
 (def ^:private core-principles
@@ -314,7 +340,7 @@
     "Architected from day one to evolve onto open Bitcoin and Nostr relay protocols."]])
 
 (deftest landing-page-shows-the-core-principles
-  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))]
+  (let [{:keys [status body]} (landing)]
     (is (= 200 status))
     (is (str/includes? body "Architecture &amp; Ethos"))
     (is (str/includes? body "Core Principles — High-signal coordination, zero custody"))
@@ -333,7 +359,7 @@
     "Support speakers, venues, and local projects directly without intermediaries."]])
 
 (deftest landing-page-shows-how-it-works-and-the-founding-phase
-  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))]
+  (let [{:keys [status body]} (landing)]
     (is (= 200 status))
     (is (str/includes? body ">Workflow<"))
     (is (str/includes? body ">How It Works<"))
@@ -364,7 +390,7 @@
       (subs body start end))))
 
 (deftest landing-page-shows-the-discovery-map-preview
-  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+  (let [{:keys [status body]} (landing)
         section (discovery-map-section body)]
     (is (= 200 status))
     (is (some? section))
@@ -377,7 +403,7 @@
     (is (str/includes? body "href=\"#connect-preview\""))))
 
 (deftest landing-page-discovery-map-is-bare-without-data
-  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+  (let [{:keys [status body]} (landing)
         section (discovery-map-section body)]
     (is (= 200 status))
     (is (str/includes? section "id=\"galt-flat-map\""))
@@ -392,21 +418,18 @@
       (is (not (str/includes? section sample)) sample))))
 
 (deftest landing-page-discovery-map-shows-the-events-legend-only-with-events
-  (let [event {:id #uuid "01900000-0000-7000-8000-000000000002"
-               :title "Tartu Salon"
-               :lat 58.37 :lng 26.73
-               :start-time (java.time.LocalDateTime/of 2026 12 9 18 0)
-               :end-time nil}
-        city {:id 1 :label "Tartu" :lat 58.38 :lng 26.72 :count 3 :rank 1}
-        with-event (:body (landing (fn [] [:ok {:cities [city] :countries [] :events [event] :arcs []}])))
-        cities-only (:body (landing (fn [] [:ok {:cities [city] :countries [] :events [] :arcs []}])))]
+  (let [event (event-row #uuid "01900000-0000-7000-8000-000000000002" "Tartu Salon"
+                         (.plusDays fixed-now 1) nil 58.37 26.73)
+        city (city-user-row 1 "Tartu" 58.38 26.72)
+        with-event (:body (landing [city] [event]))
+        cities-only (:body (landing [city] []))]
     (is (str/includes? (discovery-map-section with-event) "id=\"discovery-map-legend\""))
     (is (str/includes? (discovery-map-section with-event) "Founding Members"))
     (is (str/includes? (discovery-map-section with-event) ">Events<"))
     (is (not (str/includes? (discovery-map-section cities-only) "id=\"discovery-map-legend\"")))
     (is (not (str/includes? with-event "data-galt-map-marker")))))
 
-(def ^:private sign-in-dialogs
+(def ^:private anonymous-login-dialogs
   [{:id "join-dialog"
     :copy "By logging in you can join the founding phase: add your city to the map, find allies near you and shape the curriculum. No email, no KYC: log in with Nostr or Lightning."
     :login-href "/login"}
@@ -437,9 +460,9 @@
       (str/replace "&quot;" "\"")
       (str/replace "&amp;" "&")))
 
-(deftest landing-page-anonymous-calls-to-action-open-sign-in-dialogs
-  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
-        dialog-specs sign-in-dialogs]
+(deftest landing-page-anonymous-calls-to-action-open-anonymous-login-dialogs
+  (let [{:keys [status body]} (landing)
+        dialog-specs anonymous-login-dialogs]
     (is (= 200 status))
     (is (= 4 (count (re-seq #"<dialog" body))))
     (doseq [{:keys [id copy login-href]} dialog-specs]
@@ -452,8 +475,8 @@
     (is (not (str/includes? body "href=\"#\"")))))
 
 (deftest landing-page-calls-to-action-are-wired-to-their-dialogs
-  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))]
-    (doseq [[trigger-id dialog-id] [["join-early-member-cta" "join-dialog"]
+  (let [body (:body (landing))]
+    (doseq [[trigger-id dialog-id] [["join-early-user-cta" "join-dialog"]
                                     ["be-first-cta" "be-first-dialog"]
                                     ["start-group-cta" "start-group-dialog"]
                                     ["propose-topic-cta" "propose-dialog"]]]
@@ -463,9 +486,9 @@
     (is (not (str/includes? body "href=\"#\"")))))
 
 (deftest landing-page-dialogs-are-native-and-close-on-escape-and-backdrop
-  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))]
+  (let [body (:body (landing))]
     (is (str/includes? body "data-signals:dialog=\"&apos;&apos;\""))
-    (doseq [{:keys [id]} sign-in-dialogs]
+    (doseq [{:keys [id]} anonymous-login-dialogs]
       (let [dialog (some-> (dialog-html body id) unescape)]
         (is (str/includes? dialog "data-effect") id)
         (is (str/includes? dialog "showModal()") id)
@@ -475,11 +498,10 @@
         (is (str/includes? dialog "data-on:click=\"evt.target === el && ($dialog = '')\"") id)))))
 
 (deftest landing-page-signed-in-users-get-actions-not-join-dialogs
-  (let [{:keys [status body]} (signed-in-landing
-                               (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+  (let [{:keys [status body]} (signed-in-landing)
         start-group-tag (some-> (tag-with-id body "start-group-cta") unescape)]
     (is (= 200 status))
-    (is (nil? (tag-with-id body "join-early-member-cta")))
+    (is (nil? (tag-with-id body "join-early-user-cta")))
     (is (nil? (tag-with-id body "be-first-cta")))
     (is (not (str/includes? body "By logging in you can join the founding phase")))
     (is (not (str/includes? body "By logging in you can set your city on the map")))
@@ -496,8 +518,7 @@
     (is (not (str/includes? body "id=\"propose-dialog\"")))))
 
 (deftest landing-page-signed-in-suggestion-dialog-is-a-form
-  (let [body (:body (signed-in-landing
-                     (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))
+  (let [body (:body (signed-in-landing))
         dialog (some-> (dialog-html body "topic-suggestion-dialog") unescape)]
     (is (some? dialog))
     (is (str/includes? dialog "id=\"topic-suggestion-form-slot\""))
@@ -518,7 +539,7 @@
     (is (str/includes? dialog "$suggestionSent = false"))))
 
 (deftest landing-page-keeps-the-design-section-order
-  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])
+  (let [body (:body (landing [] []
                             (recent-lessons-use-case
                              [{:id (random-uuid) :title "Sound Money" :slug "sound-money"
                                :summary "Summary" :topics [] :publish-at fixed-now
@@ -550,9 +571,6 @@
               (str/index-of body "</a>" start))]
     (when (and start end (> end start))
       (subs body start end))))
-
-(def ^:private no-map-points
-  (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
 
 (defn- published-lesson
   [slug published-at & {:keys [title summary thumbnail-key topics created-at]}]
@@ -587,7 +605,7 @@
         rows (conj published
                    (published-lesson "draft" nil)
                    (published-lesson "scheduled" (.plusDays fixed-now 1)))
-        {:keys [status body]} (landing no-map-points (recent-lessons-use-case rows))
+        {:keys [status body]} (landing [] [] (recent-lessons-use-case rows))
         section (carousel-section body)]
     (is (= 200 status))
     (is (some? section))
@@ -600,7 +618,7 @@
     (is (not (str/includes? section "/learn/scheduled")))))
 
 (deftest landing-page-shows-the-learn-carousel
-  (let [{:keys [status body]} (landing no-map-points
+  (let [{:keys [status body]} (landing [] []
                                        (recent-lessons-use-case (carousel-rows))
                                        (fn [key] (str "https://assets.test/" key)))
         section (carousel-section body)]
@@ -620,8 +638,10 @@
     (is (str/includes? section "data-show=\"!$learnAtStart\""))
     (is (str/includes? section "data-show=\"!$learnAtEnd\""))
     (is (str/includes? section "data-show=\"$learnPages &gt; 0\""))
-    (is (str/includes? section "role=\"tablist\""))
-    (is (< (str/index-of section "role=\"tablist\"")
+    (is (str/includes? section "role=\"group\""))
+    (is (str/includes? section "aria-label=\"Lesson carousel pagination\""))
+    (is (not (str/includes? section "role=\"tablist\"")))
+    (is (< (str/index-of section "aria-label=\"Lesson carousel pagination\"")
            (str/index-of section "id=\"learn-carousel-track\"")))
     (is (= 2 (count (re-seq #"data-carousel-card=\"true\"" section))))
     (is (= 2 (count (re-seq #"aria-label=\"Go to lesson" section))))
@@ -637,7 +657,7 @@
     (is (not (str/includes? (card body "natural-rights" nil) "<img")))))
 
 (deftest learn-carousel-cards-show-at-most-two-topics
-  (let [body (:body (landing no-map-points
+  (let [body (:body (landing [] []
                              (recent-lessons-use-case (carousel-rows))))
         with-topics (card body "sound-money" "natural-rights")
         without-topics (card body "natural-rights" nil)]
@@ -651,7 +671,7 @@
 (deftest learn-carousel-is-left-out-without-published-lessons
   (doseq [rows [[] [(published-lesson "draft" nil)]
                 [(published-lesson "scheduled" (.plusDays fixed-now 1))]]]
-    (let [{:keys [status body]} (landing no-map-points (recent-lessons-use-case rows))
+    (let [{:keys [status body]} (landing [] [] (recent-lessons-use-case rows))
           section (carousel-section body)]
       (is (= 200 status))
       (is (nil? (str/index-of body "id=\"learn-carousel\"")))

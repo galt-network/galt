@@ -19,37 +19,36 @@
        (some? (:country-latitude row))
        (some? (:country-longitude row))))
 
+(defn- counted-points
+  [group-key point rows]
+  (->> (group-by group-key rows)
+       vals
+       (map (fn [group]
+              (assoc (point (first group)) :count (count group))))
+       (sort-by (juxt (comp - :count) :label))))
+
 (defn- city-counts
   [rows]
-  (->> rows
-       (filter usable-city?)
-       (group-by :city-id)
-       vals
-       (map (fn [city-rows]
-              (let [row (first city-rows)]
-                {:id (:city-id row)
-                 :label (:city-name row)
-                 :lat (:city-latitude row)
-                 :lng (:city-longitude row)
-                 :count (count city-rows)})))
-       (sort-by (fn [city] [(- (:count city)) (:label city)]))
+  (->> (filter usable-city? rows)
+       (counted-points :city-id
+                       (fn [{:keys [city-id city-name city-latitude city-longitude]}]
+                         {:id city-id
+                          :label city-name
+                          :lat city-latitude
+                          :lng city-longitude}))
        (map-indexed (fn [index city] (assoc city :rank (inc index))))
        vec))
 
 (defn- country-counts
   [rows]
-  (->> rows
-       (filter country-only?)
-       (group-by :country-code)
-       vals
-       (map (fn [country-rows]
-              (let [row (first country-rows)]
-                {:code (:country-code row)
-                 :label (:country-name row)
-                 :lat (:country-latitude row)
-                 :lng (:country-longitude row)
-                 :count (count country-rows)})))
-       (sort-by (fn [country] [(- (:count country)) (:label country)]))
+  (->> (filter country-only? rows)
+       (counted-points :country-code
+                       (fn [{:keys [country-code country-name
+                                    country-latitude country-longitude]}]
+                         {:code country-code
+                          :label country-name
+                          :lat country-latitude
+                          :lng country-longitude}))
        vec))
 
 (defn- arcs

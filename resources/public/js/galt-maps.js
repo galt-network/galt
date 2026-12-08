@@ -28,9 +28,10 @@
  *
  *   GaltMaps.place(point) -> Element | null
  *     Adds or updates one flat-map marker at its latitude/longitude. A point is
- *     {id, kind: "city" | "event", lat, lng, label, href}. Cities render as
- *     chips with a pulsing dot and the city name only; Events render as gold
- *     pills with the Event title.
+ *     {id, kind: "city" | "event", lat, lng, label, href, count}. Cities render
+ *     as chips with a pulsing dot and the city name only; the dot grows with
+ *     the square root of count, capped. Events render as gold pills with the
+ *     Event title and ignore count.
  *
  *   GaltMaps.remove(id)
  *     Removes the flat-map marker with that id.
@@ -38,7 +39,8 @@
  *   GaltMaps.setPoints(points)
  *     Replaces the city and Event points on both the globe and the flat map,
  *     keyed by id. A point is {id, kind: "city" | "event", lat, lng, label,
- *     href}. Calls made before a map initialises are kept and applied on init.
+ *     href, count}. Calls made before a map initialises are kept and applied
+ *     on init.
  *
  *   GaltMaps.setArcs(arcs)
  *     Replaces the arcs. An arc is {start-lat, start-lng, end-lat, end-lng};
@@ -61,11 +63,11 @@
     "absolute z-10 flex items-center gap-1.5 pointer-events-auto " +
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
     "focus-visible:rounded-full";
-  var CITY_DOT_CLASSES = "relative flex h-3.5 w-3.5 shrink-0";
+  var CITY_DOT_CLASSES = "relative flex shrink-0";
   var CITY_PING_CLASSES =
     "animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75";
   var CITY_DOT_CORE_CLASSES =
-    "relative inline-flex h-3.5 w-3.5 rounded-full bg-primary ring-2 ring-canvas-base";
+    "relative inline-flex h-full w-full rounded-full bg-primary ring-2 ring-canvas-base";
   var CITY_LABEL_CLASSES =
     "inline-block whitespace-nowrap rounded border border-border-gold/40 " +
     "bg-canvas-base/90 px-2 py-0.5 font-label-sm text-label-sm text-text-primary";
@@ -76,6 +78,9 @@
     "focus-visible:ring-primary";
   var EVENT_ICON_CLASSES = "material-symbols-outlined text-sm";
   var MARKER_LAYER_CLASSES = "pointer-events-none absolute inset-0";
+  var CITY_DOT_BASE_PX = 12;
+  var CITY_DOT_MAX_PX = 28;
+  var GLOBE_CITY_RADIUS_MAX = 2.4;
 
   var state = {
     element: null,
@@ -110,6 +115,15 @@
         "'": "&#39;"
       }[character];
     });
+  }
+
+  function cityDotSize(count) {
+    var users = Math.max(1, number(count) || 1);
+    return Math.min(CITY_DOT_MAX_PX, Math.round(CITY_DOT_BASE_PX * Math.sqrt(users)));
+  }
+
+  function cityPointRadius(count) {
+    return Math.min(GLOBE_CITY_RADIUS_MAX, Math.sqrt(Math.max(1, number(count) || 1)));
   }
 
   function hasWebGL() {
@@ -188,7 +202,8 @@
         lat: lat,
         lng: lng,
         label: point.label == null ? "" : String(point.label),
-        href: point.href == null ? "" : String(point.href)
+        href: point.href == null ? "" : String(point.href),
+        count: point.count == null ? null : number(point.count)
       };
     });
     return Object.keys(byId).map(function (id) {
@@ -250,6 +265,7 @@
     } else {
       var dot = document.createElement("span");
       dot.setAttribute("aria-hidden", "true");
+      dot.setAttribute("data-city-dot", "true");
       dot.className = CITY_DOT_CLASSES;
       var ping = document.createElement("span");
       ping.className = CITY_PING_CLASSES;
@@ -279,6 +295,13 @@
       marker.style.transform =
         "translate(calc(-50% + 12px), calc(-50% + " + dy + "px))";
       return;
+    }
+
+    var dot = marker.querySelector("[data-city-dot]");
+    if (dot) {
+      var size = cityDotSize(point.count) + "px";
+      dot.style.width = size;
+      dot.style.height = size;
     }
 
     /* Keep city names inside the card near its eastern edge. */
@@ -397,7 +420,7 @@
         return point.kind === "event" ? 0.07 : 0.05;
       })
       .pointRadius(function (point) {
-        return point.kind === "event" ? 0.75 : 1.0;
+        return point.kind === "event" ? 0.75 : cityPointRadius(point.count);
       })
       .pointColor(function (point) {
         return point.kind === "event" ? GOLD : CHAMPAGNE;
