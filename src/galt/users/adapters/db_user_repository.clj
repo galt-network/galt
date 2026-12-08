@@ -47,14 +47,16 @@
            (map row->user)))
 
 (defn- list-users*
-  [db-access {:keys [query group-id limit order offset] :or {limit 10 offset 0 order :name}}]
+  [db-access {search-query :query
+              :keys [group-id limit order offset]
+              :or {limit 10 offset 0 order :name}}]
   (let [inner-query (cond-> {:select-distinct-on [[:users.id] :users.*]
                              :from [:users]
                              :left-join [[:group-memberships :gm] [:= :gm.user_id :users.id]]
                              :order-by [:users.id]
                              :limit limit
                              :offset offset}
-                      (seq query) (where [:ilike :name (str "%" query "%")])
+                      (seq search-query) (where [:ilike :name (str "%" search-query "%")])
                       group-id (where [:= :gm.group_id group-id]))]
     (some->> {:select [:*] :from inner-query :order-by order}
              (query db-access ,,,)
