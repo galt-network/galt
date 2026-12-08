@@ -56,7 +56,8 @@
       (handler (merge deps
                       {:layout (partial layout-for-content
                                         new-layout/main-layout
-                                        (shell-model layout-model false))})
+                                        (shell-model layout-model false))
+                       :signed-in? (get-in layout-model [:navbar :signed-in?])})
                req))))
 
 (def ^:private bufSize 1024)
