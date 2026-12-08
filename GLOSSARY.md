@@ -1,6 +1,6 @@
 # GALT
 
-GALT helps freedom-minded people find each other and organise. This glossary fixes the language of its Learn content, the Studio that authors it, and the people who sign in.
+GALT helps freedom-minded people find each other and organise. This glossary fixes the language of its Learn content, the Studio that authors it, the people who sign in, and how they find each other.
 
 ## Language
 
@@ -54,6 +54,10 @@ _Avoid_: Live, available, released
 The admin-only authoring area for **Lessons**, **Modules** and **Curricula**.
 _Avoid_: Learn Admin, admin panel, CMS
 
+**Topic suggestion**:
+A proposal by a **User** for a **Topic** the open library should cover: a title and a short description. It is not **Learn content** until the **Learn Studio** turns it into some.
+_Avoid_: proposal, request, idea, feedback
+
 ### Sign-in
 
 **User**:
@@ -83,3 +87,25 @@ _Avoid_: remove, disconnect, revoke
 **Log in**:
 Proving control of an **Identity** to start a session as a **User**. It creates the **User** the first time.
 _Avoid_: sign in, authenticate, register
+
+### Connect
+
+**Group**:
+A self-governed circle of **Users** that sets its own rules, with no central moderation. A Group may have a location and may hold **Posts** and **Events**.
+_Avoid_: circle, community, channel
+
+**Post**:
+A message published by a **User** inside a **Group**.
+_Avoid_: message, comment, thread
+
+**Event**:
+A gathering with a start time, announced by a **User**, in person or online. It may belong to a **Group** and have a location.
+_Avoid_: meetup, meeting, salon
+
+**Hit**:
+One result of a Connect search: a **User**, **Group**, **Event** or **Post**.
+_Avoid_: result, match
+
+**Online**:
+A **User** who has GALT open in at least one visible browser tab. A **User** who is logged in but has every tab closed or hidden is not Online.
+_Avoid_: active, connected, available

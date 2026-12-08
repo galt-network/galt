@@ -2,7 +2,7 @@
 Clojure project (GALT): Ring/Reitit + Datastar on PostgreSQL, wired with the Donut System.
 
 Also follow `LLM_CODE_STYLE.md` at the repo root when present; it matches the global Clojure style rules.
-Read `GLOSSARY.md` before naming domain things: Member ≠ User, and a Connect result is a Hit.
+Read `GLOSSARY.md` before naming domain things: say User, not member (marketing copy excepted), and a Connect result is a Hit.
 
 ## From a clean checkout
 Needs only a JDK, the Clojure CLI, git and docker or podman on the machine. No `.env` and no other setup.
