@@ -20,7 +20,7 @@
   "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
 
 (defn view-landing
-  [{:keys [render layout map-points-use-case]} _req]
+  [{:keys [render layout map-points-use-case signed-in?]} _req]
   (let [[status result] (map-points-use-case)
         model (case status
                 :ok result
@@ -30,7 +30,7 @@
                             :head-tags [[:meta {:name "description"
                                                 :content landing-description}]
                                         [:script {:src "/assets/js/galt-maps.js"}]]
-                            :content (landing-page/page model)}))}))
+                            :content (landing-page/page (assoc model :signed-in? signed-in?))}))}))
 
 (defn view-about
   [{:keys [render layout]} _req]

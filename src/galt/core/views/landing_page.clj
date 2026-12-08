@@ -1,6 +1,7 @@
 (ns galt.core.views.landing-page
   (:require
    [charred.api :as charred]
+   [galt.core.views.landing-dialogs :as dialogs]
    [galt.core.views.landing-map :as landing-map]
    [galt.core.views.new-layout :as layout]
    [hiccup.util :as hu])
@@ -153,18 +154,18 @@
 (def ^:private primary-cta-classes
   ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3.5"
    "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md" "text-label-md"
-   "uppercase" "rounded-lg" "transition-colors" "duration-300"
+   "uppercase" "rounded-lg" "transition-colors" "duration-300" "cursor-pointer"
    "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
 (def ^:private secondary-cta-classes
   ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-3"
    "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
    "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
-   "uppercase" "rounded-lg" "transition-colors" "duration-300"
+   "uppercase" "rounded-lg" "transition-colors" "duration-300" "cursor-pointer"
    "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
 (defn- founding-phase-section
-  []
+  [signed-in?]
   [:section {:id "founding-phase"
              :class ["bg-surface-container-low" "border" "border-border-gold/40"
                      "rounded-xl" "p-6" "sm:p-10" "shadow-xl" "flex" "flex-col" "gap-6"
@@ -179,13 +180,28 @@
     [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
      "Be the first in your area to seed a local circle, host a study salon, or contribute to the open library."]]
    [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "gap-3" "pt-2"]}
-    [:a {:href "#" :class primary-cta-classes}
-     (layout/icon ["text-lg"] "bolt")
-     [:span "Join as an early member"]]
+    (when-not signed-in?
+      [:button {:type "button"
+                :id "join-early-member-cta"
+                :data-on:click (dialogs/open-dialog dialogs/join-dialog-id)
+                :class primary-cta-classes}
+       (layout/icon ["text-lg"] "bolt")
+       [:span "Join as an early member"]])
     [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-3"]}
-     [:a {:href "#" :class secondary-cta-classes}
-      [:span "Start a Group"]]
-     [:a {:href "#" :class secondary-cta-classes}
+     (if signed-in?
+       [:a {:href "/groups/new" :id "start-group-cta" :class secondary-cta-classes}
+        [:span "Start a Group"]]
+       [:button {:type "button"
+                 :id "start-group-cta"
+                 :data-on:click (dialogs/open-dialog dialogs/start-group-dialog-id)
+                 :class secondary-cta-classes}
+        [:span "Start a Group"]])
+     [:button {:type "button"
+               :id "propose-topic-cta"
+               :data-on:click (dialogs/open-dialog (if signed-in?
+                                                     dialogs/suggestion-dialog-id
+                                                     dialogs/propose-dialog-id))
+               :class secondary-cta-classes}
       [:span "Propose a Lesson Topic"]]]]])
 
 (defn- discovery-map-legend
@@ -229,7 +245,7 @@
              :stroke-linejoin "round"}]]]])
 
 (defn- discovery-map-copy-column
-  []
+  [signed-in?]
   [:div {:class ["lg:col-span-5" "flex" "flex-col" "gap-5"]}
    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
     (:eyebrow discovery-map-copy)]
@@ -237,24 +253,27 @@
     (:headline discovery-map-copy)]
    [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
     (:paragraph discovery-map-copy)]
-   [:div {:class ["pt-1"]}
-    [:a {:href "/login"
-         :class ["inline-flex" "items-center" "gap-2" "px-5" "py-2.5"
-                 "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
-                 "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
-                 "uppercase" "rounded-lg" "transition-colors" "duration-300"
-                 "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"]}
-     [:span (:cta discovery-map-copy)]
-     (layout/icon ["text-lg" "text-primary-fixed"] "arrow_forward")]]])
+   (when-not signed-in?
+     [:div {:class ["pt-1"]}
+      [:button {:type "button"
+                :id "be-first-cta"
+                :data-on:click (dialogs/open-dialog dialogs/be-first-dialog-id)
+                :class ["inline-flex" "items-center" "gap-2" "px-5" "py-2.5"
+                        "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
+                        "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
+                        "uppercase" "rounded-lg" "transition-colors" "duration-300" "cursor-pointer"
+                        "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"]}
+       [:span (:cta discovery-map-copy)]
+       (layout/icon ["text-lg" "text-primary-fixed"] "arrow_forward")]])])
 
 (defn- discovery-map-section
-  [model]
+  [model signed-in?]
   [:section {:id "connect-preview"
              :class ["scroll-mt-24" "grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
                      "items-center"]}
    [:div {:class ["lg:col-span-7"]}
     (discovery-map-card model)]
-   (discovery-map-copy-column)])
+   (discovery-map-copy-column signed-in?)])
 
 (defn- map-signals
   [model]
@@ -337,14 +356,17 @@
 
 (defn page
   [model]
-  [:div {:id "landing-page"
-         :class ["py-10" "sm:py-16" "flex" "flex-col" "gap-16" "sm:gap-24"]
-         :data-signals (charred/write-json-str (map-signals model))}
-   (hero)
-   (principles-section)
-   (discovery-map-section model)
-   (hu/raw-string "<!-- Learn carousel (#34) lands here -->")
-   (how-it-works-section)
-   (founding-phase-section)
-   [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setPoints($mapPoints)"}]
-   [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setArcs($mapArcs)"}]])
+  (let [signed-in? (:signed-in? model)]
+    [:div {:id "landing-page"
+           :class ["py-10" "sm:py-16" "flex" "flex-col" "gap-16" "sm:gap-24"]
+           :data-signals (charred/write-json-str (map-signals model))
+           :data-signals:dialog "''"}
+     (hero)
+     (principles-section)
+     (discovery-map-section model signed-in?)
+     (hu/raw-string "<!-- Learn carousel (#34) lands here -->")
+     (how-it-works-section)
+     (founding-phase-section signed-in?)
+     (dialogs/dialogs signed-in?)
+     [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setPoints($mapPoints)"}]
+     [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setArcs($mapArcs)"}]]))

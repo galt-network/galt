@@ -187,6 +187,18 @@
         handler (sut/handler (memory/memory-store) (sut/router deps) {})]
     (handler (mock/request :get "/"))))
 
+(defn- signed-in-landing
+  [map-points-use-case]
+  (let [find-user (fn [id] (when (= id (:id test-user)) test-user))
+        deps (assoc deps
+                    :map-points-use-case map-points-use-case
+                    :user-repo (reify ur/UserRepository
+                                 (find-user-by-id [_ id] (find-user id))))
+        store (memory/memory-store)
+        handler (sut/handler store (sut/router deps) {:find-user-by-id find-user})]
+    (ss/write-session store "test-session" {:user-id (:id test-user)})
+    (handler (assoc-in (mock/request :get "/") [:cookies "ring-session"] {:value "test-session"}))))
+
 (def ^:private headline
   "Coordinate locally. Learn sovereignly. Build without permission.")
 
@@ -357,6 +369,95 @@
     (is (str/includes? (discovery-map-section with-event) ">Events<"))
     (is (not (str/includes? (discovery-map-section cities-only) "id=\"discovery-map-legend\"")))
     (is (not (str/includes? with-event "data-galt-map-marker")))))
+
+(def ^:private sign-in-dialogs
+  [{:id "join-dialog"
+    :copy "By logging in you can join the founding phase: add your city to the map, find allies near you and shape the curriculum. No email, no KYC: log in with Nostr or Lightning."
+    :login-href "/login"}
+   {:id "be-first-dialog"
+    :copy "By logging in you can set your city on the map and seed the first circle in your area."
+    :login-href "/login"}
+   {:id "start-group-dialog"
+    :copy "By logging in you can start a group and set its rules."
+    :login-href "/login?return_to=/groups/new"}
+   {:id "propose-dialog"
+    :copy "To suggest a topic, please log in first. No personal information needed."
+    :login-href "/login"}])
+
+(defn- dialog-html
+  [body id]
+  (re-find (re-pattern (str "(?s)<dialog [^>]*id=\"" id "\"[^>]*>.*?</dialog>"))
+           body))
+
+(defn- tag-with-id
+  [body id]
+  (re-find (re-pattern (str "<[a-z]+ [^>]*id=\"" id "\"[^>]*>")) body))
+
+(defn- unescape
+  [s]
+  (-> s
+      (str/replace "&apos;" "'")
+      (str/replace "&#39;" "'")
+      (str/replace "&quot;" "\"")
+      (str/replace "&amp;" "&")))
+
+(deftest landing-page-anonymous-calls-to-action-open-sign-in-dialogs
+  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+        dialog-specs sign-in-dialogs]
+    (is (= 200 status))
+    (is (= 4 (count (re-seq #"<dialog" body))))
+    (doseq [{:keys [id copy login-href]} dialog-specs]
+      (let [dialog (dialog-html body id)]
+        (is (some? dialog) id)
+        (is (str/includes? dialog copy) id)
+        (is (str/includes? dialog ">Not now<") id)
+        (is (str/includes? dialog ">Log in<") id)
+        (is (str/includes? dialog (str "href=\"" login-href "\"")) id)))
+    (is (not (str/includes? body "href=\"#\"")))))
+
+(deftest landing-page-calls-to-action-are-wired-to-their-dialogs
+  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))]
+    (doseq [[trigger-id dialog-id] [["join-early-member-cta" "join-dialog"]
+                                    ["be-first-cta" "be-first-dialog"]
+                                    ["start-group-cta" "start-group-dialog"]
+                                    ["propose-topic-cta" "propose-dialog"]]]
+      (let [tag (some-> (tag-with-id body trigger-id) unescape)]
+        (is (some? tag) trigger-id)
+        (is (str/includes? tag (str "$dialog = '" dialog-id "'")) trigger-id)))
+    (is (not (str/includes? body "href=\"#\"")))))
+
+(deftest landing-page-dialogs-are-native-and-close-on-escape-and-backdrop
+  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))]
+    (is (str/includes? body "data-signals:dialog=\"&apos;&apos;\""))
+    (doseq [{:keys [id]} sign-in-dialogs]
+      (let [dialog (some-> (dialog-html body id) unescape)]
+        (is (str/includes? dialog "data-effect") id)
+        (is (str/includes? dialog "showModal()") id)
+        (is (str/includes? dialog "close()") id)
+        (is (str/includes? dialog (str "$dialog === '" id "'")) id)
+        (is (str/includes? dialog "data-on:close=\"$dialog = ''\"") id)
+        (is (str/includes? dialog "data-on:click=\"evt.target === el && ($dialog = '')\"") id)))))
+
+(deftest landing-page-signed-in-users-get-actions-not-join-dialogs
+  (let [{:keys [status body]} (signed-in-landing
+                               (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+        start-group-tag (some-> (tag-with-id body "start-group-cta") unescape)]
+    (is (= 200 status))
+    (is (nil? (tag-with-id body "join-early-member-cta")))
+    (is (nil? (tag-with-id body "be-first-cta")))
+    (is (not (str/includes? body "By logging in you can join the founding phase")))
+    (is (not (str/includes? body "By logging in you can set your city on the map")))
+    (is (some? start-group-tag))
+    (is (str/includes? start-group-tag "href=\"/groups/new\""))
+    (is (not (str/includes? start-group-tag "data-on:click")))
+    (is (str/includes? (some-> (tag-with-id body "propose-topic-cta") unescape)
+                       "$dialog = 'topic-suggestion-dialog'"))
+    (is (some? (dialog-html body "topic-suggestion-dialog")))
+    (is (str/includes? body "Topic suggestion form (#36)"))
+    (is (not (str/includes? body "id=\"join-dialog\"")))
+    (is (not (str/includes? body "id=\"be-first-dialog\"")))
+    (is (not (str/includes? body "id=\"start-group-dialog\"")))
+    (is (not (str/includes? body "id=\"propose-dialog\"")))))
 
 (deftest landing-page-keeps-the-design-section-order
   (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))
