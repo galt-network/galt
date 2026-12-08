@@ -31,7 +31,6 @@
    [galt.core.infrastructure.web.db-session-store :refer [new-db-session-store]]
    [galt.core.infrastructure.web.routes :as core.routes]
    [galt.core.infrastructure.web.server :as web.server]
-   [galt.core.views.layout :as layout] ; TODO see if can be removed
    [galt.groups.adapters.db-group-repository :refer [new-group-repository]]
    [galt.events.adapters.db-event-repository :refer [new-db-event-repository]]
    [galt.groups.adapters.handlers]
@@ -641,8 +640,7 @@
      #::ds{:start
            (fn [{:keys [::ds/config]}]
              (merge
-              {:app-container layout/app-container
-               :render web-helpers/render-html
+              {:render web-helpers/render-html
                :with-layout web-helpers/with-layout
                :with-new-layout web-helpers/with-new-layout
                :group-repo (config :group-repo)

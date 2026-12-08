@@ -27,12 +27,23 @@
                    additional-props-or-content
                    {:content additional-props-or-content}))))
 
+(defn- shell-model
+  [layout-model legacy-assets?]
+  (let [navbar (:navbar layout-model)]
+    (assoc layout-model
+           :user (:user navbar)
+           :admin? (:admin? navbar)
+           :signed-in? (:signed-in? navbar)
+           :legacy-assets? legacy-assets?)))
+
 (defn with-layout
   [deps handler]
   (fn [req]
     (let [layout-model (core-view-models/layout-model deps req)]
       (handler (merge deps
-                      {:layout (partial layout-for-content layout/main-layout layout-model)
+                      {:layout (partial layout-for-content
+                                        new-layout/main-layout
+                                        (shell-model layout-model true))
                        :navbar layout/navbar
                        :content layout/content
                        :update-layout-model (fn [req] (core-view-models/layout-model deps req))
@@ -45,9 +56,7 @@
       (handler (merge deps
                       {:layout (partial layout-for-content
                                         new-layout/main-layout
-                                        (assoc layout-model
-                                               :user (-> layout-model :navbar :user)
-                                               :admin? (-> layout-model :navbar :admin?)))})
+                                        (shell-model layout-model false))})
                req))))
 
 (def ^:private bufSize 1024)
