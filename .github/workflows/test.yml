@@ -32,6 +32,15 @@ jobs:
           key: ${{ runner.os }}-clojure-${{ hashFiles('deps.edn') }}
       - run: clojure -M:test
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeLaGuardo/setup-clojure@13
+        with:
+          clj-kondo: 2026.01.19
+      - run: clj-kondo --lint src --fail-level error
+
   clean-checkout:
     runs-on: ubuntu-latest
     steps:

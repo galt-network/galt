@@ -1,0 +1,1 @@
+{:lint-as {failjure.core/as-ok-> clojure.core/as->}}

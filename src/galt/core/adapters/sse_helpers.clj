@@ -104,13 +104,3 @@
 (defn close!
   [sse]
   (d*/close-sse! sse))
-
-(defn ->sse-route-handler
-  "Executes the passed in handler function only if and after a SSE connection has been opened.
-  Expects the handler fn to return hiccup structure to be used for patching certain element in the DOM."
-  [handler-fn]
-  (fn [req]
-    (->sse-response
-     req
-     {on-open
-      (fn [sse] (d*/with-open-sse sse (send-html sse (handler-fn req))))})))
