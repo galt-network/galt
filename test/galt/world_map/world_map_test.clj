@@ -74,6 +74,14 @@
       (is (str/includes? body "globo-api-base-url"))
       (is (not (str/includes? body "footer"))))))
 
+(deftest old-navbar-lists-only-ready-pages-test
+  (let [body (:body ((test-handler (test-deps {})) (->req :get "/world-map")))]
+    (doseq [href ["/connect" "/learn" "/events"]]
+      (is (str/includes? body (str "href=\"" href "\"")) href))
+    (doseq [href ["/users" "/groups" "/posts" "/world-map"]]
+      (is (not (str/includes? body (str "href=\"" href "\""))) href))
+    (is (not (str/includes? body "World map")))))
+
 (deftest world-map-assets-test
   (let [handler (test-handler (test-deps {}))]
     (is (= 200 (:status (handler (->req :get "/world-map/assets/css/main.css")))))
