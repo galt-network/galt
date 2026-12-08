@@ -13,10 +13,32 @@
  *     once ready (null before then or when unsupported), so diagnostics and
  *     browser checks can read its camera and controls.
  *
+ *   GaltMaps.initFlat(element) -> flatState | null
+ *     Idempotent. Turns the card's inline SVG world map into a positioned
+ *     marker layer and renders the current points. Markers are created only
+ *     here, in the browser: without JavaScript the card shows the bare land
+ *     outline from the page's SVG path.
+ *
+ *   GaltMaps.project(lat, lng) -> {x, y} | null
+ *     Equirectangular projection into percentages of the flat map's 16:9 card.
+ *     The inline SVG uses viewBox "0 -11.25 360 202.5": x = 0 at 180°W and
+ *     x = 100 at 180°E; y = 0 at the card's top edge, with 11.25° of empty
+ *     ocean above and below the poles so the whole world stays visible without
+ *     cropping or distortion.
+ *
+ *   GaltMaps.place(point) -> Element | null
+ *     Adds or updates one flat-map marker at its latitude/longitude. A point is
+ *     {id, kind: "city" | "event", lat, lng, label, href}. Cities render as
+ *     chips with a pulsing dot and the city name only; Events render as gold
+ *     pills with the Event title.
+ *
+ *   GaltMaps.remove(id)
+ *     Removes the flat-map marker with that id.
+ *
  *   GaltMaps.setPoints(points)
- *     Replaces the city and Event points, keyed by id. A point is
- *     {id, kind: "city" | "event", lat, lng, label, href}. Calls made before the
- *     library finishes loading are kept and applied on init.
+ *     Replaces the city and Event points on both the globe and the flat map,
+ *     keyed by id. A point is {id, kind: "city" | "event", lat, lng, label,
+ *     href}. Calls made before a map initialises are kept and applied on init.
  *
  *   GaltMaps.setArcs(arcs)
  *     Replaces the arcs. An arc is {start-lat, start-lng, end-lat, end-lng};
@@ -33,6 +55,27 @@
   var GLOBE_INTEGRITY = "sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT";
   var GOLD = "#f5c242";
   var CHAMPAGNE = "#ffe2a6";
+  /* Matches the inline SVG's viewBox in landing-page.clj. */
+  var FLAT_VIEWBOX = { y: -11.25, width: 360, height: 202.5 };
+  var CITY_MARKER_CLASSES =
+    "absolute z-10 flex items-center gap-1.5 pointer-events-auto " +
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+    "focus-visible:rounded-full";
+  var CITY_DOT_CLASSES = "relative flex h-3.5 w-3.5 shrink-0";
+  var CITY_PING_CLASSES =
+    "animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75";
+  var CITY_DOT_CORE_CLASSES =
+    "relative inline-flex h-3.5 w-3.5 rounded-full bg-primary ring-2 ring-canvas-base";
+  var CITY_LABEL_CLASSES =
+    "inline-block whitespace-nowrap rounded border border-border-gold/40 " +
+    "bg-canvas-base/90 px-2 py-0.5 font-label-sm text-label-sm text-text-primary";
+  var EVENT_MARKER_CLASSES =
+    "absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-full " +
+    "bg-secondary px-2.5 py-1 font-label-sm text-label-sm uppercase text-on-secondary shadow-lg " +
+    "pointer-events-auto focus-visible:outline-none focus-visible:ring-2 " +
+    "focus-visible:ring-primary";
+  var EVENT_ICON_CLASSES = "material-symbols-outlined text-sm";
+  var MARKER_LAYER_CLASSES = "pointer-events-none absolute inset-0";
 
   var state = {
     element: null,
@@ -43,6 +86,13 @@
     initialViewApplied: false,
     resizeObserver: null,
     status: "idle"
+  };
+
+  var flatState = {
+    element: null,
+    layer: null,
+    markers: Object.create(null),
+    ready: false
   };
 
   function number(value) {
@@ -160,6 +210,136 @@
     }, []);
   }
 
+  function project(lat, lng) {
+    var latitude = number(lat);
+    var longitude = number(lng);
+    if (latitude === null || longitude === null) return null;
+    if (latitude < -90 || latitude > 90) return null;
+    return {
+      x: ((longitude + 180) / FLAT_VIEWBOX.width) * 100,
+      y: ((90 - latitude - FLAT_VIEWBOX.y) / FLAT_VIEWBOX.height) * 100
+    };
+  }
+
+  function markerLayer(element) {
+    var layer = element.querySelector("[data-galt-map-markers]");
+    if (layer) return layer;
+    layer = document.createElement("div");
+    layer.setAttribute("data-galt-map-markers", "true");
+    layer.className = MARKER_LAYER_CLASSES;
+    element.appendChild(layer);
+    return layer;
+  }
+
+  function createMarker(point) {
+    var marker = document.createElement("a");
+    marker.setAttribute("data-galt-map-marker", point.id);
+    marker.setAttribute("data-kind", point.kind);
+    marker.setAttribute("aria-label", point.label);
+    marker.className = point.kind === "event" ? EVENT_MARKER_CLASSES : CITY_MARKER_CLASSES;
+
+    if (point.kind === "event") {
+      var icon = document.createElement("span");
+      icon.setAttribute("aria-hidden", "true");
+      icon.className = EVENT_ICON_CLASSES;
+      icon.textContent = "event";
+      var title = document.createElement("span");
+      title.textContent = point.label;
+      marker.appendChild(icon);
+      marker.appendChild(title);
+    } else {
+      var dot = document.createElement("span");
+      dot.setAttribute("aria-hidden", "true");
+      dot.className = CITY_DOT_CLASSES;
+      var ping = document.createElement("span");
+      ping.className = CITY_PING_CLASSES;
+      var core = document.createElement("span");
+      core.className = CITY_DOT_CORE_CLASSES;
+      dot.appendChild(ping);
+      dot.appendChild(core);
+      var label = document.createElement("span");
+      label.className = CITY_LABEL_CLASSES;
+      label.textContent = point.label;
+      marker.appendChild(dot);
+      marker.appendChild(label);
+    }
+    return marker;
+  }
+
+  function updateMarker(marker, point, position) {
+    marker.setAttribute("href", point.href || "#");
+    marker.setAttribute("aria-label", point.label);
+    marker.style.left = position.x + "%";
+    marker.style.top = position.y + "%";
+
+    if (point.kind === "event") {
+      /* Nudge the pill off the city dot, as in the design; flip below the
+         coordinate when there is no room above it. */
+      var dy = position.y < 18 ? 28 : -28;
+      marker.style.transform =
+        "translate(calc(-50% + 12px), calc(-50% + " + dy + "px))";
+      return;
+    }
+
+    /* Keep city names inside the card near its eastern edge. */
+    var flip = position.x > 78;
+    marker.classList.toggle("flex-row-reverse", flip);
+    marker.style.transform = flip
+      ? "translate(calc(-100% + 7px), -50%)"
+      : "translate(-7px, -50%)";
+  }
+
+  function place(point) {
+    var normalized = normalizePoints([point])[0];
+    if (!normalized || !flatState.ready || !flatState.layer) return null;
+    var position = project(normalized.lat, normalized.lng);
+    if (!position) return null;
+
+    var marker = flatState.markers[normalized.id];
+    if (marker && marker.getAttribute("data-kind") !== normalized.kind) {
+      remove(normalized.id);
+      marker = null;
+    }
+    if (!marker) {
+      marker = createMarker(normalized);
+      flatState.markers[normalized.id] = marker;
+      flatState.layer.appendChild(marker);
+    }
+    updateMarker(marker, normalized, position);
+    return marker;
+  }
+
+  function remove(id) {
+    var marker = flatState.markers[String(id)];
+    if (marker && marker.parentNode) marker.parentNode.removeChild(marker);
+    delete flatState.markers[String(id)];
+  }
+
+  function applyFlatPoints() {
+    if (!flatState.ready || !flatState.layer) return;
+    var present = Object.create(null);
+    state.points.forEach(function (point) {
+      present[point.id] = true;
+      place(point);
+    });
+    Object.keys(flatState.markers).forEach(function (id) {
+      if (!present[id]) remove(id);
+    });
+  }
+
+  function initFlat(element) {
+    if (typeof element === "string") element = document.getElementById(element);
+    if (!element) return null;
+    if (flatState.element === element && flatState.ready) return flatState;
+
+    flatState.element = element;
+    flatState.layer = markerLayer(element);
+    flatState.markers = Object.create(null);
+    flatState.ready = true;
+    applyFlatPoints();
+    return flatState;
+  }
+
   function applyPoints() {
     if (state.globe) {
       state.globe.pointsData(state.points);
@@ -171,6 +351,7 @@
         state.initialViewApplied = true;
       }
     }
+    applyFlatPoints();
   }
 
   function applyArcs() {
@@ -331,6 +512,10 @@
 
   window.GaltMaps = {
     initGlobe: initGlobe,
+    initFlat: initFlat,
+    place: place,
+    remove: remove,
+    project: project,
     setPoints: setPoints,
     setArcs: setArcs
   };

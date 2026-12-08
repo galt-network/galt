@@ -301,12 +301,69 @@
     (doseq [label ["Join as an early member" "Start a Group" "Propose a Lesson Topic"]]
       (is (str/includes? body label) label))))
 
+(def ^:private discovery-map-copy
+  {:eyebrow "Connect"
+   :headline "Discover allies by place, group, or event"
+   :paragraph "Locations stay strictly at city-level or pseudonymous precision—never exact street addresses. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
+   :cta "Be the first in your area"
+   :card-label "Discovery Map Preview"})
+
+(defn- discovery-map-section
+  [body]
+  (let [start (str/index-of body "id=\"connect-preview\"")
+        end (str/index-of body "Learn carousel (#34)")]
+    (when (and start end (> end start))
+      (subs body start end))))
+
+(deftest landing-page-shows-the-discovery-map-preview
+  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+        section (discovery-map-section body)]
+    (is (= 200 status))
+    (is (some? section))
+    (is (str/includes? section (:card-label discovery-map-copy)))
+    (is (str/includes? section (str ">" (:eyebrow discovery-map-copy) "<")))
+    (is (str/includes? section (:headline discovery-map-copy)))
+    (is (str/includes? section (:paragraph discovery-map-copy)))
+    (is (str/includes? section (:cta discovery-map-copy)))
+    (is (str/includes? section "aspect-video"))
+    (is (str/includes? body "href=\"#connect-preview\""))))
+
+(deftest landing-page-discovery-map-is-bare-without-data
+  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+        section (discovery-map-section body)]
+    (is (= 200 status))
+    (is (str/includes? section "id=\"galt-flat-map\""))
+    (is (str/includes? section "<svg"))
+    (is (str/includes? section "viewBox=\"0 -11.25 360 202.5\""))
+    (is (str/includes? section "M120.43 170.04"))
+    (is (not (str/includes? body "data-galt-map-marker")))
+    (is (not (str/includes? section "id=\"discovery-map-legend\"")))
+    (is (not (str/includes? section "Founding Members")))
+    (is (not (str/includes? section ">Events<")))
+    (doseq [sample ["Austin" "Zurich" "Prague" "Tokyo" "Buenos Aires" "Bangkok"]]
+      (is (not (str/includes? section sample)) sample))))
+
+(deftest landing-page-discovery-map-shows-the-events-legend-only-with-events
+  (let [event {:id #uuid "01900000-0000-7000-8000-000000000002"
+               :title "Tartu Salon"
+               :lat 58.37 :lng 26.73
+               :start-time (java.time.LocalDateTime/of 2026 12 9 18 0)
+               :end-time nil}
+        city {:id 1 :label "Tartu" :lat 58.38 :lng 26.72 :count 3 :rank 1}
+        with-event (:body (landing (fn [] [:ok {:cities [city] :countries [] :events [event] :arcs []}])))
+        cities-only (:body (landing (fn [] [:ok {:cities [city] :countries [] :events [] :arcs []}])))]
+    (is (str/includes? (discovery-map-section with-event) "id=\"discovery-map-legend\""))
+    (is (str/includes? (discovery-map-section with-event) "Founding Members"))
+    (is (str/includes? (discovery-map-section with-event) ">Events<"))
+    (is (not (str/includes? (discovery-map-section cities-only) "id=\"discovery-map-legend\"")))
+    (is (not (str/includes? with-event "data-galt-map-marker")))))
+
 (deftest landing-page-keeps-the-design-section-order
   (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))
         positions (mapv #(str/index-of body %)
                         ["id=\"hero\""
                          "id=\"principles\""
-                         "Discovery Map Preview (#33)"
+                         "id=\"connect-preview\""
                          "Learn carousel (#34)"
                          "id=\"how-it-works\""
                          "id=\"founding-phase\""])]
@@ -331,6 +388,13 @@
     (is (str/includes? body "window.addEventListener(\"load\""))
     (is (str/includes? body "window.GaltMaps"))
     (is (str/includes? body "initGlobe"))
+    (is (str/includes? body "GaltMaps.initFlat(element)"))
+    (is (str/includes? body "GaltMaps.place(point)"))
+    (is (str/includes? body "GaltMaps.remove(id)"))
+    (is (str/includes? body "GaltMaps.project(lat, lng)"))
+    (is (str/includes? body "place: place"))
+    (is (str/includes? body "remove: remove"))
+    (is (str/includes? body "project: project"))
     (is (str/includes? body "setPoints"))
     (is (str/includes? body "setArcs"))
     (is (str/includes? body "controls.enableZoom = false"))
