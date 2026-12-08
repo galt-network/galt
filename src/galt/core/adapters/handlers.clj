@@ -2,6 +2,7 @@
   (:require
    [clojure.string :as str]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
+   [galt.core.infrastructure.web.live-connections :as live-connections]
    [galt.core.infrastructure.web.sse-connection-store :refer [add-connection
                                                                remove-connection]]
    [galt.core.views.about-page :as about-page]
@@ -9,8 +10,8 @@
    [starfederation.datastar.clojure.adapter.http-kit :refer [->sse-response
                                                               on-close
                                                               on-open]]
-
-   [starfederation.datastar.clojure.api :as d*]))
+   [starfederation.datastar.clojure.api :as d*]
+   [starfederation.datastar.clojure.api.sse :as d*-sse]))
 
 (def ^:private landing-title
   "GALT — Global Alliance for Libertarian Transformation")
@@ -86,3 +87,27 @@
                  (add-connection connection-id sse))
        on-close (fn [sse _status]
                   (remove-connection connection-id sse))})))
+
+(defn- send-live-event!
+  [sse {:keys [type data]}]
+  (when (false? (d*-sse/send-event! sse type (vec data)))
+    (throw (ex-info "Live connection write failed" {}))))
+
+(defn live-sse
+  "One live connection for a visible tab. Kept in the live connection registry,
+  indexed by the session User id; anonymous connections are kept too but never
+  count as Online."
+  [{:keys [live-connections]} req]
+  (let [user-id (get-in req [:session :user-id])
+        connection-id (atom nil)]
+    (->sse-response
+      req
+      {on-open (fn [sse]
+                 (reset! connection-id
+                         (live-connections/connect!
+                           live-connections
+                           {:user-id user-id
+                            :send! (partial send-live-event! sse)})))
+       on-close (fn [_sse _status]
+                  (when-let [id @connection-id]
+                    (live-connections/disconnect! live-connections id)))})))

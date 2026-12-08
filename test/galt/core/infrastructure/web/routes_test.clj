@@ -119,6 +119,12 @@
   (is (str/includes? (:body (page "/about" nil))
                      (str "© " (java.time.Year/now)))))
 
+(deftest clean-and-legacy-shell-pages-open-one-live-connection
+  (doseq [body [(:body (page "/about" nil))
+                (:body (shell-page "/connect" nil))]]
+    (is (= 1 (count (re-seq #"/live-sse" body))))
+    (is (re-find #"data-init=\"@get\([^)]*/live-sse[^)]*\)\"" body))))
+
 (deftest connect-page-renders-in-the-new-shell-with-legacy-assets
   (let [{:keys [status body]} (shell-page "/connect" nil)
         tailwind-at (str/index-of body "/assets/css/tailwind.css")

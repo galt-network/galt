@@ -36,6 +36,8 @@
        ["/about" {:id :about
                   :name :about
                   :get (with-deps-new-layout core-handlers/view-about)}]
+       ["/live-sse" {:name :live-sse
+                     :get (partial core-handlers/live-sse deps)}]
        ["/datastar-sse" {:name :datastar-sse
                          :post (partial core-handlers/datastar-sse deps)}]
        ["/files" {:post {:handler (partial core-handlers/store-file deps)
