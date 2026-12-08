@@ -1,17 +1,23 @@
 (ns galt.learn.adapters.db-topic-suggestion-repository
-  (:require [camel-snake-kebab.core :as csk]
-            [galt.core.adapters.db-access :refer [query query-one]]
-            [galt.learn.domain.topic-suggestion-repository :refer [TopicSuggestionRepository]])
-  (:import (java.sql Timestamp)))
+  (:require [galt.core.adapters.db-access :refer [query query-one]]
+            [galt.core.adapters.db-result-transformations :refer [default-datetime
+                                                                  defaults
+                                                                  plain-row
+                                                                  transform-row]]
+            [galt.learn.domain.topic-suggestion-repository :refer [TopicSuggestionRepository]]))
+
+(def ^:private suggestion-spec
+  {:id defaults
+   :user-id defaults
+   :title defaults
+   :description defaults
+   :author-name defaults
+   :created-at default-datetime})
 
 (defn- row->suggestion
   [row]
   (when row
-    (into {}
-          (map (fn [[k v]]
-                 [(keyword (csk/->kebab-case (name k)))
-                  (if (instance? Timestamp v) (.toLocalDateTime v) v)]))
-          row)))
+    (transform-row suggestion-spec (plain-row row))))
 
 (defrecord DbTopicSuggestionRepository [db-access]
   TopicSuggestionRepository
