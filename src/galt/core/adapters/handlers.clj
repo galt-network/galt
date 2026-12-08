@@ -13,32 +13,24 @@
    [starfederation.datastar.clojure.api :as d*]
    [starfederation.datastar.clojure.api.sse :as d*-sse]))
 
+(def ^:private landing-title
+  "GALT — Global Alliance for Libertarian Transformation")
+
+(def ^:private landing-description
+  "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
+
 (defn view-landing
-  [{:keys [render layout landing-page-use-case layout-model] :as deps} req]
-  (let [user-id (get-in req [:session :user-id])
-        [status result] (landing-page-use-case {:user-id user-id})
-        with-links (fn [items route]
-                     (map #(assoc % :href ((:link-for-route deps) route {:id (:id %)}))
-                          items))]
-    (case status
-      :ok
-      (let [model (merge result
-                         {:authenticated? (some? user-id)
-                          :user (get-in layout-model [:navbar :user])
-                          :groups-href ((:link-for-route deps) :groups)
-                          :users-href ((:link-for-route deps) :users)
-                          :events-href ((:link-for-route deps) :events)
-                          :map-href "/world-map"
-                          :login-href "/login"
-                          :recent-groups (with-links (:recent-groups result) :groups/by-id)
-                          :recent-posts (with-links (:recent-posts result) :posts/by-id)
-                          :recent-events (with-links (:recent-events result) :events/by-id)
-                          :my-groups (when user-id
-                                       (with-links (:my-groups result) :groups/by-id))})]
-        {:status 200
-         :body (render (layout {:content (landing-page/page model)}))})
-      {:status 500
-       :body (render (layout {:content (landing-page/page {})}))})))
+  [{:keys [render layout map-points-use-case]} _req]
+  (let [[status result] (map-points-use-case)
+        model (case status
+                :ok result
+                {:cities [] :countries [] :events [] :arcs []})]
+    {:status (if (= :ok status) 200 500)
+     :body (render (layout {:document-title landing-title
+                            :head-tags [[:meta {:name "description"
+                                                :content landing-description}]
+                                        [:script {:src "/assets/js/galt-maps.js"}]]
+                            :content (landing-page/page model)}))}))
 
 (defn view-about
   [{:keys [render layout]} _req]

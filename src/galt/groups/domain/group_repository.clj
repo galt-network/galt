@@ -8,7 +8,5 @@
   (find-groups-by-user [this user-id])
   (list-users [this group-id params])
   (list-groups [this params])
-  (count-groups [this])
-  (list-recent-groups [this params])
   (find-membership-by-user [this group-id user-id])
   (delete-group [this group-id]))

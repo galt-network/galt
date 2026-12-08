@@ -1,154 +1,147 @@
 (ns galt.core.views.landing-page
   (:require
-   [galt.shared.presentation.translations :refer [i18n]]))
+   [charred.api :as charred]
+   [galt.core.views.new-layout :as layout])
+  (:import
+   (java.net URLEncoder)
+   (java.nio.charset StandardCharsets)))
 
-(defn- hero-banner [{:keys [authenticated? groups-href map-href login-href]}]
-  [:section.hero.is-primary.is-bold
-   [:div.hero-body
-    [:div.container.has-text-centered
-     [:h1.title.is-1 "Find your people. Build freer communities."]
-     [:h2.subtitle.is-3 "GALT connects freedom-minded people — anonymously, through groups, events and direct communication."]
-     [:p "No state approval. No data harvesting. Payments over Bitcoin Lightning, self-moderation by each group."]
-     [:div.buttons.is-centered
-      (if authenticated?
-        [:a.button.is-large.is-light {:href groups-href} "Go to your groups"]
-        [:a.button.is-large.is-light {:href map-href} "Explore the map"])
-      (when-not authenticated?
-        [:a.button.is-large.is-outlined {:href login-href} "Log in with Lightning"])]]]])
+(def ^:private headline
+  "Coordinate locally. Learn sovereignly. Build without permission.")
 
-(defn- stats-section [{:keys [stats]}]
-  [:section.section
-   [:div.container
-    [:div.columns.has-text-centered
-     [:div.column
-      [:p.title.is-2 (:users stats)]
-      [:p.subtitle "users"]]
-     [:div.column
-      [:p.title.is-2 (:groups stats)]
-      [:p.subtitle "groups"]]
-     [:div.column
-      [:p.title.is-2 (:events stats)]
-      [:p.subtitle "events"]]]]])
+(def ^:private lead
+  "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
 
-(defn- recent-activity-section [{:keys [recent-groups recent-posts recent-events groups-href posts-href events-href]}]
-  [:section.section
-   [:div.container
-    [:h2.title.is-3 "What's happening on GALT"]
-    (when (seq recent-groups)
-      [:div.columns
-       [:div.column.is-half
-        [:h3.subtitle.is-5 "Newest groups"]
-        (for [g recent-groups]
-          [:div.card.mb-3
-           [:div.card-content
-            [:a {:href (:href g)}
-             [:p.title.is-5 (:name g)]]]])]])
-    (when (seq recent-posts)
-      [:div.columns
-       [:div.column.is-half
-        [:h3.subtitle.is-5 "Newest posts"]
-        (for [p recent-posts]
-          [:div.card.mb-3
-           [:div.card-content
-            [:a {:href (:href p)}
-             [:p.title.is-5 (:title p)]]
-            (when-let [author (:author p)]
-              [:p.subtitle.is-7 "by " author])]])]])
-    (when (seq recent-events)
-      [:div.columns
-       [:div.column.is-half
-        [:h3.subtitle.is-5 "Newest events"]
-        (for [e recent-events]
-          [:div.card.mb-3
-           [:div.card-content
-            [:a {:href (:href e)}
-             [:p.title.is-5 (:name e)]]]])]])
-    (when (and (seq recent-groups) groups-href)
-      [:p [:a {:href groups-href} "Browse all groups →"]])
-    (when (seq recent-posts)
-      [:p [:a {:href posts-href} "Browse all posts →"]])
-    (when (seq recent-events)
-      [:p [:a {:href events-href} "Browse all events →"]])]])
+(def ^:private eyebrow
+  "galt.is • Global Alliance for Libertarian Transformation")
 
-(defn about-section
-  [_model]
-  [:section.section {:id "about"}
-   [:div.container
-    [:div.columns
-     [:div.column.is-two-thirds
-      [:h2.title.is-2 (i18n :landing/about-title)]
-      [:p (i18n :landing/about-content)]]
-     [:div.column.is-one-third
-      [:figure.image
-       [:img {:src "/assets/images/about-galt-illustration.jpg" :alt "Decentralized network illustration"}]]]]]])
+(def ^:private footnote
+  "Not a social feed • Keep Signal, Telegram, or Nostr • Founding phase")
 
-(defn features-section
-  [{:keys [groups-href users-href events-href]}]
-  (let [features [[:users users-href]
-                  [:groups groups-href]
-                  [:events events-href]
-                  [:improve "https://github.com/galt-network/galt"]]]
-    [:section.section.is-medium {:id "features"}
-     [:div.container
-      [:h2.title.is-2.has-text-centered "Key Features"]
-      [:div.columns.is-multiline
-       (for [[feature href] features]
-         (let [{:keys [title content]} (i18n (keyword "landing.features" (name feature)))]
-           [:div.column.is-half
-            [:div.card
-             [:div.card-content
-              [:div.media
-               [:div.media-content [:p.title.is-4 title]]]
-              [:div.content content]
-              [:a.button.is-link {:href href} "Learn more"]]]]))]]]))
+(defn- encode
+  [value]
+  (URLEncoder/encode (str value) StandardCharsets/UTF_8))
 
-(defn trust-section
+(defn- city-href
+  [{:keys [lat lng label]}]
+  (str "/connect?lat=" lat "&lng=" lng "&label=" (encode label)))
+
+(defn- city-point
+  [{:keys [id label] :as city}]
+  {:id (str "city-" id)
+   :kind "city"
+   :lat (:lat city)
+   :lng (:lng city)
+   :label label
+   :href (city-href city)})
+
+(defn- country-point
+  [{:keys [code] :as country}]
+  {:id (str "country-" code)
+   :kind "city"
+   :lat (:lat country)
+   :lng (:lng country)
+   :label (:label country)
+   :href (city-href country)})
+
+(defn- event-point
+  [{:keys [id title] :as event}]
+  {:id (str "event-" id)
+   :kind "event"
+   :lat (:lat event)
+   :lng (:lng event)
+   :label title
+   :href (str "/events/" id)})
+
+(defn points
+  [{:keys [cities countries events]}]
+  (into (into (mapv city-point cities)
+              (map country-point countries))
+        (map event-point events)))
+
+(defn- map-signals
+  [model]
+  {:mapPoints (points model)
+   :mapArcs (:arcs model)})
+
+(defn- eyebrow-pill
   []
-  [:section.section
-   [:div.container
-    [:h2.title.is-2.has-text-centered "Built on trust, not on trust-us"]
-    [:div.columns.is-multiline
-     [:div.column.is-half
-      [:div.card
-       [:div.card-content
-        [:p.title.is-5 "Optional anonymity"]
-        [:p "Log in with your Lightning wallet — no email, no phone number, no tracking."]]]]
-     [:div.column.is-half
-      [:div.card
-       [:div.card-content
-        [:p.title.is-5 "Group self-moderation"]
-        [:p "Every group sets its own rules. There is no central authority that can silence you."]]]]
-     [:div.column.is-half
-      [:div.card
-       [:div.card-content
-        [:p.title.is-5 "Bitcoin Lightning payments"]
-        [:p "Support groups with sats. GALT never holds your funds — payments go directly from your wallet."]]]]
-     [:div.column.is-half
-      [:div.card
-       [:div.card-content
-        [:p.title.is-5 "Open source"]
-        [:p "The code is public. Anyone can inspect it, run their own instance, or fork the project."]]]]]]])
+  [:div {:class ["inline-flex" "self-start" "items-center" "gap-2" "px-3" "py-1"
+                 "rounded-full" "bg-primary-container" "border" "border-border-gold/40"
+                 "text-primary-fixed"]}
+   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest"]}
+    eyebrow]])
 
-(defn- my-groups-section [{:keys [my-groups groups-href]}]
-  (when (seq my-groups)
-    [:section.section
-     [:div.container
-      [:h2.title.is-3 "Your groups"]
-      [:div.columns.is-multiline
-       (for [g my-groups]
-         [:div.column.is-one-third
-          [:div.card
-           [:div.card-content
-            [:a {:href (:href g)}
-             [:p.title.is-5 (:name g)]]]]])
-      [:p [:a {:href groups-href} "Browse all groups →"]]]]]))
+(defn- hero-copy
+  []
+  [:div {:class ["lg:col-span-7" "flex" "flex-col" "gap-6"]}
+   (eyebrow-pill)
+   [:h1 {:class ["font-headline-lg" "text-display-lg-mobile" "sm:text-display-lg"
+                 "text-text-primary" "text-balance"]}
+    headline]
+   [:p {:class ["font-body-lg" "text-body-lg" "text-on-surface-variant" "max-w-prose" "text-pretty"]}
+    lead]
+   [:div {:class ["flex" "flex-wrap" "items-center" "gap-4" "pt-1"]}
+    [:a {:href "#connect-preview"
+         :class ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3"
+                 "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md"
+                 "text-label-md" "uppercase" "rounded-lg" "transition-colors" "duration-300"]}
+     (layout/icon ["text-[18px]"] "explore")
+     [:span "Explore Map"]]
+    [:a {:href "/learn"
+         :class ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3"
+                 "bg-surface-container-high" "hover:bg-surface-container-highest"
+                 "border" "border-border-gold/30" "text-text-primary" "font-label-md"
+                 "text-label-md" "uppercase" "rounded-lg" "transition-colors" "duration-300"]}
+     (layout/icon ["text-[18px]" "text-primary-fixed"] "menu_book")
+     [:span "Browse Lessons"]]]
+   [:p {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted" "pt-1"]}
+    footnote]])
 
-(defn page [model]
-  [:div
-   (hero-banner model)
-   (stats-section model)
-   (recent-activity-section model)
-   (about-section model)
-   (my-groups-section model)
-   (features-section model)
-   (trust-section)])
+(defn- map-card
+  []
+  [:div {:class ["bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
+                 "overflow-hidden" "shadow-xl" "flex" "flex-col"]}
+   [:div {:class ["px-5" "py-3.5" "border-b" "border-border-subtle" "flex" "items-center"
+                  "justify-between" "gap-3"]}
+    [:div {:class ["flex" "items-center" "gap-2"]}
+     (layout/icon ["text-[18px]" "text-primary-fixed"] "public")
+     [:span {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]} "GALT map"]]
+    [:span {:class ["px-2.5" "py-0.5" "rounded-full" "bg-primary-container" "border"
+                    "border-border-gold/40" "font-label-sm" "text-label-sm" "uppercase"
+                    "text-primary-fixed" "whitespace-nowrap"]}
+     "Liberty Signals"]]
+   [:div {:id "galt-globe"
+          :class ["relative" "w-full" "h-72" "sm:h-80" "overflow-hidden"
+                  "bg-surface-container-lowest" "flex" "items-center" "justify-center"]
+          :data-effect "window.GaltMaps && window.GaltMaps.initGlobe(el)"}
+    [:div {:data-globe-fallback true
+           :class ["pointer-events-none" "absolute" "inset-0" "flex" "items-center"
+                   "justify-center" "opacity-0" "transition-opacity" "duration-300"]}
+     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest"
+                     "text-text-muted"]}
+      "Interactive 3D Atlas"]]]
+   [:div {:class ["px-5" "py-3" "border-t" "border-border-subtle" "bg-surface-container"
+                  "flex" "items-center" "justify-between" "gap-3"]}
+    [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]}
+     "Self-governed local circles"]
+    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"
+                    "whitespace-nowrap"]}
+     "Be the first in your area"]]])
+
+(defn- hero
+  []
+  [:section {:class ["grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
+                     "items-center"]}
+   (hero-copy)
+   [:div {:class ["lg:col-span-5"]}
+    (map-card)]])
+
+(defn page
+  [model]
+  [:div {:id "landing-page"
+         :class ["py-10" "sm:py-16"]
+         :data-signals (charred/write-json-str (map-signals model))}
+   (hero)
+   [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setPoints($mapPoints)"}]
+   [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setArcs($mapArcs)"}]])

@@ -9,7 +9,6 @@
    [galt.core.adapters.db-asset-repository :refer [new-db-asset-repository]]
    [galt.core.adapters.link-generator :refer [link-for-route]]
    [galt.core.adapters.postgres-db-access :refer [new-db-access]]
-   [galt.core.domain.use-cases.landing-page :refer [landing-page-use-case]]
    [galt.core.domain.use-cases.upload-asset :refer [upload-asset-use-case]]
    [galt.core.infrastructure.bitcoin.bouncy-castle-verify :refer [verify-signature]]
     [galt.auth.adapters.db-identity-repository :refer [new-db-identity-repository]]
@@ -75,6 +74,8 @@
    [galt.posts.adapters.db-post-repository :refer [new-db-post-repository]]
    [galt.comments.adapters.db-comment-repository :refer [new-db-comment-repository]]
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
+   [galt.connect.adapters.db-map-points-repository :refer [new-db-map-points-repository]]
+   [galt.connect.domain.use-cases.map-points :refer [map-points-use-case]]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
@@ -256,6 +257,12 @@
      :search
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-search-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :map-points
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-map-points-repository (:db-access config)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -612,22 +619,14 @@
            :config
            {:globo (ds/ref [:storage :globo-sse])}}
 
-     :landing-page-use-case
+     :map-points-use-case
      #::ds{:start
-           (fn [{{:keys [group-repo user-repo event-repo post-repo]} ::ds/config}]
-             (partial landing-page-use-case
-                      {:count-users (partial ur/count-users user-repo)
-                       :count-groups (partial gr/count-groups group-repo)
-                       :count-events (partial er/count-events event-repo)
-                       :list-recent-groups (partial gr/list-recent-groups group-repo)
-                       :list-recent-posts (partial po-re/list-recent-posts post-repo)
-                       :list-recent-events (partial er/list-recent-events event-repo)
-                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)}))
+           (fn [{{:keys [map-points-repo]} ::ds/config}]
+             (partial map-points-use-case
+                      {:map-points-repo map-points-repo
+                       :clock (fn [] (java.time.LocalDateTime/now))}))
            :config
-           {:group-repo (ds/ref [:storage :group])
-            :user-repo (ds/ref [:storage :user])
-            :event-repo (ds/ref [:storage :event])
-            :post-repo (ds/ref [:storage :post])}}
+           {:map-points-repo (ds/ref [:storage :map-points])}}
 
      :upload-asset-use-case
      #::ds{:start

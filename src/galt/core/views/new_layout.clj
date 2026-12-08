@@ -283,7 +283,7 @@
     [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
     ;; apply the saved theme before first paint so a light reload never flashes dark
     [:script (hu/raw-string "(function(){try{if(localStorage.getItem('galt-theme')==='light'){var r=document.documentElement;r.classList.remove('dark');r.classList.add('light')}}catch(e){}})()")]
-    [:title (str (:page-title model) " | Galt")]
+    [:title (or (:document-title model) (str (:page-title model) " | Galt"))]
     [:link {:rel "stylesheet"
             :href "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"}]
     [:link {:rel "stylesheet"
