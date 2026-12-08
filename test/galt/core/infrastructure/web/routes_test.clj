@@ -252,6 +252,67 @@
     (is (every? #(= #{:id :kind :lat :lng :label :href} (set (keys %)))
                 (:mapPoints page-signals)))))
 
+(def ^:private core-principles
+  [["Optional Anonymity"
+    "Authenticate with Nostr, Lightning LNURL-auth, or a chosen alias—no email or KYC required."]
+   ["Self-Governed Groups"
+    "Local circles and study cohorts set their own rules, with no super-admin or central moderation."]
+   ["Non-Custodial Bitcoin"
+    "Fund meetups, print runs, and local initiatives directly peer-to-peer with Bitcoin and Lightning."]
+   ["Existing Chat Tools"
+    "GALT handles discovery and curriculum—it never tries to replace Signal, Telegram, or Mastodon."]
+   ["Open Source"
+    "Transparent software, open governance primitives, and a public curriculum published on GitHub."]
+   ["Decentralization Path"
+    "Architected from day one to evolve onto open Bitcoin and Nostr relay protocols."]])
+
+(deftest landing-page-shows-the-core-principles
+  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))]
+    (is (= 200 status))
+    (is (str/includes? body "Architecture &amp; Ethos"))
+    (is (str/includes? body "Core Principles — High-signal coordination, zero custody"))
+    (doseq [[title copy] core-principles]
+      (is (str/includes? body (str ">" title "<")) title)
+      (is (str/includes? body copy) copy))))
+
+(def ^:private how-it-works
+  [["01 • Join" "Optionally Anonymous"
+    "Sign in with a Lightning wallet or Nostr key in seconds, or browse openly."]
+   ["02 • Discover" "People, Groups, Lessons"
+    "Explore nearby circles, upcoming salons, and open treatises at your own pace."]
+   ["03 • Connect" "Organize Locally"
+    "Meet allies in your city and continue coordination in Signal, Telegram, or Nostr."]
+   ["04 • Fund" "Bitcoin &amp; Lightning"
+    "Support speakers, venues, and local projects directly without intermediaries."]])
+
+(deftest landing-page-shows-how-it-works-and-the-founding-phase
+  (let [{:keys [status body]} (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))]
+    (is (= 200 status))
+    (is (str/includes? body ">Workflow<"))
+    (is (str/includes? body ">How It Works<"))
+    (doseq [[step title copy] how-it-works]
+      (is (str/includes? body (str ">" step "<")) step)
+      (is (str/includes? body (str ">" title "<")) title)
+      (is (str/includes? body copy) copy))
+    (is (str/includes? body ">Founding Phase<"))
+    (is (str/includes? body "Founding Phase — Help shape the network and curriculum"))
+    (is (str/includes? body
+                       "Be the first in your area to seed a local circle, host a study salon, or contribute to the open library."))
+    (doseq [label ["Join as an early member" "Start a Group" "Propose a Lesson Topic"]]
+      (is (str/includes? body label) label))))
+
+(deftest landing-page-keeps-the-design-section-order
+  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))
+        positions (mapv #(str/index-of body %)
+                        ["id=\"hero\""
+                         "id=\"principles\""
+                         "Discovery Map Preview (#33)"
+                         "Learn carousel (#34)"
+                         "id=\"how-it-works\""
+                         "id=\"founding-phase\""])]
+    (is (every? some? positions) positions)
+    (is (apply < positions) positions)))
+
 (deftest assets-are-cached-for-a-day
   (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
         response (handler (mock/request :get "/assets/css/style.css"))]

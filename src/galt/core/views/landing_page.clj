@@ -1,7 +1,8 @@
 (ns galt.core.views.landing-page
   (:require
    [charred.api :as charred]
-   [galt.core.views.new-layout :as layout])
+   [galt.core.views.new-layout :as layout]
+   [hiccup.util :as hu])
   (:import
    (java.net URLEncoder)
    (java.nio.charset StandardCharsets)))
@@ -58,6 +59,127 @@
   (into (into (mapv city-point cities)
               (map country-point countries))
         (map event-point events)))
+
+(def ^:private principles
+  [{:icon "verified_user"
+    :title "Optional Anonymity"
+    :copy "Authenticate with Nostr, Lightning LNURL-auth, or a chosen alias—no email or KYC required."}
+   {:icon "groups"
+    :title "Self-Governed Groups"
+    :copy "Local circles and study cohorts set their own rules, with no super-admin or central moderation."}
+   {:icon "bolt"
+    :title "Non-Custodial Bitcoin"
+    :copy "Fund meetups, print runs, and local initiatives directly peer-to-peer with Bitcoin and Lightning."}
+   {:icon "forum"
+    :title "Existing Chat Tools"
+    :copy "GALT handles discovery and curriculum—it never tries to replace Signal, Telegram, or Mastodon."}
+   {:icon "code"
+    :title "Open Source"
+    :copy "Transparent software, open governance primitives, and a public curriculum published on GitHub."}
+   {:icon "hub"
+    :title "Decentralization Path"
+    :copy "Architected from day one to evolve onto open Bitcoin and Nostr relay protocols."}])
+
+(defn- section-heading
+  [eyebrow headline]
+  [:div {:class ["flex" "flex-col" "gap-2" "max-w-2xl"]}
+   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+    eyebrow]
+   [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+    headline]])
+
+(defn- principle-card
+  [{:keys [icon title copy]}]
+  [:article {:class ["h-full" "bg-surface-container-low" "border" "border-border-gold/30"
+                     "rounded-xl" "p-6" "flex" "flex-col" "gap-3"]}
+   [:div {:class ["w-10" "h-10" "rounded-lg" "bg-primary-container" "border"
+                  "border-border-gold/40" "flex" "items-center" "justify-center"
+                  "text-primary-fixed"]}
+    (layout/icon ["text-xl"] icon)]
+   [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+    title]
+   [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+    copy]])
+
+(defn- principles-section
+  []
+  [:section {:id "principles" :class ["flex" "flex-col" "gap-8"]}
+   (section-heading "Architecture & Ethos"
+                    "Core Principles — High-signal coordination, zero custody")
+   [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "lg:grid-cols-3" "gap-6"
+                  "items-stretch"]}
+    (map principle-card principles)]])
+
+(def ^:private how-it-works
+  [{:step "01 • Join"
+    :title "Optionally Anonymous"
+    :copy "Sign in with a Lightning wallet or Nostr key in seconds, or browse openly."}
+   {:step "02 • Discover"
+    :title "People, Groups, Lessons"
+    :copy "Explore nearby circles, upcoming salons, and open treatises at your own pace."}
+   {:step "03 • Connect"
+    :title "Organize Locally"
+    :copy "Meet allies in your city and continue coordination in Signal, Telegram, or Nostr."}
+   {:step "04 • Fund"
+    :title "Bitcoin & Lightning"
+    :copy "Support speakers, venues, and local projects directly without intermediaries."}])
+
+(defn- step-card
+  [{:keys [step title copy]}]
+  [:article {:class ["h-full" "bg-surface-container-low" "border" "border-border-gold/30"
+                     "rounded-xl" "p-6" "flex" "flex-col" "gap-2.5"]}
+   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+    step]
+   [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+    title]
+   [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+    copy]])
+
+(defn- how-it-works-section
+  []
+  [:section {:id "how-it-works" :class ["flex" "flex-col" "gap-8"]}
+   (section-heading "Workflow" "How It Works")
+   [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "lg:grid-cols-4" "gap-6"
+                  "items-stretch"]}
+    (map step-card how-it-works)]])
+
+(def ^:private primary-cta-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-6" "py-3.5"
+   "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md" "text-label-md"
+   "uppercase" "rounded-lg" "transition-colors" "duration-300"
+   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
+
+(def ^:private secondary-cta-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-3"
+   "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
+   "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
+   "uppercase" "rounded-lg" "transition-colors" "duration-300"
+   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
+
+(defn- founding-phase-section
+  []
+  [:section {:id "founding-phase"
+             :class ["bg-surface-container-low" "border" "border-border-gold/40"
+                     "rounded-xl" "p-6" "sm:p-10" "shadow-xl" "flex" "flex-col" "gap-6"
+                     "text-center" "items-center"]}
+   [:div {:class ["flex" "flex-col" "items-center" "gap-2" "max-w-2xl"]}
+    [:span {:class ["px-3" "py-1" "rounded-full" "bg-primary-container" "border"
+                    "border-border-gold/40" "font-label-sm" "text-label-sm" "uppercase"
+                    "text-primary-fixed"]}
+     "Founding Phase"]
+    [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+     "Founding Phase — Help shape the network and curriculum"]
+    [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+     "Be the first in your area to seed a local circle, host a study salon, or contribute to the open library."]]
+   [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "gap-3" "pt-2"]}
+    [:a {:href "#" :class primary-cta-classes}
+     (layout/icon ["text-lg"] "bolt")
+     [:span "Join as an early member"]]
+    [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-3"]}
+     [:a {:href "#" :class secondary-cta-classes}
+      [:span "Start a Group"]]
+     [:a {:href "#" :class secondary-cta-classes}
+      [:span "Propose a Lesson Topic"]]]]])
 
 (defn- map-signals
   [model]
@@ -131,7 +253,8 @@
 
 (defn- hero
   []
-  [:section {:class ["grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
+  [:section {:id "hero"
+             :class ["grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
                      "items-center"]}
    (hero-copy)
    [:div {:class ["lg:col-span-5"]}
@@ -140,8 +263,13 @@
 (defn page
   [model]
   [:div {:id "landing-page"
-         :class ["py-10" "sm:py-16"]
+         :class ["py-10" "sm:py-16" "flex" "flex-col" "gap-16" "sm:gap-24"]
          :data-signals (charred/write-json-str (map-signals model))}
    (hero)
+   (principles-section)
+   (hu/raw-string "<!-- Discovery Map Preview (#33) lands here -->")
+   (hu/raw-string "<!-- Learn carousel (#34) lands here -->")
+   (how-it-works-section)
+   (founding-phase-section)
    [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setPoints($mapPoints)"}]
    [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setArcs($mapArcs)"}]])
