@@ -12,7 +12,7 @@
       (throw (Exception. (str "Unrecognized form method: " method))))))
 
 (defn present
-  [{:keys [form countries user location]}]
+  [{:keys [form countries user location return-to skip-url]}]
   [:form
    {:id "user-form",
     :enctype "multipart/form-data",
@@ -26,7 +26,7 @@
      :name "uploaded-url",
      :data-attr:value "$uploaded-url"}]
    [:div.field
-    [:label.label {:for :user-name} "Name"]
+    [:label.label {:for :user-name} "Name (optional)"]
     [:div.control
      [:input#user-name.input
       {:type :text, :name :user-name, :value (:name user)}]]
@@ -77,4 +77,9 @@
      [:textarea#user-description.textarea {:name :user-description}
       (:description user)]]
     [:p "Can use Markdown"]]
-   [:button.button.is-primary (:action-name form)]])
+   (when return-to
+     [:input {:type "hidden" :name "return_to" :value return-to}])
+   [:div.field.is-grouped
+    [:p.control [:button.button.is-primary (:action-name form)]]
+    (when skip-url
+      [:p.control [:a.button.is-light {:href skip-url} "Skip for now"]])]])

@@ -2,6 +2,7 @@
   (:require
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
+   [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [galt.core.views.components.dropdown-search :refer [dropdown-search-menu
                                                        id-element-name
@@ -83,12 +84,15 @@
 (defn edit-my-profile
   [{:keys [render location-repo user-repo layout asset-url link-for-route]} req]
   (let [logged-in-user-id (get-in req [:session :user-id])
+        return-to (url-helpers/safe-return-to (get-in req [:query-params "return_to"]))
         user (some-> (find-user-by-id user-repo logged-in-user-id)
                      (update :avatar asset-url))
         location (lr/find-location-by-id location-repo (:location-id user))
         model {:user user
                :location location
                :countries (lr/all-countries location-repo) ; TODO shouldn't pass this, refactor to locations
+               :return-to return-to
+               :skip-url (or return-to (link-for-route :users/me))
                :form
                {:action-name "Save"
                 :action-method "PUT"
@@ -121,7 +125,8 @@
         [status result] (update-user-use-case user-params)]
     (if (= :ok status)
       {:status 303
-       :headers {"Location" ((:link-for-route deps) :users/me)}}
+       :headers {"Location" (or (url-helpers/safe-return-to (get-in req [:params :return_to]))
+                                ((:link-for-route deps) :users/me))}}
       (-> model presentation.edit-profile/present layout render))))
 
 (defn search-users

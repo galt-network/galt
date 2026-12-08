@@ -13,7 +13,6 @@
 
 (def user-spec
   {:users/id defaults
-   :users/pub_key defaults
    :users/name defaults
    :users/description defaults
    :users/slug defaults
@@ -53,11 +52,6 @@
 
   (find-user-by-id [_ id]
     (->> {:select [:*] :from [:users] :where [:= :id id] :limit 1}
-         (query-one db-access ,,,)
-         row->user))
-
-  (find-user-by-pub-key [_ pub-key]
-    (->> {:select [:*] :from [:users] :where [:= :pub_key pub-key] :limit 1}
          (query-one db-access ,,,)
          row->user))
 

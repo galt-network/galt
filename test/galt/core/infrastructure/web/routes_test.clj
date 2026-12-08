@@ -27,7 +27,7 @@
                              {:max-upload-bytes 1048576})
         response (handler (mock/request :post "/files"))]
     (is (= 302 (:status response)))
-    (is (str/starts-with? (get-in response [:headers "Location"]) "/members/login"))))
+    (is (str/starts-with? (get-in response [:headers "Location"]) "/login"))))
 
 (deftest about-page-is-public-and-in-the-new-layout
   (let [{:keys [status body]} (page "/about" nil)]

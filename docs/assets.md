@@ -143,8 +143,8 @@ java -jar galt.jar assets export-public <out-dir>
 ## Database
 
 `assets` table: `id uuid pk`, `sha256`, `content_type`, `size`, `original_filename`,
-`storage_key unique`, `visibility ('public'|'private')`, `owner_member_id` (nullable FK,
-set null on member delete), `module` (avatar/post/event/...), `created_at`. Posts and
+`storage_key unique`, `visibility ('public'|'private')`, `owner_user_id` (nullable FK,
+set null on user delete), `module` (avatar/post/event/...), `created_at`. Posts and
 events carry a JSONB `asset_ids` column for WYSIWYG media attachments.
 
 Legacy avatars stored as absolute `/files/<uuid>__<name>` URLs are rewritten to bare keys

@@ -2,7 +2,7 @@
   (:require
    [galt.core.views.components :refer [errors-list]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
-   [galt.users.adapters.presentation.qr-code :refer [qr-code-img]]))
+   [galt.core.adapters.qr-code :refer [qr-code-img]]))
 
 (defn show-invoice-payable
   [model]

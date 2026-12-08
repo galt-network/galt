@@ -15,19 +15,6 @@
    :latitude (:latitude location)
    :longitude (:longitude location)})
 
-(defn login-result-view-model
-  [status result]
-  (let [name (-> result :user :name)
-        message-classes {:ok :is-success
-                         :error :is-danger}]
-    {:name name
-     :message-class (get message-classes status)
-     :message-header (if (= :ok status) "Login successful!" "Login not successful")
-     :message-body (case status
-                     :error (:message result)
-                     :ok (str "Welcome back, " name))}))
-
-
 ; :tabs [{:name "All" :href (add-query-params (link-for-route :users/search))}]
 (defn users-search-view-model
   [{:keys [users groups locations link-for-route active-tab initial-signals offset asset-url]}]

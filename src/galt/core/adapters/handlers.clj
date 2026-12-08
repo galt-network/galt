@@ -29,7 +29,7 @@
                           :users-href ((:link-for-route deps) :users)
                           :events-href ((:link-for-route deps) :events)
                           :map-href "/world-map"
-                          :login-href ((:link-for-route deps) :members/login)
+                          :login-href "/login"
                           :recent-groups (with-links (:recent-groups result) :groups/by-id)
                           :recent-posts (with-links (:recent-posts result) :posts/by-id)
                           :recent-events (with-links (:recent-events result) :events/by-id)
@@ -94,4 +94,4 @@
       {on-open (fn [sse]
                  (add-connection connection-id sse))
        on-close (fn [sse _status]
-                  (remove-connection connection-id))})))
+                  (remove-connection connection-id sse))})))

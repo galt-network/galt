@@ -1,13 +1,12 @@
 (ns galt.core.infrastructure.web.middleware
   (:require
-   [starfederation.datastar.clojure.api :as d*]
-   [galt.core.adapters.sse-helpers :refer [with-sse]]
-   [taoensso.telemere :as tel]
-   [ring.middleware.session.store :as ss]
-   [reitit.core]
-   [clojure.string :as str]
+    [starfederation.datastar.clojure.api :as d*]
+    [galt.core.adapters.sse-helpers :refer [with-sse]]
+    [taoensso.telemere :as tel]
+    [reitit.core]
+    [clojure.string :as str]
 
-   [galt.core.adapters.url-helpers :refer [add-query-params]]))
+    [galt.core.adapters.url-helpers :refer [add-query-params]]))
 
 (defn wrap-method-override
   "Adds support for PUT, DELETE and PATCH methods via _method POST(<form>) parameter"
@@ -20,49 +19,38 @@
           (handler request)))
       (handler request))))
 
-; (defn wrap-auth
-;   [handler router]
-;   (fn [request]
-;
-;     (if (get-in request [:session :user-id])
-;       (handler request)
-;
-;       (if (d*/datastar-request? request)
-;         (with-sse request (fn [send!] (send! :js (str "window.location.href = '" login-url "'"))))
-;         {:status 302 :headers {"Location" login-url}}))))
-
 (defn- sufficient-role? [user-role required-role hierarchy]
   (<= (.indexOf hierarchy user-role) (.indexOf hierarchy required-role)))
 
-(defn wrap-auth [handler router]
+(defn wrap-auth
+  "Routes name the role they need with :min-role. The role is read from the
+  signed-in User's row, so a stale session can no longer grant admin."
+  [handler router {:keys [find-user-by-id]}]
   (fn [request]
     (let [match (reitit.core/match-by-path router (:uri request))
           method (:request-method request)
           required-role (get-in match [:result method :data :min-role])
-          role-hierarchy [:admin :user nil]
-          session (get-in request [:session])
-          role-from-session (cond
-                              (:admin session) :admin
-                              (:user-id session) :user
-                              :else nil)]
-      (if (sufficient-role? role-from-session required-role role-hierarchy)
+          user-id (get-in request [:session :user-id])
+          user (when user-id (find-user-by-id user-id))
+          role (when user (if (:admin user) :admin :user))]
+      (if (sufficient-role? role required-role [:admin :user nil])
         (handler request)
-        (let [message (str "You need to be at least " (name required-role) " to access " (:uri request))
-              login-url (add-query-params "/members/login" {:message message})]
+        (let [return-to (str (:uri request) (when-let [query (:query-string request)] (str "?" query)))
+              login-url (add-query-params "/login" {:return_to return-to})]
           (if (d*/datastar-request? request)
-            (with-sse request (fn [send!] (send! :js (str "window.location.href = '" login-url "'"))))
+            (with-sse request (fn [send!] (send! :to-url login-url)))
             {:status 302 :headers {"Location" login-url}}))))))
 
-(defn wrap-update-related-session
-  [handler store]
-  (fn [req]
-    (let [res (handler req)
-          [session-id props] (get res :update-related-session)]
-      (when session-id
-        (let [old-value (ss/read-session store session-id)
-              new-value (merge old-value props)]
-          (ss/write-session store session-id new-value)))
-      res)))
+(defn wrap-sliding-session-cookie
+  "Sends the session cookie again, with a fresh Max-Age, on every request that
+  carries one, so the cookie lives as long as the sliding server-side session."
+  [handler]
+  (fn [request]
+    (let [response (handler request)]
+      (if (and (:session/key request)
+               (not (or (contains? response :session) (contains? response :session-cookie-attrs))))
+        (assoc response :session-cookie-attrs {})
+        response))))
 
 (defn- duration-from
   [start-timestamp]
@@ -92,14 +80,14 @@
                             {:level :warn}
                             {})]
     (deep-merge
-     {:level :info
-      :msg message
-      :data {:duration (duration-from start-timestamp)
-             :path route-path
-             :session-id session-id
-             :user-id user-id}}
-     final-data
-     updated-log-level)))
+      {:level :info
+       :msg message
+       :data {:duration (duration-from start-timestamp)
+              :path route-path
+              :session-id session-id
+              :user-id user-id}}
+      final-data
+      updated-log-level)))
 
 ; Info about logged out namespace & line number
 ;  https://cljdoc.org/d/com.taoensso/telemere/1.1.0/api/taoensso.telemere#help:signal-content

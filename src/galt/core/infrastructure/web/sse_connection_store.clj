@@ -13,8 +13,13 @@
   ([store id] (get @store id)))
 
 (defn remove-connection
-  ([id] (remove-connection sse-connections id))
-  ([store id] (swap! store dissoc id)))
+  "Only forgets the connection when it is still the stored one: a newer stream
+  for the same id must survive the close of the stream it replaced."
+  [id connection]
+  (swap! sse-connections (fn [connections]
+                           (if (identical? (get connections id) connection)
+                             (dissoc connections id)
+                             connections))))
 
 (comment
   (require '[galt.core.adapters.sse-helpers :refer [send!]])

@@ -14,4 +14,5 @@
          :name :comments
          :conflicting true
          :get (partial handlers/show-comments deps)
-         :post (partial handlers/send-comment deps)}]])))
+         :post {:handler (partial handlers/send-comment deps)
+                 :min-role :user}}]])))

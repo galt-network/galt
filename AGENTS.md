@@ -56,14 +56,16 @@ How Galt is reached depends on where OpenCode runs:
 
 Full flow, headless commands and admin details: `docs/login.md`.
 
-1. If a logged-in session is needed, log in at http://localhost:8081/members/login (native) or http://localhost:13003/members/login (container) using `bb scripts/lnurl-login.bb <script-username> <LNURL-string>`
-  - the LNURL string is in the text input after the QR loads; headless agents can use the `curl` + `Datastar-Request` recipe in `docs/login.md`
-  - the available usernames are `alice` (admin), `bob` and `charlie` (normal), listed in `scripts/lnurl-login.edn`
-2. Admin is a session flag, not a database field. It is set only at login, when the user's pubkey is in `:learn-admin-pubkeys` (`config/default-config.edn` for `:local`).
+1. If a logged-in session is needed, open `/login` (native: http://localhost:8081/login, container: http://localhost:13003/login). Lightning and Nostr are equal methods.
+  - Lightning: `bb scripts/lnurl-login.bb <script-username> <LNURL-string>`. The LNURL string is in the text input after the QR loads; headless agents can use the `curl` + `Datastar-Request` recipe in `docs/login.md`.
+  - Nostr: `bb scripts/nostr-login.bb <script-username>`.
+  - After a Lightning callback the browser opens `/login/success` automatically; headless agents must GET it with the same cookie jar.
+  - The available usernames are `alice` (admin), `bob` and `charlie` (normal), listed in `scripts/lnurl-login.edn`.
+2. Admin is the boolean `users.admin` column, set at login when the user's Lightning key is in `:learn-admin-pubkeys` (`config/default-config.edn` for `:local`).
   - `bb scripts/lnurl-login.bb --pubkey alice` prints the pubkey; alice is already in the local config.
-  - After changing the list, log out and log in again. A system restart alone does not help (`galt-session-atom` is `defonce`).
+  - After changing the list, restart the system to reload the config, then log in again with that Lightning key.
   - For a local `:dev` run, `(user/start-system-with-admin-pub-key "<pubkey>")` appends a key without editing `config/dev-galt.edn`.
-  - Verify: `/learn` shows the Admin nav item and `/learn/admin` returns 200; a normal user is redirected to `/members/login`.
+  - Verify: `/learn` shows the Admin nav item and `/learn/admin` returns 200; a normal user is redirected to `/login?return_to=%2Flearn%2Fadmin`.
 
 ## Tailwind (new design)
 

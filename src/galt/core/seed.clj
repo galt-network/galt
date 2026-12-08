@@ -82,7 +82,6 @@
         users-data (map (fn [location idx]
                           (let [id (random-uuid)]
                             {:id id
-                             :pub-key (str "fake-pub-key-" idx)
                              :name (str (grouped-name idx) " " (name-generator/generate (str id)) " von Test")
                              :avatar (rand-nth example-avatars)
                              :description lorem-ipsum

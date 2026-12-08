@@ -5,16 +5,16 @@
   (:import
     [java.security SecureRandom]))
 
-(defn- generate-k1 []
+(defn random-hex
+  "32 cryptographically random bytes, hex encoded."
+  []
   (let [bytes (byte-array 32)]
     (.nextBytes (SecureRandom.) bytes)
-    bytes))
+    (encoding/hex-encode bytes)))
 
 (defn generate-lnurl
+  "Bech32 `lnurl` for `path` of `base-url`. Generates the challenge k1 unless `query-params` brings one."
   [base-url path query-params]
-  (let [k1 (generate-k1)
-        k1-hex (encoding/hex-encode k1)
-        url-with-path (str base-url path)
-        callback-url (add-query-params url-with-path (merge {:tag "login" :k1 k1-hex} query-params))
-        lnurl (encoding/encode-bech32 "lnurl" callback-url)]
-    {:lnurl lnurl :url callback-url :k1-hex k1-hex}))
+  (let [k1-hex (or (:k1 query-params) (random-hex))
+        callback-url (add-query-params (str base-url path) (merge {:tag "login" :k1 k1-hex} query-params))]
+    {:lnurl (encoding/encode-bech32 "lnurl" callback-url) :url callback-url :k1-hex k1-hex}))

@@ -10,12 +10,14 @@
     (rr/router
       [["/events" {:id :events
                    :name :events
-                   :post (with-deps-layout events/create)
+                   :post {:handler (with-deps-layout events/create)
+                          :min-role :user}
                    :get (with-deps-layout events/list-events)}]
        ["/events/new" {:id :events
                        :conflicting true
-                       :name :events/new
-                       :get (with-deps-layout events/new-event)}]
+                        :name :events/new
+                        :min-role :user
+                        :get (with-deps-layout events/new-event)}]
        ["/events/:id" {:id :events
                        :conflicting true
                        :name :events/by-id

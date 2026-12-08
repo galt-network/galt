@@ -14,12 +14,12 @@
         login-user {:name name
                     :avatar avatar
                     :placeholder? (nil? (:avatar user))
-                    :href (if logged-in? "/users/me" "/members/login")}
-        login-item {:id :login :title "Log in" :href "/members/login"}
-        logout-item {:id :logout :title "Log out" :data-on:click "@post('/members/logout')"}
+                    :href (if logged-in? "/users/me/identities" "/login")}
+        login-item {:id :login :title "Log in" :href "/login"}
+        logout-item {:id :logout :title "Log out" :data-on:click "@post('/logout')"}
         session-item (if logged-in? logout-item login-item)]
      {:user login-user
-      :admin? (boolean (get-in req [:session :admin]))
+      :admin? (boolean (:admin user))
       :items [{:title "Connect" :href "/connect" :selected? (= :connect route-id)}
               {:title "Learn" :href "/learn" :selected? (= :learn route-id)}
               {:title "Users" :href "/users" :selected? (= :users route-id)}

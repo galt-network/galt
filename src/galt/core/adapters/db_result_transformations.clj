@@ -15,6 +15,12 @@
   [maplike]
   (into {} (remove (comp nil? val) maplike)))
 
+(defn plain-row
+  "next.jdbc qualifies column names with the table; makes them plain kebab-case keywords."
+  [row]
+  (when row
+    (reduce-kv (fn [m k v] (assoc m (non-namespaced-kebab k) v)) {} row)))
+
 (defn transform-row
   "Takes a map where the keys are database column names (namespaced keywords)
   and values are vectors of function pairs [key-transform, value-transform]

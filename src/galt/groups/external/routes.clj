@@ -22,8 +22,10 @@
                        :name :groups/by-id
                        :conflicting true
                        :get {:handler (with-deps-layout groups/show-group)}
-                       :put (with-deps-layout groups/update-group)
-                       :delete (with-deps-layout groups/delete-group)}]
+                       :put {:handler (with-deps-layout groups/update-group)
+                              :min-role :user}
+                        :delete {:handler (with-deps-layout groups/delete-group)
+                                 :min-role :user}}]
        ["/groups/:id/edit" {:id :groups
                             :name :groups/edit-group
                             :min-role :user
