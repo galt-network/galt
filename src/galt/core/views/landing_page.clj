@@ -1,6 +1,7 @@
 (ns galt.core.views.landing-page
   (:require
    [charred.api :as charred]
+   [galt.core.views.landing-map :as landing-map]
    [galt.core.views.new-layout :as layout]
    [hiccup.util :as hu])
   (:import
@@ -18,6 +19,12 @@
 
 (def ^:private footnote
   "Not a social feed • Keep Signal, Telegram, or Nostr • Founding phase")
+
+(def ^:private discovery-map-copy
+  {:eyebrow "Connect"
+   :headline "Discover allies by place, group, or event"
+   :paragraph "Locations stay strictly at city-level or pseudonymous precision—never exact street addresses. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
+   :cta "Be the first in your area"})
 
 (defn- encode
   [value]
@@ -181,6 +188,74 @@
      [:a {:href "#" :class secondary-cta-classes}
       [:span "Propose a Lesson Topic"]]]]])
 
+(defn- discovery-map-legend
+  []
+  [:div {:id "discovery-map-legend"
+         :class ["flex" "flex-wrap" "items-center" "gap-4"]}
+   [:div {:class ["flex" "items-center" "gap-1.5"]}
+    [:span {:aria-hidden "true"
+            :class ["inline-block" "h-2.5" "w-2.5" "rounded-full" "bg-primary"]}]
+    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-on-surface-variant"]}
+     "Founding Members"]]
+   [:span {:class ["inline-flex" "items-center" "px-2" "py-0.5" "rounded-full" "bg-secondary"
+                   "text-on-secondary" "font-label-sm" "text-label-sm" "uppercase"]}
+    "Events"]])
+
+(defn- discovery-map-card
+  [model]
+  [:div {:class ["bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
+                 "overflow-hidden" "shadow-xl" "flex" "flex-col"]}
+   [:div {:class ["px-5" "py-3.5" "border-b" "border-border-subtle" "flex" "flex-wrap"
+                  "items-center" "justify-between" "gap-3"]}
+    [:span {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+     "Discovery Map Preview"]
+    (when (seq (:events model))
+      (discovery-map-legend))]
+   [:div {:id "galt-flat-map"
+          :class ["relative" "w-full" "aspect-video" "overflow-hidden" "bg-canvas-base"]
+          :data-effect "window.GaltMaps && window.GaltMaps.initFlat(el)"}
+    [:svg {:viewBox "0 -11.25 360 202.5"
+           :preserveAspectRatio "xMidYMid meet"
+           :role "img"
+           :aria-label "World map of GALT cities and Events"
+           :class ["absolute" "inset-0" "h-full" "w-full" "text-outline"]}
+     [:path {:d landing-map/land-path
+             :fill "currentColor"
+             :fill-opacity "0.18"
+             :fill-rule "evenodd"
+             :stroke "currentColor"
+             :stroke-opacity "0.6"
+             :stroke-width "0.4"
+             :stroke-linejoin "round"}]]]])
+
+(defn- discovery-map-copy-column
+  []
+  [:div {:class ["lg:col-span-5" "flex" "flex-col" "gap-5"]}
+   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+    (:eyebrow discovery-map-copy)]
+   [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+    (:headline discovery-map-copy)]
+   [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+    (:paragraph discovery-map-copy)]
+   [:div {:class ["pt-1"]}
+    [:a {:href "/login"
+         :class ["inline-flex" "items-center" "gap-2" "px-5" "py-2.5"
+                 "bg-surface-container-high" "hover:bg-surface-container-highest" "border"
+                 "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
+                 "uppercase" "rounded-lg" "transition-colors" "duration-300"
+                 "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"]}
+     [:span (:cta discovery-map-copy)]
+     (layout/icon ["text-lg" "text-primary-fixed"] "arrow_forward")]]])
+
+(defn- discovery-map-section
+  [model]
+  [:section {:id "connect-preview"
+             :class ["scroll-mt-24" "grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
+                     "items-center"]}
+   [:div {:class ["lg:col-span-7"]}
+    (discovery-map-card model)]
+   (discovery-map-copy-column)])
+
 (defn- map-signals
   [model]
   {:mapPoints (points model)
@@ -267,7 +342,7 @@
          :data-signals (charred/write-json-str (map-signals model))}
    (hero)
    (principles-section)
-   (hu/raw-string "<!-- Discovery Map Preview (#33) lands here -->")
+   (discovery-map-section model)
    (hu/raw-string "<!-- Learn carousel (#34) lands here -->")
    (how-it-works-section)
    (founding-phase-section)

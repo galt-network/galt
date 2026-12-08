@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 
 @source "../../src";
+@source "../../resources/public/js";
 
 @theme static {
   --color-primary: #f5c242;
