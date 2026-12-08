@@ -1,9 +1,9 @@
 (ns galt.core.views.landing-page
   (:require
    [charred.api :as charred]
+   [clojure.string :as str]
    [galt.core.views.landing-map :as landing-map]
-   [galt.core.views.new-layout :as layout]
-   [hiccup.util :as hu])
+   [galt.core.views.new-layout :as layout])
   (:import
    (java.net URLEncoder)
    (java.nio.charset StandardCharsets)))
@@ -256,10 +256,175 @@
     (discovery-map-card model)]
    (discovery-map-copy-column)])
 
+(def ^:private learn-copy
+  {:eyebrow "Learn • Growing Open Library"
+   :headline "Valuable on your own, richer with a group"
+   :paragraph "Self-paced treatises on sound money, Austrian economics, and sovereign tooling—designed for solo study or local salon discussion."})
+
+(def ^:private carousel-track-id "learn-carousel-track")
+
+(def ^:private carousel-arrow-classes
+  ["w-10" "h-10" "rounded-lg" "bg-surface-container-high" "hover:bg-surface-container-highest"
+   "border" "border-border-gold/30" "text-text-primary" "flex" "items-center"
+   "justify-center" "cursor-pointer" "transition-colors" "duration-300"
+   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
+
+(def ^:private carousel-edge-classes
+  ["absolute" "top-1/2" "-translate-y-1/2" "z-20" "w-10" "h-10" "rounded-full"
+   "bg-canvas-base/90" "border" "border-border-gold/50" "text-primary-fixed" "shadow-lg"
+   "flex" "items-center" "justify-center" "cursor-pointer" "backdrop-blur-md"
+   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
+
+(defn- carousel-script
+  []
+  (str "const track = document.getElementById('" carousel-track-id "');"
+       "if (!track) return;"
+       "const cards = Array.from(track.querySelectorAll('[data-carousel-card]'));"
+       "if (!cards.length) return;"
+       "const step = cards.length > 1"
+       " ? cards[1].offsetLeft - cards[0].offsetLeft : cards[0].offsetWidth;"
+       "const max = Math.max(0, track.scrollWidth - track.clientWidth);"
+       "const last = Math.max(0, Math.round(max / (step || 1)));"))
+
+(def ^:private sync-carousel-expression
+  (str (carousel-script)
+       "const index = Math.max(0, Math.min(last,"
+       " Math.round(track.scrollLeft / (step || 1))));"
+       "$learnAtStart = track.scrollLeft <= 8;"
+       "$learnAtEnd = max <= 8 || track.scrollLeft >= max - 8;"
+       "$learnPages = last + 1;"
+       "$learnIndex = index;"))
+
+(defn- move-carousel-expression
+  [direction]
+  (str (carousel-script)
+       "const index = Math.max(0, Math.min(last,"
+       " Math.round(track.scrollLeft / (step || 1))));"
+       "const target = cards[Math.max(0, Math.min(last, index + " direction "))];"
+       "if (!target) return;"
+       "track.scrollTo({left: target.offsetLeft - cards[0].offsetLeft,"
+       " behavior: 'smooth'});"))
+
+(defn- go-to-card-expression
+  [index]
+  (str (carousel-script)
+       "const target = cards[" index "];"
+       "if (!target) return;"
+       "track.scrollTo({left: target.offsetLeft - cards[0].offsetLeft,"
+       " behavior: 'smooth'});"))
+
+(defn- learn-card
+  [{:keys [title slug summary topics thumbnail-url]}]
+  [:a {:href (str "/learn/" slug)
+       :data-carousel-card "true"
+       :aria-label (str "Read " title)
+       :class ["group" "snap-start" "shrink-0" "w-full" "lg:w-[calc((100%-48px)/3)]"
+               "bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
+               "overflow-hidden" "flex" "flex-col" "transition-colors" "duration-300"
+               "hover:border-primary/40" "focus-visible:outline-none" "focus-visible:ring-2"
+               "focus-visible:ring-primary"]}
+   (if thumbnail-url
+     [:div {:class ["aspect-video" "w-full" "overflow-hidden" "bg-surface-container-lowest"]}
+      [:img {:src thumbnail-url
+             :alt ""
+             :class ["w-full" "h-full" "object-cover"]}]]
+     [:div {:data-lesson-placeholder "true"
+            :class ["aspect-video" "w-full" "flex" "items-center" "justify-center"
+                    "bg-primary-container" "border-b" "border-border-gold/20"]}
+      (layout/icon ["text-4xl" "text-primary-fixed"] "menu_book")])
+   [:div {:class ["p-5" "flex-1" "flex" "flex-col" "justify-between" "gap-4"]}
+    [:div {:class ["flex" "flex-col" "gap-1.5"]}
+     (when (seq topics)
+       [:span {:data-topic-label "true"
+               :class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider"
+                       "text-primary-fixed"]}
+        (str/join " • " (take 2 topics))])
+     [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"
+                   "group-hover:text-primary-fixed" "transition-colors"]}
+      title]
+     [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"
+                  "line-clamp-3"]}
+      summary]]
+    [:span {:class ["inline-flex" "items-center" "gap-1.5" "font-label-sm"
+                    "text-label-sm" "uppercase" "text-primary-fixed"]}
+     [:span "Read Lesson"]
+     (layout/icon ["text-base"] "arrow_forward")]]])
+
+(defn- carousel-dot
+  [index]
+  [:button {:type "button"
+            :aria-label (str "Go to lesson " (inc index))
+            :aria-current (when (zero? index) "true")
+            :data-show (str "$learnPages > " index)
+            :data-attr:aria-current (str "$learnIndex === " index " ? 'true' : 'false'")
+            :data-on:click (go-to-card-expression index)
+            :class ["h-2" "w-2" "rounded-full" "bg-surface-container-highest"
+                    "transition-all" "duration-300" "cursor-pointer"
+                    "aria-[current=true]:w-6" "aria-[current=true]:bg-primary"]}])
+
+(defn- carousel-dots
+  [lessons]
+  [:div {:role "tablist"
+         :aria-label "Lesson carousel pagination"
+         :class ["flex" "items-center" "justify-center" "gap-2"]}
+   (map-indexed (fn [index _] (carousel-dot index)) lessons)])
+
+(defn- learn-carousel-section
+  [lessons]
+  (when (seq lessons)
+    [:section {:id "learn-carousel" :class ["flex" "flex-col" "gap-6"]}
+     [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-end" "justify-between"
+                    "gap-4"]}
+      [:div {:class ["flex" "flex-col" "gap-2" "max-w-2xl"]}
+       [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+        (:eyebrow learn-copy)]
+       [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+        (:headline learn-copy)]
+       [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+        (:paragraph learn-copy)]]
+      (when (> (count lessons) 1)
+        [:div {:class ["flex" "items-center" "gap-2" "shrink-0" "self-start" "sm:self-end"]}
+         [:button {:type "button" :aria-label "Previous lesson"
+                   :class carousel-arrow-classes
+                   :data-on:click (move-carousel-expression "-1")}
+          (layout/icon ["text-xl"] "arrow_back")]
+         [:button {:type "button" :aria-label "Next lesson"
+                   :class carousel-arrow-classes
+                   :data-on:click (move-carousel-expression "1")}
+          (layout/icon ["text-xl"] "arrow_forward")]])]
+     (when (> (count lessons) 1)
+       (carousel-dots lessons))
+     [:div {:class ["relative"]}
+      [:div {:id carousel-track-id
+             :class ["flex" "gap-6" "overflow-x-auto" "no-scrollbar" "snap-x"
+                     "snap-mandatory" "scroll-smooth" "pb-2"]
+             :data-effect sync-carousel-expression
+             :data-on:scroll sync-carousel-expression
+             :data-on:resize__window sync-carousel-expression}
+       (map learn-card lessons)]
+      (when (> (count lessons) 1)
+        (list
+         [:button {:type "button" :aria-label "Scroll left"
+                   :style "display: none"
+                   :class (conj carousel-edge-classes "left-2")
+                   :data-show "!$learnAtStart"
+                   :data-on:click (move-carousel-expression "-1")}
+          (layout/icon ["text-xl"] "chevron_left")]
+         [:button {:type "button" :aria-label "Scroll right"
+                   :style "display: none"
+                   :class (conj carousel-edge-classes "right-2")
+                   :data-show "!$learnAtEnd"
+                   :data-on:click (move-carousel-expression "1")}
+          (layout/icon ["text-xl"] "chevron_right")]))]]))
+
 (defn- map-signals
   [model]
   {:mapPoints (points model)
-   :mapArcs (:arcs model)})
+   :mapArcs (:arcs model)
+   :learnIndex 0
+   :learnPages (max 1 (count (:lessons model)))
+   :learnAtStart true
+   :learnAtEnd false})
 
 (defn- eyebrow-pill
   []
@@ -343,7 +508,7 @@
    (hero)
    (principles-section)
    (discovery-map-section model)
-   (hu/raw-string "<!-- Learn carousel (#34) lands here -->")
+   (learn-carousel-section (:lessons model))
    (how-it-works-section)
    (founding-phase-section)
    [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setPoints($mapPoints)"}]

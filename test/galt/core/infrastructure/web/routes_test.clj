@@ -11,6 +11,8 @@
             [galt.events.domain.event-repository :as er]
             [galt.events.external.routes :as event-routes]
             [galt.groups.external.routes :as group-routes]
+            [galt.learn.domain.lesson-repository :as lesson-repo]
+            [galt.learn.domain.use-cases.recent-published-lessons :as recent-lessons]
             [galt.locations.domain.location-repository :as lr]
             [galt.posts.domain.post-repository :as pr]
             [galt.posts.external.routes :as post-routes]
@@ -26,6 +28,31 @@
    :name "Alice"
    :admin false})
 
+(def ^:private fixed-now
+  (java.time.LocalDateTime/of 2026 12 8 12 0))
+
+(defn- fake-lesson-repository
+  [rows]
+  (reify lesson-repo/LessonRepository
+    (add-lesson [_ lesson] lesson)
+    (find-lesson-by-id [_ id] (first (filter #(= id (:id %)) rows)))
+    (find-lesson-by-slug [_ slug] (first (filter #(= slug (:slug %)) rows)))
+    (find-lesson-title-by-slug [_ slug] (some-> (first (filter #(= slug (:slug %)) rows)) :title))
+    (update-lesson [_ _ _] nil)
+    (delete-lesson [_ _] nil)
+    (list-lessons [_ {:keys [published-before]}]
+      (->> rows
+           (filter #(and (:publish-at %)
+                         (not (pos? (compare (:publish-at %) published-before)))))
+           (sort-by (juxt :publish-at :created-at))))
+    (count-lessons [_] (count rows))))
+
+(defn- recent-lessons-use-case
+  [rows]
+  (partial recent-lessons/recent-published-lessons-use-case
+           {:lesson-repo (fake-lesson-repository rows)
+            :clock (constantly fixed-now)}))
+
 (def ^:private deps
   {:user-repo (reify ur/UserRepository
                 (find-user-by-id [_ _] nil))
@@ -33,7 +60,8 @@
    :render web-helpers/render-html
    :with-layout (fn [_deps h] h)
    :with-new-layout web-helpers/with-new-layout
-   :map-points-use-case (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])})
+   :map-points-use-case (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])
+   :recent-published-lessons-use-case (recent-lessons-use-case [])})
 
 (defn- page
   [path session]
@@ -182,10 +210,17 @@
           clojure.walk/keywordize-keys))
 
 (defn- landing
-  [map-points-use-case]
-  (let [deps (assoc deps :map-points-use-case map-points-use-case)
-        handler (sut/handler (memory/memory-store) (sut/router deps) {})]
-    (handler (mock/request :get "/"))))
+  ([map-points-use-case]
+   (landing map-points-use-case (fn [] [:ok []]) identity))
+  ([map-points-use-case recent-published-lessons-use-case]
+   (landing map-points-use-case recent-published-lessons-use-case identity))
+  ([map-points-use-case recent-published-lessons-use-case asset-url]
+   (let [deps (assoc deps
+                     :map-points-use-case map-points-use-case
+                     :recent-published-lessons-use-case recent-published-lessons-use-case
+                     :asset-url asset-url)
+         handler (sut/handler (memory/memory-store) (sut/router deps) {})]
+     (handler (mock/request :get "/")))))
 
 (def ^:private headline
   "Coordinate locally. Learn sovereignly. Build without permission.")
@@ -311,7 +346,8 @@
 (defn- discovery-map-section
   [body]
   (let [start (str/index-of body "id=\"connect-preview\"")
-        end (str/index-of body "Learn carousel (#34)")]
+        end (or (str/index-of body "id=\"learn-carousel\"")
+                (str/index-of body "id=\"how-it-works\""))]
     (when (and start end (> end start))
       (subs body start end))))
 
@@ -359,16 +395,145 @@
     (is (not (str/includes? with-event "data-galt-map-marker")))))
 
 (deftest landing-page-keeps-the-design-section-order
-  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])))
+  (let [body (:body (landing (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}])
+                            (recent-lessons-use-case
+                             [{:id (random-uuid) :title "Sound Money" :slug "sound-money"
+                               :summary "Summary" :topics [] :publish-at fixed-now
+                               :created-at fixed-now}])))
         positions (mapv #(str/index-of body %)
                         ["id=\"hero\""
                          "id=\"principles\""
                          "id=\"connect-preview\""
-                         "Learn carousel (#34)"
+                         "id=\"learn-carousel\""
                          "id=\"how-it-works\""
                          "id=\"founding-phase\""])]
     (is (every? some? positions) positions)
     (is (apply < positions) positions)))
+
+(defn- carousel-section
+  [body]
+  (let [start (str/index-of body "id=\"learn-carousel\"")
+        end (str/index-of body "id=\"how-it-works\"")]
+    (when (and start end (> end start))
+      (subs body start end))))
+
+(defn- card
+  [body slug next-slug]
+  (let [href-at (str/index-of body (str "href=\"/learn/" slug "\""))
+        start (when href-at (str/last-index-of body "<a " href-at))
+        end (if next-slug
+              (some->> (str/index-of body (str "href=\"/learn/" next-slug "\""))
+                       (str/last-index-of body "<a "))
+              (str/index-of body "</a>" start))]
+    (when (and start end (> end start))
+      (subs body start end))))
+
+(def ^:private no-map-points
+  (fn [] [:ok {:cities [] :countries [] :events [] :arcs []}]))
+
+(defn- published-lesson
+  [slug published-at & {:keys [title summary thumbnail-key topics created-at]}]
+  {:id (random-uuid)
+   :title (or title (str "Lesson " slug))
+   :slug slug
+   :summary (or summary (str "Summary of " slug))
+   :thumbnail-key thumbnail-key
+   :topics (vec topics)
+   :content "Body"
+   :publish-at published-at
+   :created-at (or created-at published-at)})
+
+(defn- carousel-rows
+  []
+  [(published-lesson "sound-money" (.minusDays fixed-now 1)
+                     :title "Sound Money vs. Fiat Inflation"
+                     :summary "Why fixed-supply money outlasts state credit."
+                     :thumbnail-key "public/sound-money.png"
+                     :topics ["sound money" "austrian economics" "money"])
+   (published-lesson "natural-rights" (.minusDays fixed-now 2)
+                     :title "Natural Rights & Self-Ownership"
+                     :summary "Property, non-aggression, and polycentric order."
+                     :topics [])])
+
+(deftest landing-page-shows-the-five-newest-published-lessons
+  (let [published (mapv (fn [days-ago]
+                          (published-lesson (str "lesson-" days-ago)
+                                            (.minusDays fixed-now days-ago)
+                                            :title (str "Lesson " days-ago)))
+                        (range 1 8))
+        rows (conj published
+                   (published-lesson "draft" nil)
+                   (published-lesson "scheduled" (.plusDays fixed-now 1)))
+        {:keys [status body]} (landing no-map-points (recent-lessons-use-case rows))
+        section (carousel-section body)]
+    (is (= 200 status))
+    (is (some? section))
+    (is (= 5 (count (re-seq #"data-carousel-card=\"true\"" section))))
+    (is (= ["lesson-1" "lesson-2" "lesson-3" "lesson-4" "lesson-5"]
+           (mapv second (re-seq #"href=\"/learn/([^\"]+)\"" section))))
+    (is (not (str/includes? section "/learn/lesson-6")))
+    (is (not (str/includes? section "/learn/lesson-7")))
+    (is (not (str/includes? section "/learn/draft")))
+    (is (not (str/includes? section "/learn/scheduled")))))
+
+(deftest landing-page-shows-the-learn-carousel
+  (let [{:keys [status body]} (landing no-map-points
+                                       (recent-lessons-use-case (carousel-rows))
+                                       (fn [key] (str "https://assets.test/" key)))
+        section (carousel-section body)]
+    (is (= 200 status))
+    (is (some? section))
+    (is (str/includes? section "Learn • Growing Open Library"))
+    (is (str/includes? section "Valuable on your own, richer with a group"))
+    (is (str/includes?
+         section
+         "Self-paced treatises on sound money, Austrian economics, and sovereign tooling—designed for solo study or local salon discussion."))
+    (is (str/includes? section "id=\"learn-carousel-track\""))
+    (is (str/includes? section "data-on:scroll"))
+    (is (= 1 (count (re-seq #"aria-label=\"Previous lesson\"" section))))
+    (is (= 1 (count (re-seq #"aria-label=\"Next lesson\"" section))))
+    (is (= 1 (count (re-seq #"aria-label=\"Scroll left\"" section))))
+    (is (= 1 (count (re-seq #"aria-label=\"Scroll right\"" section))))
+    (is (str/includes? section "data-show=\"!$learnAtStart\""))
+    (is (str/includes? section "data-show=\"!$learnAtEnd\""))
+    (is (str/includes? section "data-show=\"$learnPages &gt; 0\""))
+    (is (str/includes? section "role=\"tablist\""))
+    (is (< (str/index-of section "role=\"tablist\"")
+           (str/index-of section "id=\"learn-carousel-track\"")))
+    (is (= 2 (count (re-seq #"data-carousel-card=\"true\"" section))))
+    (is (= 2 (count (re-seq #"aria-label=\"Go to lesson" section))))
+    (is (re-find #"(?:aria-label=\"Go to lesson 1\"[^>]*aria-current=\"true\"|aria-current=\"true\"[^>]*aria-label=\"Go to lesson 1\")" section))
+    (is (str/includes? section "href=\"/learn/sound-money\""))
+    (is (str/includes? section ">Sound Money vs. Fiat Inflation<"))
+    (is (str/includes? section "Why fixed-supply money outlasts state credit."))
+    (is (str/includes? section "https://assets.test/public/sound-money.png"))
+    (is (str/includes? section "href=\"/learn/natural-rights\""))
+    (is (str/includes? section ">Natural Rights &amp; Self-Ownership<"))
+    (is (str/includes? (card body "natural-rights" nil)
+                       "data-lesson-placeholder=\"true\""))
+    (is (not (str/includes? (card body "natural-rights" nil) "<img")))))
+
+(deftest learn-carousel-cards-show-at-most-two-topics
+  (let [body (:body (landing no-map-points
+                             (recent-lessons-use-case (carousel-rows))))
+        with-topics (card body "sound-money" "natural-rights")
+        without-topics (card body "natural-rights" nil)]
+    (is (str/includes? with-topics "sound money • austrian economics"))
+    (is (not (str/includes? with-topics "austrian economics • money")))
+    (is (not (str/includes? with-topics ">money<")))
+    (is (str/includes? with-topics "data-topic-label=\"true\""))
+    (is (not (str/includes? without-topics " • ")))
+    (is (not (str/includes? without-topics "data-topic-label")))))
+
+(deftest learn-carousel-is-left-out-without-published-lessons
+  (doseq [rows [[] [(published-lesson "draft" nil)]
+                [(published-lesson "scheduled" (.plusDays fixed-now 1))]]]
+    (let [{:keys [status body]} (landing no-map-points (recent-lessons-use-case rows))
+          section (carousel-section body)]
+      (is (= 200 status))
+      (is (nil? (str/index-of body "id=\"learn-carousel\"")))
+      (is (not (str/includes? body "Learn • Growing Open Library")))
+      (is (nil? section)))))
 
 (deftest assets-are-cached-for-a-day
   (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
