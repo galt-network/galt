@@ -6,30 +6,34 @@
             [galt.auth.domain.nostr-event :as nostr-event]
             [galt.users.domain.user-repository :as users]))
 
-(defn- accept-key!
-  "Makes the verified key belong to a User. Returns [user-id created?] or the reason it was refused."
-  [{:keys [identities users gen-id admin-keys]} {:keys [method purpose user-id]} key]
+(defn- key-outcome
+  "What accepting this verified key would do, before any write: `[:ok outcome]` or `[:error reason]`."
+  [{:keys [identities gen-id admin-keys]} {:keys [method purpose user-id]} key]
   (let [key (id/normalize-key key)
-        owner (:user-id (identities/find-identity identities method key))]
+        owner (:user-id (identities/find-identity identities method key))
+        admin? (and (= :lightning method) (contains? admin-keys key))]
     (cond
       (= :link purpose)
-      (cond
-        (nil? owner) (do (identities/add-identity! identities (id/->Identity user-id method key nil nil))
-                         [user-id false])
-        (= owner user-id) [user-id false]
-        :else "This key is already linked to another account")
+      (if (and owner (not= owner user-id))
+        [:error "This key is already linked to another account"]
+        [:ok {:kind :link :user-id user-id :key key}])
 
       (some? owner)
-      (do (when (and (= :lightning method) (contains? admin-keys key))
-            (users/update-user users owner {:admin true}))
-          [owner false])
+      [:ok {:kind :existing :user-id owner :key key :promote-admin? admin?}]
 
       :else
-      (let [new-id (gen-id)]
-        (users/add-user users {:id new-id
-                               :admin (and (= :lightning method) (contains? admin-keys key))})
-        (identities/add-identity! identities (id/->Identity new-id method key nil nil))
-        [new-id true]))))
+      [:ok {:kind :new :user-id (gen-id) :key key :admin? admin?}])))
+
+(defn- apply-outcome!
+  "Creates, links or promotes once the Challenge is claimed."
+  [{:keys [identities users]} {:keys [kind user-id method key admin? promote-admin?]}]
+  (case kind
+    :link (identities/add-identity! identities (id/->Identity user-id method key nil nil))
+    :new (do (users/add-user users {:id user-id :admin admin?})
+             (identities/add-identity! identities (id/->Identity user-id method key nil nil)))
+    :existing (when promote-admin?
+                (users/update-user users user-id {:admin true})))
+  nil)
 
 (defn- verify-and-accept!
   [{:keys [challenges identities now] :or {now lc/now-ms} :as deps} challenge-hex verified-key]
@@ -40,14 +44,15 @@
         (> now-ms (:expires-at record)) [:error "Challenge expired"]
         (nil? verified-key) [:error "Invalid signature"]
         :else
-        (let [accepted (accept-key! deps record verified-key)]
-          (if (string? accepted)
-            [:error accepted]
-            (let [[user-id created?] accepted]
-              (if (challenges/consume-challenge! challenges (:id record) {:user-id user-id
+        (let [[status outcome] (key-outcome deps record verified-key)]
+          (if (= :error status)
+            [:error outcome]
+            (let [created? (= :new (:kind outcome))]
+              (if (challenges/consume-challenge! challenges (:id record) {:user-id (:user-id outcome)
                                                                           :used-at now-ms
                                                                           :created-user created?})
-                (do (identities/touch-identity! identities (:method record) (id/normalize-key verified-key) now-ms)
+                (do (apply-outcome! deps (assoc outcome :method (:method record)))
+                    (identities/touch-identity! identities (:method record) (:key outcome) now-ms)
                     [:ok record])
                 [:error "Challenge already used"]))))))
     [:error "Unknown challenge"]))

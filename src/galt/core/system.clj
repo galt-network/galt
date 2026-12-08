@@ -94,7 +94,6 @@
    [galt.events.external.routes]
    [is.galt.globo.server :as globo-server]
    [reitit.ring]
-    [galt.core.infrastructure.web.db-session-store :refer [new-db-session-store]]
    [taoensso.telemere :as tel])
   (:import
    [com.zaxxer.hikari HikariDataSource]))

@@ -7,13 +7,11 @@
 
 (defn valid-key?
   [method pub-key]
-  (boolean
-   (when (string? pub-key)
-     (re-matches (case method
-                   :lightning #"0[23][0-9a-fA-F]{64}"
-                   :nostr #"[0-9a-fA-F]{64}"
-                   #"a^")
-                 pub-key))))
+  (let [pattern (case method
+                  :lightning #"0[23][0-9a-fA-F]{64}"
+                  :nostr #"[0-9a-fA-F]{64}"
+                  nil)]
+    (boolean (and (string? pub-key) pattern (re-matches pattern pub-key)))))
 
 (defn normalize-key
   [pub-key]
