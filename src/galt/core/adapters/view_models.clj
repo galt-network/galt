@@ -14,7 +14,7 @@
         login-user {:name name
                     :avatar avatar
                     :placeholder? (nil? (:avatar user))
-                    :href (if logged-in? "/users/me" "/login")}
+                    :href (if logged-in? "/users/me/identities" "/login")}
         login-item {:id :login :title "Log in" :href "/login"}
         logout-item {:id :logout :title "Log out" :data-on:click "@post('/logout')"}
         session-item (if logged-in? logout-item login-item)]
