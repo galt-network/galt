@@ -48,6 +48,15 @@
 (def ^:private page-container-classes
   ["max-w-[1440px]" "mx-auto" "px-6" "lg:px-12"])
 
+(def ^:private legacy-head-tags
+  [[:link {:rel "stylesheet" :href "https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css"}]
+   [:link {:rel "stylesheet" :href "/assets/css/style.css"}]
+   [:script {:src "https://kit.fontawesome.com/cb70718952.js" :crossorigin "anonymous"}]
+   [:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.js"}]
+   [:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.nrepl.js"}]
+   [:script (hu/raw-string "var SCITTLE_NREPL_WEBSOCKET_PORT = 1340;")]
+   [:script {:src "/assets/galt_js_helpers.js"}]])
+
 (defn icon
   [classes name]
   [:span {:class (conj classes "material-symbols-outlined")} name])
@@ -117,6 +126,77 @@
    (icon ["text-[16px]"] "dark_mode")
    [:span {:data-theme-label true :class ["hidden" "sm:inline"]} "Dark"]])
 
+(def ^:private account-menu-item-classes
+  ["flex" "items-center" "gap-2" "px-4" "py-2.5" "text-body-sm" "text-text-primary"
+   "hover:bg-surface-container-high" "hover:text-primary-fixed" "transition-colors"])
+
+(def ^:private account-menu-panel-classes
+  ["hidden" "absolute" "right-0" "top-full" "mt-2" "w-56" "z-50" "rounded-xl" "border"
+   "border-border-subtle" "bg-surface-container-high" "py-2" "shadow-xl"])
+
+(defn- avatar
+  [user]
+  [:span {:class ["w-9" "h-9" "rounded-full" "shrink-0" "overflow-hidden"
+                  "bg-surface-container" "border" "border-border-gold/30"
+                  "flex" "items-center" "justify-center"
+                  "shadow-[0_0_10px_rgba(245,194,66,0.15)]"
+                  "group-hover:border-primary/60" "group-hover:scale-105" "transition-all"]}
+   (if (:placeholder? user)
+     (icon ["text-[18px]" "text-primary-fixed"] "person")
+     [:img {:class ["w-full" "h-full" "object-cover"]
+            :src (:avatar user)
+            :alt ""}])])
+
+(defn- account-menu-entry
+  [{:keys [title href icon-name]}]
+  [:a {:href href :role "menuitem" :class account-menu-item-classes}
+   (icon ["text-[18px]" "text-text-muted"] icon-name)
+   [:span title]])
+
+(defn- account-menu
+  [user]
+  [:div {:class ["relative" "shrink-0"]
+         :data-signals "{accountMenuOpen: false}"
+         :data-on:keydown__window "evt.key === 'Escape' && ($accountMenuOpen = false)"
+         :data-on:click__outside "$accountMenuOpen = false"}
+   [:button {:type "button"
+             :aria-haspopup "menu"
+             :data-attr:aria-expanded "$accountMenuOpen ? 'true' : 'false'"
+             :aria-label "Account menu"
+             :data-on:click "$accountMenuOpen = !$accountMenuOpen"
+             :class ["group" "flex" "items-center" "gap-2" "shrink-0" "cursor-pointer" "p-0"]}
+    (avatar user)
+    [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
+                    "text-text-primary"]}
+     (:name user)]
+    (icon ["text-[18px]" "text-text-muted"] "expand_more")]
+   [:div {:role "menu"
+          :data-class:hidden "!$accountMenuOpen"
+          :class account-menu-panel-classes}
+    (account-menu-entry {:title "Profile" :href "/users/me" :icon-name "person"})
+    (account-menu-entry {:title "Linked identities" :href "/users/me/identities" :icon-name "link"})
+    (account-menu-entry {:title "Invitations" :href "/invitations" :icon-name "mail"})
+    [:form {:method "post" :action "/logout"}
+     [:button {:type "submit" :role "menuitem" :class account-menu-item-classes}
+      (icon ["text-[18px]" "text-text-muted"] "logout")
+      [:span "Log out"]]]]])
+
+(defn- anonymous-avatar
+  [user]
+  [:a {:class ["group" "flex" "items-center" "gap-2" "shrink-0"]
+       :href "/login"
+       :title (:name user)}
+   (avatar user)
+   [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
+                   "text-text-primary"]}
+    (:name user)]])
+
+(defn- header-avatar
+  [model]
+  (if (:signed-in? model)
+    (account-menu (:user model))
+    (anonymous-avatar (:user model))))
+
 ;; the search field and rank pill of the reference are left out
 (defn- header
   [model]
@@ -132,23 +212,7 @@
     [:div {:class ["flex" "items-center" "gap-3" "shrink-0"]}
      (theme-toggle)
      (when-not (:auth? model)
-       [:a {:class ["group" "flex" "items-center" "gap-2" "shrink-0"]
-            :href (-> model :user :href)
-            :title (-> model :user :name)}
-        [:span {:class ["w-9" "h-9" "rounded-full" "shrink-0" "overflow-hidden"
-                        "bg-surface-container" "border" "border-border-gold/30"
-                        "flex" "items-center" "justify-center"
-                        "shadow-[0_0_10px_rgba(245,194,66,0.15)]"
-                        "group-hover:border-primary/60" "group-hover:scale-105"
-                        "transition-all"]}
-         (if (-> model :user :placeholder?)
-           (icon ["text-[18px]" "text-primary-fixed"] "person")
-           [:img {:class ["w-full" "h-full" "object-cover"]
-                  :src (-> model :user :avatar)
-                  :alt ""}])]
-        [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
-                        "text-text-primary"]}
-         (-> model :user :name)]])]]])
+       (header-avatar model))]]])
 
 (defn- tab
   [model {:keys [title href tab-icon] :as item}]
@@ -181,19 +245,20 @@
 
 (defn- footer
   []
-  [:footer {:class ["hidden" "md:block" "w-full" "bg-surface-container-lowest" "border-t"
-                    "border-border-subtle" "mt-12" "py-8"]}
-   [:div {:class (into page-container-classes
-                        ["flex" "flex-col" "sm:flex-row" "items-center" "justify-between"
-                         "gap-4" "text-on-surface-variant" "font-label-md" "text-label-md"])}
-    [:div "© 2025 Global Alliance for Libertarian Transformation. All Sovereignty Preserved."]
-    [:div {:class ["flex" "items-center" "gap-6" "font-label-sm" "text-label-sm"]}
-     [:a {:href "https://github.com/galt-network/galt" :target "_blank"
-          :class ["hover:text-text-primary"]}
-      "Source code"]
-     [:a {:href (str "https://github.com/galt-network/galt/tree/" (version/commit-hash))
-          :target "_blank" :class ["hover:text-text-primary"]}
-      "Version: " (version/commit-hash) " " (System/getenv "GALT_ENV")]]]])
+  [:div {:class ["hidden" "md:block" "w-full" "bg-surface-container-lowest" "border-t"
+                 "border-border-subtle" "mt-12" "py-8"]}
+   [:footer
+    [:div {:class (into page-container-classes
+                         ["flex" "flex-col" "sm:flex-row" "items-center" "justify-between"
+                          "gap-4" "text-on-surface-variant" "font-label-md" "text-label-md"])}
+     [:div (str "© " (java.time.Year/now) " Global Alliance for Libertarian Transformation. All Sovereignty Preserved.")]
+     [:div {:class ["flex" "items-center" "gap-6" "font-label-sm" "text-label-sm"]}
+      [:a {:href "https://github.com/galt-network/galt" :target "_blank"
+           :class ["hover:text-text-primary"]}
+       "Source code"]
+      [:a {:href (str "https://github.com/galt-network/galt/tree/" (version/commit-hash))
+           :target "_blank" :class ["hover:text-text-primary"]}
+       "Version: " (version/commit-hash) " " (System/getenv "GALT_ENV")]]]]])
 
 ;; `hidden` keeps the toast out of sight until Datastar runs; data-class toggles it
 (defn- toast
@@ -218,17 +283,20 @@
     [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
     ;; apply the saved theme before first paint so a light reload never flashes dark
     [:script (hu/raw-string "(function(){try{if(localStorage.getItem('galt-theme')==='light'){var r=document.documentElement;r.classList.remove('dark');r.classList.add('light')}}catch(e){}})()")]
-    [:title (str (:page-title model) " | Galt")]
+    [:title (or (:document-title model) (str (:page-title model) " | Galt"))]
     [:link {:rel "stylesheet"
             :href "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"}]
     [:link {:rel "stylesheet"
             :href "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"}]
     [:link {:rel "stylesheet" :href "/assets/css/tailwind.css"}]
+    (when (:legacy-assets? model) (seq legacy-head-tags))
+    (seq (:head-tags model))
     [:script {:type "module"
               :src assets/datastar-bundle-url}]]
    [:body {:class ["bg-canvas-base" "text-on-surface" "font-body-md" "text-body-md"
                    "min-h-screen" "flex" "flex-col" "selection:bg-primary"
-                   "selection:text-canvas-base"]}
+                   "selection:text-canvas-base"]
+           :data-init "@get('/live-sse')"}
     (header model)
     (content (:content model))
     (toast)

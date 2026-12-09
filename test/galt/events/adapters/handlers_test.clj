@@ -15,9 +15,7 @@
     (update-event [_ _ _] nil)
     (delete-event [_ _] nil)
     (rsvp-event [_ _ _] nil)
-    (list-events [_ _] [])
-    (count-events [_] 0)
-    (list-recent-events [_ _] [])))
+    (list-events [_ _] [])))
 
 (defn- post-event [params]
   (let [captured (atom nil)

@@ -1,6 +1,7 @@
 (ns galt.learn.external.routes-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [galt.core.adapters.sse-helpers :as sse]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as core-routes]
             [galt.learn.adapters.handlers :as handlers]
@@ -8,6 +9,7 @@
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
             [galt.learn.domain.module-repository :as module-repo]
             [galt.learn.domain.topic-repository :as topic-repo]
+            [galt.learn.domain.topic-suggestion-repository :as topic-suggestion-repo]
             [galt.learn.domain.topics :as topics]
             [galt.learn.external.routes :as learn-routes]
             [galt.users.domain.user-repository :as ur]
@@ -42,7 +44,7 @@
        (filter #(and (:publish-at %) (not (pos? (compare (:publish-at %) published-before)))))
        (sort-by (juxt :publish-at :created-at))))
 
-(declare lesson-repo fake-module-repo fake-curriculum-repo)
+(declare lesson-repo fake-module-repo fake-curriculum-repo fake-topic-suggestion-repo)
 
 (defn- page
   ([path]
@@ -57,6 +59,7 @@
                :lesson-repo (lesson-repo public-lessons)
                :module-repo (fake-module-repo public-modules)
                :curriculum-repo (fake-curriculum-repo public-curricula)
+               :topic-suggestion-repo (fake-topic-suggestion-repo (atom []))
                :galt-url "http://localhost:8081"}
          [uri query] (str/split path #"\?" 2)
          query-params (when query
@@ -306,8 +309,9 @@
     value))
 
 (defn- app-handler
-  ([rows] (app-handler rows (atom []) (atom [])))
-  ([rows modules curricula]
+  ([rows] (app-handler rows (atom []) (atom []) (atom [])))
+  ([rows modules curricula] (app-handler rows modules curricula (atom [])))
+  ([rows modules curricula suggestions]
   (let [store (memory/memory-store)
         deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ _] nil))
                             :asset-url identity
@@ -317,6 +321,7 @@
               :module-repo (fake-module-repo modules)
               :curriculum-repo (fake-curriculum-repo curricula)
               :topic-repo (fake-topic-repo topic-names)
+              :topic-suggestion-repo (fake-topic-suggestion-repo (or suggestions (atom [])))
               :asset-key asset-key
               :gen-uuid random-uuid
               :galt-url "http://localhost:8081"}]
@@ -327,8 +332,8 @@
      :store store})))
 
 (defn- full-page*
-  [path session {:keys [lessons modules curricula]} request]
-  (let [{:keys [handler store]} (app-handler lessons modules curricula)]
+  [path session {:keys [lessons modules curricula suggestions]} request]
+  (let [{:keys [handler store]} (app-handler lessons modules curricula suggestions)]
     (ss/write-session store "test-session" session)
     (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"}))))
 
@@ -351,8 +356,39 @@
   (let [{:keys [status body]} (full-page "/learn/admin" {:user-id 1 :admin true})]
     (is (= 200 status))
     (is (str/includes? body "Learn Studio"))
-    (doseq [id ["lessons-inventory" "module-architecture" "curriculums-section"]]
-      (is (str/includes? body (str "id=\"" id "\""))))))
+    (doseq [id ["lessons-inventory" "module-architecture" "curriculums-section" "topic-suggestions"]]
+      (is (str/includes? body (str "id=\"" id "\""))))
+    (is (str/includes? body "No suggestions yet."))))
+
+(defn- stored-suggestion
+  ([id title created-at] (stored-suggestion id title created-at nil))
+  ([id title created-at author-name]
+   {:id id
+    :title title
+    :description (str title " description.")
+    :author-name author-name
+    :created-at created-at}))
+
+(deftest studio-lists-topic-suggestions-newest-first
+  (let [older (stored-suggestion (random-uuid) "Sound money"
+                                 (java.time.LocalDateTime/of 2026 12 1 9 0) "Alice")
+        newer (stored-suggestion (random-uuid) "Praxeology"
+                                 (java.time.LocalDateTime/of 2026 12 3 9 0))
+        state {:lessons (atom []) :modules (atom []) :curricula (atom [])
+               :suggestions (atom [older newer])}
+        {:keys [status body]} (full-page* "/learn/admin" {:user-id 1 :admin true} state
+                                          (mock/request :get "/learn/admin"))
+        section (str/index-of body "id=\"topic-suggestions\"")]
+    (is (= 200 status))
+    (is (some? section))
+    (is (< (str/index-of body "id=\"curriculums-section\"") section))
+    (is (< (str/index-of body "Praxeology description.")
+           (str/index-of body "Sound money description.")))
+    (is (str/includes? body "Alice"))
+    (is (= 1 (count (re-seq #"suggestion-author" body))))
+    (is (str/includes? body "2026-12-01"))
+    (is (str/includes? body "2026-12-03"))
+    (is (= 2 (count (re-seq #">Dismiss<" body))))))
 
 (defn- lesson-params
   ([] (lesson-params {}))
@@ -966,3 +1002,178 @@
       (let [{:keys [status body]} (admin-get path state)]
         (is (= 200 status) path)
         (is (str/includes? body "&quot;topics&quot;:[&quot;praxeology&quot;,&quot;austrian econ&quot;]") path)))))
+
+(def ^:private suggestion-user-id
+  #uuid "11111111-1111-1111-1111-111111111111")
+
+(defn- fake-topic-suggestion-repo
+  [rows]
+  (reify topic-suggestion-repo/TopicSuggestionRepository
+    (add-topic-suggestion [_ suggestion]
+      (swap! rows conj suggestion)
+      suggestion)
+    (list-topic-suggestions [_] @rows)
+    (dismiss-topic-suggestion [_ id]
+      (swap! rows (fn [rs] (filterv #(not= id (:id %)) rs)))
+      nil)))
+
+(defn- suggestion-handler
+  [suggestions]
+  (let [store (memory/memory-store)
+        find-user (fn [id] (when (= id suggestion-user-id)
+                             {:id suggestion-user-id :admin false}))
+        deps {:user-repo (reify ur/UserRepository (find-user-by-id [_ id] (find-user id)))
+              :asset-url identity
+              :render web-helpers/render-html
+              :with-new-layout web-helpers/with-new-layout
+              :with-layout web-helpers/with-layout
+              :lesson-repo (lesson-repo (atom []))
+              :module-repo (fake-module-repo (atom []))
+              :curriculum-repo (fake-curriculum-repo (atom []))
+              :topic-repo (fake-topic-repo topic-names)
+              :topic-suggestion-repo (fake-topic-suggestion-repo suggestions)
+              :asset-key asset-key
+              :gen-uuid random-uuid
+              :galt-url "http://localhost:8081"}
+        router (core-routes/merge-routers (core-routes/router deps) (learn-routes/router deps))]
+    {:handler (core-routes/handler store router {:max-upload-bytes 1048576
+                                                 :find-user-by-id find-user})
+     :store store}))
+
+(defn- capture-sse
+  [_req callback]
+  (let [sent (atom [])]
+    (callback (fn [& args] (swap! sent conj (vec args))))
+    {:status 200 :body @sent}))
+
+(defn- sent-signals
+  [body]
+  (->> body
+       (filter #(= :signals (first %)))
+       (map second)
+       (apply merge)))
+
+(defn- post-signals
+  ([path signals session suggestions]
+   (post-signals path signals session suggestions "http://localhost:8081"))
+  ([path signals session suggestions origin]
+   (let [{:keys [handler store]} (suggestion-handler suggestions)
+         request (-> (mock/request :post path)
+                     (mock/header "origin" origin)
+                     (mock/header "datastar-request" "true")
+                     (mock/header "content-type" "application/json")
+                     (assoc :body (java.io.ByteArrayInputStream.
+                                   (.getBytes (charred/write-json-str signals) "UTF-8"))))]
+     (if session
+       (do (ss/write-session store "test-session" session)
+           (handler (assoc-in request [:cookies "ring-session"] {:value "test-session"})))
+       (handler request)))))
+
+(deftest a-valid-topic-suggestion-is-stored-and-acknowledged
+  (let [suggestions (atom [])
+        response (with-redefs [sse/with-sse capture-sse]
+                   (post-signals "/learn/topic-suggestions"
+                                 {:title "Sound money" :description "Why scarcity matters."}
+                                 {:user-id suggestion-user-id}
+                                 suggestions))
+        stored (first @suggestions)
+        signals (sent-signals (:body response))]
+    (is (= 200 (:status response)))
+    (is (= 1 (count @suggestions)))
+    (is (= "Sound money" (:title stored)))
+    (is (= "Why scarcity matters." (:description stored)))
+    (is (= suggestion-user-id (:user-id stored)))
+    (is (= "" (:title signals)))
+    (is (= "" (:description signals)))
+    (is (true? (:suggestionSent signals)))))
+
+(deftest invalid-topic-suggestions-are-not-stored
+  (doseq [[signals expected]
+          [[{:title "" :description "Why scarcity matters."}
+            {:title true :description false}]
+           [{:title (apply str (repeat 121 "x")) :description "Why scarcity matters."}
+            {:title true :description false}]
+           [{:title "Sound money" :description ""}
+            {:title false :description true}]
+           [{:title "Sound money" :description (apply str (repeat 2001 "x"))}
+            {:title false :description true}]
+           [{:title " " :description " "}
+            {:title true :description true}]]]
+    (let [suggestions (atom [])
+          response (with-redefs [sse/with-sse capture-sse]
+                     (post-signals "/learn/topic-suggestions" signals
+                                   {:user-id suggestion-user-id} suggestions))
+          errors (sent-signals (:body response))]
+      (is (= 200 (:status response)) (pr-str signals))
+      (is (empty? @suggestions) (pr-str signals))
+      (is (= (:title expected) (not (str/blank? (:titleError errors)))) (pr-str signals))
+      (is (= (:description expected)
+             (not (str/blank? (:descriptionError errors))))
+          (pr-str signals)))))
+
+(deftest anonymous-topic-suggestions-redirect-to-login-and-store-nothing
+  (let [suggestions (atom [])
+        response (with-redefs [sse/with-sse capture-sse]
+                   (post-signals "/learn/topic-suggestions"
+                                 {:title "Sound money" :description "Why scarcity matters."}
+                                 nil
+                                 suggestions))
+        redirect (->> (:body response)
+                      (filter #(= :to-url (first %)))
+                      first
+                      second)]
+    (is (empty? @suggestions))
+    (is (str/starts-with? redirect "/login"))
+    (is (str/includes? redirect "return_to=%2Flearn%2Ftopic-suggestions"))))
+
+(deftest foreign-origin-topic-suggestions-are-forbidden
+  (let [suggestions (atom [])
+        response (post-signals "/learn/topic-suggestions"
+                               {:title "Sound money" :description "Why scarcity matters."}
+                               {:user-id suggestion-user-id}
+                               suggestions
+                               "https://evil.example")]
+    (is (= 403 (:status response)))
+    (is (empty? @suggestions))))
+
+(deftest admin-dismiss-removes-the-suggestion
+  (let [id (random-uuid)
+        suggestions (atom [(stored-suggestion id "Sound money"
+                                              (java.time.LocalDateTime/of 2026 12 1 9 0) "Alice")])
+        state {:lessons (atom []) :modules (atom []) :curricula (atom [])
+               :suggestions suggestions}
+        admin {:user-id 1 :admin true}
+        response (full-page* (str "/learn/topic-suggestions/" id) admin state
+                             (mock/request :delete (str "/learn/topic-suggestions/" id)))]
+    (is (= 303 (:status response)))
+    (is (= "/learn/admin?deleted=1" (get-in response [:headers "Location"])))
+    (is (empty? @suggestions))
+    (is (not (str/includes? (:body (full-page* "/learn/admin" admin state
+                                                (mock/request :get "/learn/admin")))
+                            "Sound money")))))
+
+(deftest non-admin-dismiss-leaves-the-suggestion
+  (doseq [session [nil {:user-id 2}]]
+    (let [id (random-uuid)
+          suggestions (atom [(stored-suggestion id "Sound money"
+                                                (java.time.LocalDateTime/of 2026 12 1 9 0))])
+          state {:lessons (atom []) :modules (atom []) :curricula (atom [])
+                 :suggestions suggestions}
+          {:keys [status headers]} (full-page* (str "/learn/topic-suggestions/" id) session state
+                                               (mock/request :delete (str "/learn/topic-suggestions/" id)))]
+      (is (= 302 status))
+      (is (str/starts-with? (get headers "Location") "/login"))
+      (is (= 1 (count @suggestions))))))
+
+(deftest foreign-origin-topic-suggestion-dismissals-are-forbidden
+  (let [id (random-uuid)
+        suggestions (atom [(stored-suggestion id "Sound money"
+                                              (java.time.LocalDateTime/of 2026 12 1 9 0))])
+        state {:lessons (atom []) :modules (atom []) :curricula (atom [])
+               :suggestions suggestions}
+        request (-> (mock/request :delete (str "/learn/topic-suggestions/" id))
+                    (mock/header "origin" "https://evil.example"))
+        {:keys [status]} (full-page* (str "/learn/topic-suggestions/" id)
+                                     {:user-id 1 :admin true} state request)]
+    (is (= 403 status))
+    (is (= 1 (count @suggestions)))))

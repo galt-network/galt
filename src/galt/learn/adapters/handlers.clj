@@ -1,5 +1,6 @@
 (ns galt.learn.adapters.handlers
   (:require [clojure.string :as str]
+            [galt.core.adapters.sse-helpers :refer [with-sse]]
             [galt.core.infrastructure.web.helpers :as web]
             [galt.learn.adapters.presentation.admin.content-form :as content-form]
             [galt.learn.adapters.presentation.admin.lesson-form :as lesson-form]
@@ -14,8 +15,11 @@
             [galt.learn.domain.topics :as topics]
             [galt.learn.domain.use-cases.catalog :as catalog]
             [galt.learn.domain.use-cases.content-form :as content-command]
+            [galt.learn.domain.use-cases.dismiss-topic-suggestion :as dismiss-suggestion]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
+            [galt.learn.domain.use-cases.list-topic-suggestions :as list-suggestions]
             [galt.learn.domain.use-cases.publish :as publish]
+            [galt.learn.domain.use-cases.save-topic-suggestion :as save-topic-suggestion]
             [ring.util.http-status :as http-status]))
 
 (defn- form-lesson
@@ -75,7 +79,7 @@
     (map #(assoc % :state (publish/state % now)) lessons)))
 
 (defn show-admin-studio
-  [{:keys [render layout lesson-repo module-repo curriculum-repo]} req]
+  [{:keys [render layout lesson-repo module-repo curriculum-repo topic-suggestion-repo]} req]
   (let [lesson-count (or (repo/count-lessons lesson-repo) 0)
         pages (max 1 (long (Math/ceil (/ lesson-count lessons-per-page))))
         page (valid-page (get-in req [:params :page]) pages)
@@ -84,7 +88,9 @@
         found-in (mr/module-titles-by-lesson module-repo (map :id lessons))
         curriculum-count (or (cr/count-curricula curriculum-repo) 0)
         curricula-pages (max 1 (long (Math/ceil (/ curriculum-count lessons-per-page))))
-        curricula-page (valid-page (get-in req [:params :curricula-page]) curricula-pages)]
+        curricula-page (valid-page (get-in req [:params :curricula-page]) curricula-pages)
+        topic-suggestions (second (list-suggestions/list-topic-suggestions-use-case
+                                   {:topic-suggestion-repo topic-suggestion-repo}))]
     {:status http-status/ok
      :body (-> (admin-studio/present
                  {:lessons (map #(assoc % :found-in (get found-in (:id %))) (with-state lessons))
@@ -96,6 +102,7 @@
                                                              :offset (* (dec curricula-page) lessons-per-page)}))
                   :curricula-page curricula-page :curricula-pages curricula-pages
                   :curriculum-count curriculum-count
+                  :topic-suggestions topic-suggestions
                   :notice (notice (:params req))})
                layout render)}))
 
@@ -214,6 +221,32 @@
      :body (web/->json {:matches (if text
                                    (vec (topic-repo/search-topics topic-repo text chosen))
                                    [])})}))
+
+(defn suggest-topic
+  [{:keys [topic-suggestion-repo gen-uuid]} req]
+  (let [{:keys [title description]} (web/get-signals req)
+        [status _ errors] (save-topic-suggestion/save-topic-suggestion-use-case
+                           {:topic-suggestion-repo topic-suggestion-repo
+                            :gen-uuid gen-uuid}
+                           {:title title
+                            :description description
+                            :user-id (get-in req [:session :user-id])})]
+    (with-sse req
+      (fn [send!]
+        (if (= :ok status)
+          (send! :signals {:title "" :description ""
+                           :titleError "" :descriptionError ""
+                           :suggestionSent true})
+          (send! :signals {:titleError (or (:title errors) "")
+                           :descriptionError (or (:description errors) "")}))))))
+
+(defn dismiss-topic-suggestion
+  [{:keys [topic-suggestion-repo]} req]
+  (dismiss-suggestion/dismiss-topic-suggestion-use-case
+   {:topic-suggestion-repo topic-suggestion-repo}
+   (parse-uuid (get-in req [:path-params :id])))
+  {:status http-status/see-other
+   :headers {"Location" "/learn/admin?deleted=1"}})
 
 (defn publish-lesson
   [{:keys [lesson-repo] :as deps} req]

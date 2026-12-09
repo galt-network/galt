@@ -2,6 +2,7 @@
   (:require
    [clojure.string :as str]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
+   [galt.core.infrastructure.web.live-connections :as live-connections]
    [galt.core.infrastructure.web.sse-connection-store :refer [add-connection
                                                                remove-connection]]
    [galt.core.views.about-page :as about-page]
@@ -9,35 +10,33 @@
    [starfederation.datastar.clojure.adapter.http-kit :refer [->sse-response
                                                               on-close
                                                               on-open]]
+   [starfederation.datastar.clojure.api :as d*]
+   [starfederation.datastar.clojure.api.sse :as d*-sse]))
 
-   [starfederation.datastar.clojure.api :as d*]))
+(def ^:private landing-title
+  "GALT — Global Alliance for Libertarian Transformation")
+
+(def ^:private landing-description
+  "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
 
 (defn view-landing
-  [{:keys [render layout landing-page-use-case layout-model] :as deps} req]
-  (let [user-id (get-in req [:session :user-id])
-        [status result] (landing-page-use-case {:user-id user-id})
-        with-links (fn [items route]
-                     (map #(assoc % :href ((:link-for-route deps) route {:id (:id %)}))
-                          items))]
-    (case status
-      :ok
-      (let [model (merge result
-                         {:authenticated? (some? user-id)
-                          :user (get-in layout-model [:navbar :user])
-                          :groups-href ((:link-for-route deps) :groups)
-                          :users-href ((:link-for-route deps) :users)
-                          :events-href ((:link-for-route deps) :events)
-                          :map-href "/world-map"
-                          :login-href "/login"
-                          :recent-groups (with-links (:recent-groups result) :groups/by-id)
-                          :recent-posts (with-links (:recent-posts result) :posts/by-id)
-                          :recent-events (with-links (:recent-events result) :events/by-id)
-                          :my-groups (when user-id
-                                       (with-links (:my-groups result) :groups/by-id))})]
-        {:status 200
-         :body (render (layout {:content (landing-page/page model)}))})
-      {:status 500
-       :body (render (layout {:content (landing-page/page {})}))})))
+  [{:keys [render layout map-points-use-case recent-published-lessons-use-case
+           asset-url signed-in?]} _req]
+  (let [[map-status map-result] (map-points-use-case)
+        [lessons-status lessons] (recent-published-lessons-use-case)
+        model (cond-> (case map-status
+                        :ok map-result
+                        {:cities [] :countries [] :events [] :arcs []})
+                (= :ok lessons-status)
+                (assoc :lessons
+                       (mapv #(assoc % :thumbnail-url (some-> % :thumbnail-key asset-url))
+                             lessons)))]
+    {:status (if (= :ok map-status) 200 500)
+     :body (render (layout {:document-title landing-title
+                            :head-tags [[:meta {:name "description"
+                                                :content landing-description}]
+                                        [:script {:src "/assets/js/galt-maps.js"}]]
+                            :content (landing-page/page (assoc model :signed-in? signed-in?))}))}))
 
 (defn view-about
   [{:keys [render layout]} _req]
@@ -94,3 +93,27 @@
                  (add-connection connection-id sse))
        on-close (fn [sse _status]
                   (remove-connection connection-id sse))})))
+
+(defn- send-live-event!
+  [sse {:keys [type data]}]
+  (when (false? (d*-sse/send-event! sse type (vec data)))
+    (throw (ex-info "Live connection write failed" {}))))
+
+(defn live-sse
+  "One live connection for a visible tab. Kept in the live connection registry,
+  indexed by the session User id; anonymous connections are kept too but never
+  count as Online."
+  [{:keys [live-connections]} req]
+  (let [user-id (get-in req [:session :user-id])
+        connection-id (atom nil)]
+    (->sse-response
+      req
+      {on-open (fn [sse]
+                 (reset! connection-id
+                         (live-connections/connect!
+                           live-connections
+                           {:user-id user-id
+                            :send! (partial send-live-event! sse)})))
+       on-close (fn [_sse _status]
+                  (when-let [id @connection-id]
+                    (live-connections/disconnect! live-connections id)))})))

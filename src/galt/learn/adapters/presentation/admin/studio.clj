@@ -1,6 +1,7 @@
 (ns galt.learn.adapters.presentation.admin.studio
   (:require [charred.api :as charred]
             [clojure.string :as str]
+            [galt.core.adapters.time-helpers :as th]
             [galt.core.views.new-layout :refer [icon]]
             [galt.learn.domain.use-cases.publish :as publish]))
 
@@ -19,7 +20,11 @@
     :title "Curricula"
     :intro "Synthesize Modules into Curricula."
     :action {:href "/learn/admin/curriculum/new" :label "New Curriculum"}
-    :empty "No Curricula yet."}])
+    :empty "No Curricula yet."}
+   {:id "topic-suggestions"
+    :title "Topic suggestions"
+    :intro "Review Topic suggestions from Users and dismiss the ones you have handled."
+    :empty "No suggestions yet."}])
 
 (defn- sub-nav-link
   [{:keys [id title]}]
@@ -289,6 +294,54 @@
       (when (> curricula-pages 1)
         (pagination {:page curricula-page :pages curricula-pages :param "curricula-page"}))])])
 
+(defn- suggestion-row
+  [{:keys [id title description author-name created-at]}]
+  [:tr {:class ["bg-surface-container-low/70" "hover:bg-surface-container" "transition-colors"]}
+   (row-cell [:span {:class ["font-headline-sm" "text-body-lg" "font-bold" "text-text-primary"]}
+              title])
+   (row-cell [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "max-w-2xl"
+                          "whitespace-pre-line"]}
+              description])
+   (row-cell (when author-name
+               [:span {:class ["suggestion-author" "font-label-md" "text-label-md" "text-text-primary"]}
+                author-name]))
+   (row-cell [:span {:class ["font-label-md" "text-label-md" "text-text-muted"]}
+              (some-> created-at th/short-format)])
+   (row-cell [:form {:method "POST"
+                     :action (str "/learn/topic-suggestions/" id)
+                     :class ["flex" "justify-end"]}
+              [:input {:type "hidden" :name "_method" :value "DELETE"}]
+              [:button {:type "submit"
+                        :class ["px-3" "py-1.5" "rounded-lg" "border" "border-border-subtle"
+                                "font-label-sm" "text-label-sm" "uppercase" "tracking-wider"
+                                "text-text-muted" "hover:text-status-error"
+                                "hover:border-status-error/40" "transition-colors"]}
+               "Dismiss"]])])
+
+(defn- suggestions-table
+  [suggestions]
+  [:div {:class ["bg-surface-container-lowest" "rounded-lg" "shadow-xl" "overflow-hidden"]}
+   [:div {:class ["overflow-x-auto"]}
+    [:table {:class ["w-full" "text-left" "font-body-sm" "text-body-sm"]}
+     [:thead {:class ["bg-surface-container-low" "font-label-sm" "text-label-sm"
+                      "uppercase" "text-text-muted" "tracking-wider"]}
+      [:tr
+       [:th {:class ["py-3.5" "px-4"]} "Topic"]
+       [:th {:class ["py-3.5" "px-4"]} "Description"]
+       [:th {:class ["py-3.5" "px-4"]} "Author"]
+       [:th {:class ["py-3.5" "px-4"]} "Submitted"]
+       [:th {:class ["py-3.5" "px-4" "text-right"]} "Actions"]]]
+     (into [:tbody {:class ["divide-y" "divide-surface-container"]}]
+           (map suggestion-row suggestions))]]])
+
+(defn- suggestions-section
+  [{:keys [topic-suggestions]}]
+  [:section {:id "topic-suggestions" :class ["flex" "flex-col" "gap-4"]}
+   (section-header (nth sections 3))
+   (if (empty? topic-suggestions)
+     (empty-panel (:empty (nth sections 3)))
+     (suggestions-table topic-suggestions))])
+
 (defn- notice-banner
   [notice]
   (when notice
@@ -387,5 +440,6 @@
     (lessons-section model)
     (modules-section model)
     (curricula-section model)
+    (suggestions-section model)
     (publish-modal)
     (delete-modal)]})

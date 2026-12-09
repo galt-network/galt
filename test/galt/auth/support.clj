@@ -178,8 +178,7 @@
   (list-users [_] (vals @rows))
   (list-users [_ _] (vals @rows))
   (fuzzy-find-user [_ _] [])
-  (fuzzy-find-user [_ _ _] [])
-  (count-users [_] (count @rows)))
+  (fuzzy-find-user [_ _ _] []))
 
 (defrecord MemoryIdentities [rows]
   identity-repo/IdentityRepository

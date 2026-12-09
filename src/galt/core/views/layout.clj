@@ -1,8 +1,4 @@
-(ns galt.core.views.layout
-  (:require
-   [galt.core.infrastructure.version :as version]
-   [galt.core.views.assets :as assets]
-   [hiccup2.core]))
+(ns galt.core.views.layout)
 
 (def item-icons
   {:profile [:fa :fa-user-o]
@@ -44,76 +40,6 @@
         [:img {:src (-> model :user :avatar)}]] (-> model :user :name)]
       (into [:div.navbar-dropdown.is-right] (map navbar-item (:dropdown model)))]]]])
 
-(defn footer
-  [_model]
-  [:footer.footer
-     [:div.container
-      [:div.columns
-       [:div.column [:p "© 2025 GALT – Empowering Individual Liberty"]]
-       [:div.column.has-text-right
-        [:p [:a {:href "https://github.com/galt-network/galt" :target "_blank"}
-          [:span.icon
-           [:i.fa.fa-brands.fa-github]]
-          "Source code"
-          ]]
-        [:p [:a {:href (str "https://github.com/galt-network/galt/tree/" (version/commit-hash))
-                 :target "_blank"}
-          [:span.icon
-           [:i.fa.fa-solid.fa-code-branch]]
-          "Version: " (version/commit-hash) " " (System/getenv "GALT_ENV")]]]]]])
 (defn content
   [hiccup]
   [:div.container {:id :content} hiccup])
-
-(defn app-container
-  [model]
-  [:div#app-container
-   (navbar (model :navbar))
-   [:section.is-medium  #_{:style {:margin "3rem"}}
-    (content (model :content))]
-   [:div#notification-container
-     [:div {:class [:notification :is-success]
-            :data-class:is-visible "$notification-visible"
-            :data-class:is-danger "$notification-is-danger"
-            :data-class:is-success "$notification-is-success"}
-      [:button.delete {:data-on:click "$notification-visible = false"}]
-      [:p {:data-text "$notification-text"}]]]
-   (footer model)])
-
-(def history-js
-  "function galt_historyHandler(event) {
-     let historyLink = document.getElementById('galt-history');
-     if (event.state == null) {
-       console.log('Not changing galt-history URL event.state = :', event.state);
-     } else {
-       historyLink.href = event.state.url;
-     }
-     console.log('history-js changed href to', historyLink.href);
-     document.getElementById('galt-history').click();
-    }
-    console.log('Adding popstate listener', galt_historyHandler);
-    window.addEventListener('popstate', galt_historyHandler);
-    ")
-
-(defn main-layout
-  [model]
-  [:html
-   [:head
-    [:meta {:charset "utf-8"}]
-    [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
-    [:title (str (:page-title model) " | Galt")]
-    [:link {:rel "stylesheet" :href "https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css"}]
-    [:link {:rel "stylesheet" :href "/assets/css/style.css"}]
-    [:script {:type :module
-              :src assets/datastar-bundle-url}]
-    [:script {:src "https://kit.fontawesome.com/cb70718952.js" :crossorigin "anonymous"}]
-    [:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.js"}]
-    [:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.nrepl.js"}]
-    [:script "var SCITTLE_NREPL_WEBSOCKET_PORT = 1340;"]
-    [:script {:src "/assets/galt_js_helpers.js"}]
-    (reverse (into (list) (:head-tags model)))]
-   [:body
-    (app-container model)
-    ; [:input {:type "hidden" :data-on:load "@post('/datastar-sse')"}]
-    [:a {:id "galt-history" :href (:path model) :data-on:click "@get(el.href)"}]
-    [:script (hiccup2.core/raw history-js)]]])

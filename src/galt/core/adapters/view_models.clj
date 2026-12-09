@@ -19,14 +19,11 @@
         logout-item {:id :logout :title "Log out" :data-on:click "@post('/logout')"}
         session-item (if logged-in? logout-item login-item)]
      {:user login-user
+      :signed-in? logged-in?
       :admin? (boolean (:admin user))
       :items [{:title "Connect" :href "/connect" :selected? (= :connect route-id)}
               {:title "Learn" :href "/learn" :selected? (= :learn route-id)}
-              {:title "Users" :href "/users" :selected? (= :users route-id)}
-              {:title "Groups" :href "/groups" :selected? (= :groups route-id)}
-              {:title "Posts" :href "/posts" :selected? (= :posts route-id)}
-              {:title "Events" :href "/events" :selected? (= :events route-id)}
-              {:title "World map" :href "/world-map" :selected? (= :world-map route-id)}]
+              {:title "Events" :href "/events" :selected? (= :events route-id)}]
      :dropdown [{:id :profile :title "Profile" :href "/users/me" :selected? (= :profile route-id)}
                 {:id :invitations :title "Invitations" :href "/invitations" :selected? (= :invitations route-id)}
                 session-item]}))

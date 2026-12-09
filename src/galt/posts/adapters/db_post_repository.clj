@@ -68,21 +68,7 @@
                     to-date (where [:<= :posts.publish-at to-date])
                     )]
       (->> (query db-access final-q)
-           (map #(transform-row post-spec %) ,,,))))
-
-  (list-recent-posts [_ {:keys [limit] :or {limit 5}}]
-    (->> {:select [:posts.*
-                   [:users.name :author]
-                   [:users.avatar :author-avatar]
-                   [:users.id :author-id]
-                   [:users.slug :author-slug]]
-          :from [:posts]
-          :join [:users [:= :users.id :posts.author-id]]
-          :where [:= :posts.hidden false]
-          :order-by [[:posts.created-at :desc]]
-          :limit limit}
-         (query db-access ,,,)
-         (map #(transform-row post-spec %) ,,,))))
+           (map #(transform-row post-spec %) ,,,)))))
 
 (def last-repo (atom nil))
 

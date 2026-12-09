@@ -1,18 +1,10 @@
 (ns galt.design.handlers
   (:require
    [clojure.string :as str]
-   [galt.core.views.landing-page :as l-views]
    [galt.groups.adapters.handlers :refer [head-tags-for-maps]]
    [galt.groups.adapters.views :as g-views]
    [galt.groups.adapters.presentation.show-group :as presentation.show-group]
    [galt.locations.domain.location-repository :as lr]))
-
-(def landing-model
-  {})
-
-(defn landing
-  [{:keys [layout render]} _req]
-  {:status 200 :body (-> landing-model l-views/page layout render)})
 
 (def edit-model
   {:group {:id "abc123"

@@ -21,7 +21,8 @@
   [deps]
   (let [with-layout (:with-new-layout deps)
         with-deps-layout (partial with-layout deps)
-        admin (partial wrap-same-origin (:galt-url deps))
+        same-origin (partial wrap-same-origin (:galt-url deps))
+        admin same-origin
         admin-page {:id :learn/admin :min-role :admin :conflicting true}]
     (rr/router
       [["/learn" {:id :learn
@@ -114,6 +115,15 @@
                                               :conflicting true
                                               :put (admin (with-deps-layout learn/update-curriculum))
                                               :delete (admin (with-deps-layout learn/delete-curriculum))})]
+       ["/learn/topic-suggestions" {:id :learn/topic-suggestions
+                                    :name :learn/topic-suggestions
+                                    :conflicting true
+                                    :min-role :user
+                                    :post (same-origin (partial learn/suggest-topic deps))}]
+       ["/learn/topic-suggestions/:id" (merge admin-page
+                                              {:name :learn.admin/topic-suggestion-dismiss
+                                               :conflicting true
+                                               :delete (admin (partial learn/dismiss-topic-suggestion deps))})]
        ["/learn/:lesson-slug" {:id :learn
                                             :name :learn/lesson
                                             :conflicting true
