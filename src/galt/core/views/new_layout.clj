@@ -17,33 +17,37 @@
 
 ;; inactive and active anchors of the header nav, as in lesson.html
 (def ^:private nav-link-classes
-  ["relative" "flex" "items-center" "gap-2" "py-2" "text-sm" "font-medium" "tracking-wide"
-   "text-text-muted" "hover:text-primary" "hover:drop-shadow-[0_0_8px_rgba(245,194,66,0.6)]"
-   "transition-all" "duration-300" "group"])
+  ["relative" "flex" "items-center" "gap-2" "py-2" "font-body" "text-body-sm" "font-medium"
+   "tracking-wide" "text-text-muted" "hover:text-text-primary" "transition-all" "duration-200"
+   "group"])
 
 (def ^:private nav-link-active-classes
-  ["relative" "flex" "items-center" "gap-2" "py-2" "text-sm" "font-semibold" "tracking-wide"
-   "text-primary-fixed" "transition-all" "duration-200" "after:content-['']" "after:absolute"
-   "after:bottom-0" "after:left-0" "after:right-0" "after:h-[2px]"
-   "after:bg-primary" "after:rounded-full" "after:shadow-[0_0_10px_#f5c242]"])
+  ["relative" "flex" "items-center" "gap-2" "py-2" "font-body" "text-body-sm" "font-semibold"
+   "tracking-wide" "text-primary" "drop-shadow-[0_0_8px_rgba(245,194,66,0.35)]"
+   "transition-all" "duration-200" "after:content-['']" "after:absolute" "after:bottom-0"
+   "after:left-0" "after:right-0" "after:h-[2px]" "after:bg-primary" "after:rounded-full"
+   "after:shadow-[0_0_10px_#f5c242]"])
 
 (def ^:private tab-classes
-  ["group" "flex" "flex-col" "items-center" "justify-center" "flex-1" "py-1"
-   "text-text-muted" "hover:text-primary-fixed" "transition-all" "duration-300"])
+  ["flex" "flex-col" "items-center" "justify-center" "min-w-[52px]" "min-h-[44px]" "gap-0.5"
+   "text-text-muted" "hover:text-text-primary" "transition-colors"])
 
 (def ^:private tab-active-classes
-  ["relative" "group" "flex" "flex-col" "items-center" "justify-center" "flex-1" "py-1"
-   "text-primary-fixed" "transition-all" "duration-300"])
+  ["relative" "flex" "flex-col" "items-center" "justify-center" "min-w-[52px]" "min-h-[44px]"
+   "gap-0.5" "font-semibold" "text-primary" "transition-colors"])
 
 (def ^:private tab-icon-classes
-  ["material-symbols-outlined" "text-[20px]"])
+  ["text-[21px]"])
+
+(def ^:private tab-icon-active-classes
+  ["text-[21px]" "drop-shadow-[0_0_8px_rgba(245,194,66,0.6)]"])
 
 (def ^:private tab-label-classes
-  ["font-label-sm" "text-[10px]" "tracking-wider" "uppercase"])
+  ["font-label" "text-[10px]" "tracking-wider" "uppercase"])
 
-(def ^:private tab-indicator-classes
-  ["nav-indicator" "absolute" "top-0" "left-1/2" "-translate-x-1/2" "w-8" "h-0.5"
-   "bg-primary" "rounded-full" "pointer-events-none"])
+(def ^:private tab-label-active-classes
+  ["font-label" "text-[10px]" "tracking-wider" "uppercase" "font-semibold"
+   "drop-shadow-[0_0_6px_rgba(245,194,66,0.4)]"])
 
 (def ^:private page-container-classes
   ["max-w-[1440px]" "mx-auto" "px-6" "lg:px-12"])
@@ -61,10 +65,21 @@
   [classes name]
   [:span {:class (conj classes "material-symbols-outlined")} name])
 
+(def primary-button-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-3" "rounded-lg"
+   "font-label" "text-label-md" "uppercase" "tracking-wider" "text-on-primary" "bg-primary"
+   "hover:text-on-primary-fixed" "hover:bg-primary-fixed" "transition-colors"])
+
+(def secondary-button-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-3" "rounded-lg"
+   "font-label" "text-label-md" "uppercase" "tracking-wider" "border" "border-border"
+   "text-text-primary" "bg-surface-container-high" "hover:bg-surface-container-highest"
+   "transition-colors"])
+
 (defn content
   [hiccup]
   [:main {:id "content"
-          :class ["flex-1" "w-full" "pt-16" "md:pt-20" "pb-28" "md:pb-8" "bg-canvas-base"]}
+          :class ["flex-1" "w-full" "pt-16" "md:pt-20" "pb-28" "md:pb-8" "bg-transparent"]}
    [:div {:class (into page-container-classes ["w-full"])}
     hiccup]])
 
@@ -85,13 +100,13 @@
   [:a {:class ["flex" "items-center" "gap-3" "group"] :href "/"}
    [:span {:class ["flex" "items-center" "justify-center" "w-8" "h-8" "rounded"
                    "bg-surface-container-high" "border" "border-border-gold" "text-primary-fixed"
-                   "font-headline-md" "text-headline-sm" "transition-transform" "duration-300"
+                   "font-headline" "text-headline-sm" "transition-transform" "duration-300"
                    "group-hover:scale-105" "shadow-[0_0_8px_rgba(245,194,66,0.2)]"]}
     "G"]
    [:div {:class ["flex" "flex-col" "leading-none"]}
-    [:span {:class ["font-headline-sm" "text-headline-sm" "font-semibold" "tracking-wider" "text-primary-fixed"]}
+    [:span {:class ["font-headline" "text-headline-sm" "font-semibold" "tracking-tight" "text-primary-fixed"]}
      "GALT"]
-    [:span {:class ["font-label-sm" "text-[9px]" "tracking-widest" "uppercase" "text-secondary"
+    [:span {:class ["font-label" "text-[9px]" "tracking-widest" "uppercase" "text-secondary"
                     "font-medium" "-mt-0.5"]}
      "ACADEMY"]]])
 
@@ -101,14 +116,9 @@
     [:a (cond-> {:href href
                  :class (if active? nav-link-active-classes nav-link-classes)}
           active? (assoc :aria-current "page"))
-     (icon ["text-[18px]" (if active? "text-primary-fixed" "text-text-muted group-hover:text-primary")]
+     (icon ["text-[18px]" (if active? "text-primary" "text-text-muted group-hover:text-primary-fixed transition-colors")]
            icon-name)
-     [:span title]
-     (when-not active?
-       [:span {:class ["pointer-events-none" "absolute" "bottom-0" "left-1/2" "-translate-x-1/2"
-                       "h-[2px]" "w-0" "rounded-full" "bg-primary/80"
-                       "shadow-[0_0_8px_rgba(245,194,66,0.5)]" "transition-all" "duration-300"
-                       "group-hover:w-full"]}])]))
+     [:span title]]))
 
 (defn- theme-toggle
   []
@@ -117,14 +127,14 @@
             :aria-pressed "false"
             :aria-label "Switch to light theme"
             :title "Switch theme"
-            :class ["flex" "items-center" "gap-1.5" "px-3" "py-1.5" "shrink-0" "cursor-pointer"
-                    "rounded-full" "bg-surface-container" "border" "border-border-gold/40"
-                    "text-primary-fixed" "font-label-sm" "text-[11px]" "uppercase" "tracking-widest"
-                    "font-semibold" "shadow-[0_0_10px_rgba(245,194,66,0.1)]"
-                    "hover:border-border-gold/60" "hover:bg-surface-container-high"
-                    "transition-all" "duration-300"]}
-   (icon ["text-[16px]"] "dark_mode")
-   [:span {:data-theme-label true :class ["hidden" "sm:inline"]} "Dark"]])
+            :class ["flex" "items-center" "justify-center" "gap-1.5" "w-[88px]" "px-2.5" "py-1"
+                    "shrink-0" "cursor-pointer" "select-none" "rounded-full"
+                    "font-label" "text-[10px]" "uppercase" "tracking-wider" "font-semibold"
+                    "bg-surface-container" "border" "border-border" "text-text-muted"
+                    "hover:bg-surface-container-high" "hover:text-text-primary"
+                    "transition-colors"]}
+   (icon ["text-[16px]" "text-secondary"] "light_mode")
+   [:span {:data-theme-label true} "Light"]])
 
 (def ^:private account-menu-item-classes
   ["flex" "items-center" "gap-2" "px-4" "py-2.5" "text-body-sm" "text-text-primary"
@@ -166,7 +176,7 @@
              :data-on:click "$accountMenuOpen = !$accountMenuOpen"
              :class ["group" "flex" "items-center" "gap-2" "shrink-0" "cursor-pointer" "p-0"]}
     (avatar user)
-    [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
+    [:span {:class ["hidden" "sm:inline" "font-label" "text-label-sm" "tracking-wide"
                     "text-text-primary"]}
      (:name user)]
     (icon ["text-[18px]" "text-text-muted"] "expand_more")]
@@ -187,7 +197,7 @@
        :href "/login"
        :title (:name user)}
    (avatar user)
-   [:span {:class ["hidden" "sm:inline" "font-label-sm" "text-label-sm" "tracking-wide"
+   [:span {:class ["hidden" "sm:inline" "font-label" "text-label-sm" "tracking-wide"
                    "text-text-primary"]}
     (:name user)]])
 
@@ -200,8 +210,8 @@
 ;; the search field and rank pill of the reference are left out
 (defn- header
   [model]
-  [:header {:class ["fixed" "top-0" "left-0" "w-full" "z-50" "bg-canvas-base/90"
-                    "backdrop-blur-xl" "border-b" "border-border-subtle"]}
+  [:header {:class ["fixed" "top-0" "left-0" "w-full" "z-50" "bg-canvas-base/80"
+                    "backdrop-blur-xl" "border-b" "border-border"]}
    [:div {:class (into page-container-classes
                         ["h-16" "md:h-20" "flex" "items-center" "justify-between" "gap-4"])}
     [:div {:class ["flex" "items-center" "gap-6" "lg:gap-8"]}
@@ -220,26 +230,15 @@
     [:a (cond-> {:href href
                  :class (if active? tab-active-classes tab-classes)}
           active? (assoc :aria-current "page"))
-     (when active?
-       [:span {:class tab-indicator-classes
-               :style "box-shadow: rgba(245,194,66,0.8) 0 0 10px, rgba(245,194,66,0.5) 0 0 4px;"}])
-     [:span {:class (if active?
-                      (conj tab-icon-classes "text-primary-fixed")
-                      (conj tab-icon-classes "group-hover:text-primary-fixed" "transition-colors"))}
-      tab-icon]
-     [:span {:class (cond-> (conj tab-label-classes
-                                 (if active? "font-semibold" "font-medium")
-                                 "mt-0.5")
-                       active? (conj "text-primary-fixed"))}
-      title]]))
+     (icon (if active? tab-icon-active-classes tab-icon-classes) tab-icon)
+     [:span {:class (if active? tab-label-active-classes tab-label-classes)} title]]))
 
 (defn- tab-bar
   [model]
   [:nav {:aria-label "Mobile Navigation"
-         :class ["fixed" "bottom-0" "left-0" "right-0" "z-50" "md:hidden"
-                 "bg-surface-container-lowest/95" "backdrop-blur-xl"
-                 "border-t" "border-border-gold/30" "pb-safe"
-                 "shadow-[0_-4px_20px_rgba(0,0,0,0.5)]"]}
+         :class ["fixed" "bottom-0" "left-0" "w-full" "z-50" "md:hidden" "pb-safe"
+                 "bg-surface-container-lowest/90" "backdrop-blur-xl" "border-t" "border-border"
+                 "shadow-[0_-2px_16px_rgba(0,0,0,0.4)]"]}
    (into [:div {:class ["flex" "items-center" "justify-around" "h-16" "px-2"]}]
          (map (partial tab model) (nav-items model)))])
 
@@ -250,9 +249,9 @@
    [:footer
     [:div {:class (into page-container-classes
                          ["flex" "flex-col" "sm:flex-row" "items-center" "justify-between"
-                          "gap-4" "text-on-surface-variant" "font-label-md" "text-label-md"])}
+                          "gap-4" "text-on-surface-variant" "font-label" "text-label-md"])}
      [:div (str "© " (java.time.Year/now) " Global Alliance for Libertarian Transformation. All Sovereignty Preserved.")]
-     [:div {:class ["flex" "items-center" "gap-6" "font-label-sm" "text-label-sm"]}
+     [:div {:class ["flex" "items-center" "gap-6" "font-label" "text-label-sm"]}
       [:a {:href "https://github.com/galt-network/galt" :target "_blank"
            :class ["hover:text-text-primary"]}
        "Source code"]
@@ -293,13 +292,12 @@
     (seq (:head-tags model))
     [:script {:type "module"
               :src assets/datastar-bundle-url}]]
-   [:body {:class ["bg-canvas-base" "text-on-surface" "font-body-md" "text-body-md"
-                   "min-h-screen" "flex" "flex-col" "selection:bg-primary"
-                   "selection:text-canvas-base"]
+   [:body {:class ["text-on-surface" "font-body" "text-body-md" "min-h-screen" "flex" "flex-col"
+                   "selection:bg-primary" "selection:text-on-primary"]
            :data-init "@get('/live-sse')"}
     (header model)
     (content (:content model))
     (toast)
     (when-not (:auth? model) (tab-bar model))
     (when-not (:auth? model) (footer))
-    [:script (hu/raw-string "(function(){var b=document.querySelector('[data-theme-toggle]');if(!b)return;function s(){var l=document.documentElement.classList.contains('light');b.setAttribute('aria-pressed',String(l));b.setAttribute('aria-label',l?'Switch to dark theme':'Switch to light theme');b.querySelector('.material-symbols-outlined').textContent=l?'light_mode':'dark_mode';b.querySelector('[data-theme-label]').textContent=l?'Light':'Dark'}s();b.addEventListener('click',function(){var r=document.documentElement,l=r.classList.contains('light');r.classList.toggle('light',!l);r.classList.toggle('dark',l);try{localStorage.setItem('galt-theme',l?'dark':'light')}catch(e){}s()})})()")]]])
+    [:script (hu/raw-string "(function(){var b=document.querySelector('[data-theme-toggle]');if(!b)return;function s(){var l=document.documentElement.classList.contains('light');b.setAttribute('aria-pressed',String(l));b.setAttribute('aria-label',l?'Switch to dark theme':'Switch to light theme');b.querySelector('.material-symbols-outlined').textContent=l?'dark_mode':'light_mode';b.querySelector('.material-symbols-outlined').classList.toggle('text-primary-fixed',l);b.querySelector('.material-symbols-outlined').classList.toggle('text-secondary',!l);b.querySelector('[data-theme-label]').textContent=l?'Dark':'Light'}s();b.addEventListener('click',function(){var r=document.documentElement,l=r.classList.contains('light');r.classList.toggle('light',!l);r.classList.toggle('dark',l);try{localStorage.setItem('galt-theme',l?'dark':'light')}catch(e){}s()})})()")]]])

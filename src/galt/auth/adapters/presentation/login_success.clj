@@ -26,26 +26,25 @@
              :style "font-variation-settings: 'FILL' 1"}
       "check_circle"]]
     [:div {:class ["flex" "flex-col" "items-center" "gap-2"]}
-     [:h1 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary"]}
+     [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary"]}
       "Logged in"]
-     [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+     [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
       "Your cryptographic session is active."]]
     [:div {:class ["inline-flex" "items-center" "gap-2" "px-3.5" "py-1.5"
                    "rounded-full" "bg-surface-container" "border"
                    "border-border-gold/30"]}
      (layout/icon ["text-base" "text-primary-fixed"]
                   (if (= method-label "Lightning") "bolt" "key"))
-     [:span {:class ["font-label-sm" "text-label-sm" "text-text-primary"]}
+     [:span {:class ["font-label" "text-label-sm" "text-text-primary"]}
       method-label]
-     [:span {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"]}
+     [:span {:class ["font-label" "text-label-sm" "text-on-surface-variant"]}
       key-label]]
     [:div {:class ["w-full" "flex" "flex-col" "gap-2"]}
      [:div {:class ["w-full" "h-1.5" "rounded-full" "bg-surface-container-highest"
                     "overflow-hidden"]}
-      [:div {:class ["h-full" "bg-primary" "rounded-full" "transition-all" "duration-300"]
-             :data-style (str "'width:' + (100 * $left / " (quot redirect-ms 1000)
-                              ") + '%'")}]]
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted"
+      [:div {:class ["h-full" "w-full" "bg-primary" "rounded-full" "progress-drain"]
+             :style (str "animation-duration: " redirect-ms "ms")}]]
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted"
                      "tabular-nums"]
              :aria-live "polite"
              :data-text "'Redirecting in ' + $left + 's...'"}
@@ -53,19 +52,19 @@
     [:div {:class ["w-full" "flex" "flex-col" "gap-3" "pt-2"]}
      [:a {:href continue-url
           :class ["w-full" "inline-flex" "items-center" "justify-center" "gap-2"
-                  "px-5" "py-3" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
-                  "text-on-primary" "font-label-md" "text-label-md" "uppercase"
+                  "px-5" "py-3" "rounded-lg" "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed"
+                  "text-on-primary" "font-label" "text-label-md" "uppercase"
                   "transition-colors" "duration-150"
                   "focus-visible:outline-none" "focus-visible:ring-2"
                   "focus-visible:ring-primary"]}
       [:span "Continue"]
       (layout/icon ["text-lg"] "arrow_forward")]
      [:a {:href profile-url
-          :class ["font-body-sm" "text-body-sm" "text-text-muted"
+          :class ["font-body" "text-body-sm" "text-text-muted"
                   "hover:text-primary-fixed" "transition-colors" "duration-150"
                   "py-1" "rounded"
                   "focus-visible:outline-none" "focus-visible:ring-2"
                   "focus-visible:ring-primary"]}
       "Add display name & profile"]]]
-   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted"]}
     "End-to-end key verified · No password stored"]])

@@ -81,6 +81,10 @@
                         layout
                         render)})))
 
+(def ^:private profile-head-tags
+  (into [[:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.js"}]]
+        head-tags-for-maps))
+
 (defn edit-my-profile
   [{:keys [render location-repo user-repo layout asset-url link-for-route]} req]
   (let [logged-in-user-id (get-in req [:session :user-id])
@@ -99,7 +103,8 @@
                 :action-target (link-for-route :users/me)}}]
     {:status 200
      :body (-> {:content (presentation.edit-profile/present model)
-                :head-tags head-tags-for-maps}
+                :head-tags profile-head-tags
+                :auth? true}
                layout
                render)}))
 

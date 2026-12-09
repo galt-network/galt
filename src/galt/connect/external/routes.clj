@@ -5,7 +5,7 @@
 
 (defn router
   [deps]
-  (let [with-layout (:with-layout deps)
+  (let [with-layout (:with-new-layout deps)
         with-deps-layout (partial with-layout deps)]
     (rr/router
       [["/connect" {:id :connect

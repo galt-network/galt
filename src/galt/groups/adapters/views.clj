@@ -55,14 +55,16 @@
     [:div.column (when location
                    {:data-init__delay.500ms
                     (str "if (window.galtMoveMarker) { galtMoveMarker(" (:latitude location)  "," (:longitude location) ") }")})
-     (location-views/searchable-map {:countries countries
+     ;; the location picker follows the new design, so it sits on its own card inside the legacy box
+     [:div {:class ["p-4" "rounded-xl" "border" "border-border" "bg-surface-container-low"]}
+      (location-views/searchable-map {:countries countries
                                      :location location
                                      :output-params
                                      {:city-id "city-id"
                                      :country-code "country-code"
                                      :location-name "location-name"
                                      :latitude "latitude"
-                                     :longitude "longitude"}})]]
+                                     :longitude "longitude"}})]]]
    [:div.field
     [:label.label {:for :group-description} "Group description"]
     [:div.control

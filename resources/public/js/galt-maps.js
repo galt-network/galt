@@ -70,10 +70,10 @@
     "relative inline-flex h-full w-full rounded-full bg-primary ring-2 ring-canvas-base";
   var CITY_LABEL_CLASSES =
     "inline-block whitespace-nowrap rounded border border-border-gold/40 " +
-    "bg-canvas-base/90 px-2 py-0.5 font-label-sm text-label-sm text-text-primary";
+    "bg-canvas-base/90 px-2 py-0.5 font-label text-label-sm text-text-primary";
   var EVENT_MARKER_CLASSES =
     "absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-full " +
-    "bg-secondary px-2.5 py-1 font-label-sm text-label-sm uppercase text-on-secondary shadow-lg " +
+    "bg-secondary px-2.5 py-1 font-label text-label-sm uppercase text-on-secondary shadow-lg " +
     "pointer-events-auto focus-visible:outline-none focus-visible:ring-2 " +
     "focus-visible:ring-primary";
   var EVENT_ICON_CLASSES = "material-symbols-outlined text-sm";
@@ -156,7 +156,7 @@
     created.style.opacity = "0";
     created.style.display = "none";
     var label = document.createElement("span");
-    label.className = "font-label-sm text-label-sm uppercase tracking-widest text-text-muted";
+    label.className = "font-label text-label-sm uppercase tracking-widest text-text-muted";
     label.textContent = "Interactive 3D Atlas";
     created.appendChild(label);
     element.appendChild(created);

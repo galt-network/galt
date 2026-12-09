@@ -7,21 +7,21 @@
 
 (def input-classes
   ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle" "text-on-surface"
-   "font-body-md" "text-body-md" "px-4" "py-3" "rounded" "focus:outline-none"
+   "font-body" "text-body-md" "px-4" "py-3" "rounded" "focus:outline-none"
    "focus:border-border-gold" "transition-all"])
 
 (def label-classes
-  ["flex" "items-center" "justify-between" "font-label-sm" "text-label-sm" "uppercase"
+  ["flex" "items-center" "justify-between" "font-label" "text-label-sm" "uppercase"
    "tracking-wider" "text-on-surface-variant"])
 
 (def button-secondary
   ["px-4" "py-2" "rounded" "bg-surface-container-high" "hover:bg-surface-container-highest"
-   "border" "border-border-gold/30" "text-text-primary" "font-label-sm" "text-label-sm"
+   "border" "border-border-gold/30" "text-text-primary" "font-label" "text-label-sm"
    "uppercase" "tracking-wider" "transition-all"])
 
 (def button-primary
-  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:bg-primary-fixed" "text-on-primary"
-   "font-label-sm" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
+  ["px-5" "py-2.5" "rounded" "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed" "text-on-primary"
+   "font-label" "text-label-sm" "font-bold" "uppercase" "tracking-wider"
    "shadow-[0_0_16px_rgba(245,194,66,0.35)]" "active:scale-[0.98]" "transition-all"
    "flex" "items-center" "gap-2"])
 
@@ -34,7 +34,7 @@
 (defn error-list
   [errors]
   (when (seq errors)
-    [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body-sm" "text-body-sm"]}
+    [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body" "text-body-sm"]}
      (for [error errors] [:li error])]))
 
 (defn- slug-status
@@ -88,7 +88,7 @@
    "rounded" "transition-all" "focus-within:border-border-gold"])
 
 (def ^:private topic-suggestion-classes
-  ["w-full" "text-left" "px-3" "py-2" "font-body-sm" "text-body-sm" "capitalize"
+  ["w-full" "text-left" "px-3" "py-2" "font-body" "text-body-sm" "capitalize"
    "text-on-surface" "transition-colors" "hover:bg-surface-container-high"
    "data-[active=true]:bg-surface-container-high"
    "data-[active=true]:text-primary-fixed"])
@@ -144,7 +144,7 @@
               :data-on:input__debounce.300ms topic-search-action
               :data-on:blur__delay.200ms "$matches = []"
               :class ["flex-1" "min-w-48" "px-1" "py-1"
-                      "font-body-md" "text-body-md"
+                      "font-body" "text-body-md"
                       "bg-transparent" "border-none" "text-on-surface"
                       "focus:outline-none"]}]]
     [:div {:id "topics-suggestions"
@@ -234,7 +234,7 @@
                      "bg-surface-container-lowest" "rounded" "p-4" "text-center" "cursor-pointer"
                      "flex" "flex-col" "items-center" "gap-1"]}
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
-     [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
+     [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
      [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
      [:input {:type "file" :name "uploaded-file" :form video-upload-form-id
               :data-indicator:video-uploading ""
@@ -290,15 +290,15 @@
         heading (if (= :new mode) "New Lesson" (str "Edit Lesson: " (:title lesson)))]
     {:page-title heading
      :content
-     [:div {:class ["w-full" "max-w-[1040px]" "mx-auto" "px-6" "lg:px-12" "py-10" "flex" "flex-col" "gap-6"]}
+     [:div {:class ["w-full" "max-w-[1040px]" "mx-auto" "px-4" "sm:px-6" "lg:px-12" "py-10" "flex" "flex-col" "gap-6"]}
       [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "bg-surface"
                      "border" "border-border-subtle" "px-6" "py-4" "rounded"]}
        [:div {:class ["flex" "flex-col" "gap-2"]}
         [:a {:href "/learn/admin"
-             :class ["inline-flex" "items-center" "gap-2" "font-label-sm" "text-label-sm" "uppercase"
+             :class ["inline-flex" "items-center" "gap-2" "font-label" "text-label-sm" "uppercase"
                      "tracking-wider" "text-primary-fixed" "hover:text-primary"]}
          (icon ["text-[16px]"] "arrow_back") "Back to Learn Studio"]
-        [:h1 {:class ["font-headline-md" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
+        [:h1 {:class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
        [:div {:class ["flex" "items-center" "gap-3"]}
         [:a {:href "/learn/admin" :class button-secondary} "Discard"]
         [:button {:type "submit" :form "lesson-form" :class button-primary}

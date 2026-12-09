@@ -12,24 +12,24 @@
 
 (def ^:private linked-badge-classes
   ["px-2.5" "py-0.5" "rounded-full" "bg-primary-container" "border"
-   "border-border-gold/40" "font-label-sm" "text-label-sm" "uppercase"
+   "border-border-gold/40" "font-label" "text-label-sm" "uppercase"
    "text-primary-fixed"])
 
 (def ^:private unlinked-badge-classes
   ["px-2.5" "py-0.5" "rounded-full" "bg-surface-container" "border"
-   "border-border-subtle" "font-label-sm" "text-label-sm" "uppercase"
+   "border-border-subtle" "font-label" "text-label-sm" "uppercase"
    "text-text-muted"])
 
 (def ^:private unlink-button-classes
   ["px-4" "py-2" "rounded-lg" "bg-surface-container-lowest"
    "hover:bg-surface-container" "border" "border-status-error/40"
-   "font-label-sm" "text-label-sm" "uppercase" "text-status-error"
+   "font-label" "text-label-sm" "uppercase" "text-status-error"
    "transition-colors" "duration-150" "cursor-pointer"
    "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
 (def ^:private link-button-classes
-  ["px-4" "py-2" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
-   "text-on-primary" "font-label-sm" "text-label-sm" "uppercase"
+  ["px-4" "py-2" "rounded-lg" "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed"
+   "text-on-primary" "font-label" "text-label-sm" "uppercase"
    "transition-colors" "duration-150"
    "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
@@ -45,22 +45,22 @@
             :class dialog-classes}
    [:div {:class ["flex" "flex-col" "gap-4"]}
     [:h2 {:id (str "unlink-" method "-title")
-          :class ["font-headline-md" "text-headline-md" "text-text-primary"]}
+          :class ["font-headline" "text-headline-md" "text-text-primary"]}
      "Unlink identity?"]
-    [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+    [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
      "You will no longer be able to log in with this method until you link it again. Your account data and progress remain intact."]
     [:div {:class ["flex" "items-center" "justify-end" "gap-3" "pt-2"]}
      [:button {:type "button"
                :data-on:click (str "document.getElementById('unlink-" method "-modal').close()")
                :class ["px-4" "py-2" "rounded-lg" "bg-surface-container-high"
                        "hover:bg-surface-container-highest" "border"
-                       "border-border-gold/30" "font-label-sm" "text-label-sm"
+                       "border-border-gold/30" "font-label" "text-label-sm"
                        "uppercase" "text-text-primary" "cursor-pointer"]}
       "Cancel"]
      [:button {:type "button"
                :data-on:click (str "@post('" unlink-url "')")
                :class ["px-4" "py-2" "rounded-lg" "bg-status-error" "text-white"
-                       "font-label-sm" "text-label-sm" "uppercase" "cursor-pointer"]}
+                       "font-label" "text-label-sm" "uppercase" "cursor-pointer"]}
       "Confirm Unlink"]]]])
 
 (defn- identity-card
@@ -74,16 +74,16 @@
        (layout/icon ["text-2xl"] icon-name)]
       [:div {:class ["flex" "flex-col" "gap-1" "min-w-0"]}
        [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
-        [:h2 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+        [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
          title]
         [:span {:class (if linked? linked-badge-classes unlinked-badge-classes)}
          (if linked? "Linked" "Not linked")]]
        (when linked?
-         [:p {:class ["font-label-sm" "text-label-sm" "text-on-surface-variant"
+         [:p {:class ["font-label" "text-label-sm" "text-on-surface-variant"
                       "tabular-nums"]}
           "Key: " key-label])
        (when linked?
-         [:p {:class ["font-body-sm" "text-body-sm" "text-text-muted" "tabular-nums"]}
+         [:p {:class ["font-body" "text-body-sm" "text-text-muted" "tabular-nums"]}
           "Last used " last-used])]]
      [:div {:class ["flex" "items-center" "gap-3" "self-end" "sm:self-center" "shrink-0"]}
       (if linked?
@@ -103,21 +103,21 @@
    [:div {:class ["flex" "flex-col" "gap-2"]}
     [:nav {:aria-label "Breadcrumb"
            :class ["flex" "items-center" "gap-2" "text-text-muted"]}
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase"]} "Settings"]
+     [:span {:class ["font-label" "text-label-sm" "uppercase"]} "Settings"]
      (layout/icon ["text-sm"] "chevron_right")
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]
              :aria-current "page"}
       "Linked Identities"]]
-    [:h1 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+    [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
      "Linked Identities"]
-    [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "max-w-2xl" "text-pretty"]}
+    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "max-w-2xl" "text-pretty"]}
      "Linking both methods keeps the same account. You can sign in with either your Lightning wallet or Nostr key without losing your curriculum progress."]]
    (when error
      [:div {:role "alert"
             :class ["p-4" "rounded-lg" "bg-surface-container" "border"
                     "border-status-error/40" "flex" "items-start" "gap-3"]}
       (layout/icon ["text-xl" "text-status-error" "mt-0.5"] "error")
-      [:p {:class ["font-body-sm" "text-body-sm" "text-status-error"]} error]])
+      [:p {:class ["font-body" "text-body-sm" "text-status-error"]} error]])
    [:div {:class ["grid" "grid-cols-1" "gap-4"]}
     (identity-card {:method "lightning"
                     :title "Lightning (LNURL-auth)"
@@ -133,7 +133,7 @@
                   "border-border-subtle" "flex" "items-start" "gap-3"]}
     (layout/icon ["text-xl" "text-primary-fixed" "mt-0.5"] "shield")
     [:div {:class ["flex" "flex-col" "gap-1"]}
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-primary"]}
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-text-primary"]}
       "Unified Sovereign Account"]
-     [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
       "Keep at least one identity linked at all times. If you unlink a method, you can re-link it or another key whenever you are signed in."]]]])

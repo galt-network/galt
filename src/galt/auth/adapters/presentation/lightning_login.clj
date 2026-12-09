@@ -12,14 +12,14 @@
 
 (def ^:private primary-button-classes
   ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5" "rounded-lg"
-   "bg-primary" "hover:bg-primary-fixed" "text-on-primary" "font-label-md" "text-label-md"
+   "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed" "text-on-primary" "font-label" "text-label-md"
    "uppercase" "transition-colors" "duration-150" "cursor-pointer"
    "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
 (def ^:private secondary-button-classes
   ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5" "rounded-lg"
    "bg-surface-container-high" "hover:bg-surface-container-highest"
-   "border" "border-border-gold/30" "text-text-primary" "font-label-md" "text-label-md"
+   "border" "border-border-gold/30" "text-text-primary" "font-label" "text-label-md"
    "uppercase" "transition-colors" "duration-150" "cursor-pointer"
    "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"])
 
@@ -29,10 +29,10 @@
    [:div {:class ["inline-flex" "items-center" "gap-2" "px-3" "py-1" "rounded-full"
                   "bg-primary-container" "border" "border-border-gold/50" "text-primary-fixed"]}
     (layout/icon ["text-base"] "bolt")
-    [:span {:class ["font-label-sm" "text-label-sm" "uppercase"]} "LNURL-auth"]]
-   [:h1 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+    [:span {:class ["font-label" "text-label-sm" "uppercase"]} "LNURL-auth"]]
+   [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
     (if link-mode? "Link Lightning" "Login with Lightning")]
-   [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
     (if link-mode?
       "Scan with the Lightning wallet you want to link to this account."
       "Scan with your Lightning wallet")]])
@@ -48,14 +48,14 @@
     [:div {:class ["w-full" "pt-2" "flex" "items-center" "justify-between"
                    "border-t" "border-border-subtle"]}
      [:a {:href cancel-url
-          :class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted"
+          :class ["font-label" "text-label-sm" "uppercase" "text-text-muted"
                   "hover:text-text-primary" "transition-colors" "duration-150"
                   "rounded" "px-2" "py-1"
                   "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"]}
       "Cancel"]
      [:button {:type "button"
                :data-on:click (str "@get('" challenge-url "')")
-               :class ["inline-flex" "items-center" "gap-1.5" "font-label-sm" "text-label-sm"
+               :class ["inline-flex" "items-center" "gap-1.5" "font-label" "text-label-sm"
                        "uppercase" "text-primary-fixed" "hover:underline" "cursor-pointer"
                        "rounded" "px-2" "py-1"
                        "focus-visible:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"]}
@@ -82,13 +82,13 @@
                    "flex" "flex-col" "items-center" "justify-center" "p-6" "gap-3"
                    "text-center"]}
      (layout/icon ["text-4xl" "text-status-error"] "timer_off")
-     [:p {:class ["font-body-md" "text-body-md" "text-text-primary"]} "QR code expired"]
+     [:p {:class ["font-body" "text-body-md" "text-text-primary"]} "QR code expired"]
      [:button {:type "button"
                :data-on:click (str "@get('" challenge-url "')")
                :class primary-button-classes}
       (layout/icon ["text-base"] "refresh")
       [:span "Generate new QR"]]]]
-   [:p {:class ["font-body-sm" "text-body-sm" "text-text-muted" "max-w-sm" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-sm" "text-text-muted" "max-w-sm" "text-pretty"]}
     "Or open this link on a device that has a compatible wallet"]
    [:div {:class ["w-full" "grid" "grid-cols-1" "sm:grid-cols-2" "gap-3"]}
     [:a {:href lnurl
@@ -105,7 +105,7 @@
             :value lnurl-text
             :aria-label "LNURL"
             :class ["w-full" "px-3" "py-2" "rounded" "bg-surface-container-lowest"
-                    "border" "border-border-subtle" "font-label-sm" "text-label-sm"
+                    "border" "border-border-subtle" "font-label" "text-label-sm"
                     "text-text-muted" "truncate"]}]
    [:div {:class ["w-full" "p-4" "rounded-lg" "bg-surface-container"
                   "border" "border-border-subtle" "flex" "items-center"
@@ -117,16 +117,16 @@
       (layout/icon ["text-xl" "text-status-error"] "bolt")]
      [:div {:class ["flex" "flex-col"]}
       [:span {:data-show "$remaining > 0"
-              :class ["font-label-sm" "text-label-sm" "text-text-primary"]}
+              :class ["font-label" "text-label-sm" "text-text-primary"]}
        "Waiting for scan"]
       [:span {:data-show "$remaining === 0"
-              :class ["font-label-sm" "text-label-sm" "text-status-error"]}
+              :class ["font-label" "text-label-sm" "text-status-error"]}
        "QR code expired"]
       [:span {:data-show "$feedback !== ''"
-              :class ["font-label-sm" "text-label-sm" "text-status-error"]
+              :class ["font-label" "text-label-sm" "text-status-error"]
               :data-text "$feedback"}]
-      [:span {:class ["font-body-sm" "text-body-sm" "text-text-muted"]}
+      [:span {:class ["font-body" "text-body-sm" "text-text-muted"]}
        "Compatible with Phoenix, Zeus, Alby, Breez"]]]
-    [:span {:class ["font-label-sm" "text-label-sm" "text-primary-fixed" "tabular-nums"]
+    [:span {:class ["font-label" "text-label-sm" "text-primary-fixed" "tabular-nums"]
             :data-text "String(Math.floor($remaining / 60)).padStart(2, '0') + ':' + String($remaining % 60).padStart(2, '0')"}
      "01:00"]]])

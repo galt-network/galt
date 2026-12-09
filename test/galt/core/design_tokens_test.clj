@@ -22,7 +22,6 @@
    "on-primary-fixed-variant"
    "inverse-primary"
    "on-secondary-container"
-   "secondary-fixed-dim"
    "on-secondary-fixed"
    "on-secondary-fixed-variant"
    "tertiary"
@@ -45,9 +44,9 @@
    "success"])
 
 (deftest font-stacks-fall-back-to-generic-families
-  (let [stacks (re-seq #"(?m)^  --font-[a-z-]+: ([^;]+);" theme-source)]
-    (is (= 10 (count stacks)))
-    (doseq [[_ stack] stacks]
+  (let [stacks (re-seq #"(?m)^  --font-([a-z-]+): ([^;]+);" theme-source)]
+    (is (= ["body" "display" "headline" "label"] (map second stacks)))
+    (doseq [[_ _ stack] stacks]
       (is (str/includes? stack ", "))
       (is (re-find #", (sans-serif|serif|monospace)$" stack)))))
 
@@ -56,24 +55,27 @@
   (is (str/includes? theme-source "  --radius-lg: 0.25rem;"))
   (is (str/includes? theme-source "  --radius-xl: 0.5rem;")))
 
-(deftest typography-matches-stitch-2-1-0
+(deftest typography-matches-stitch-3-0-0
   (testing "headline-md is 24px/32px and headline-sm is 20px/28px"
     (is (= "24px" (token-value dark-theme "--text-headline-md")))
     (is (= "32px" (token-value dark-theme "--text-headline-md--line-height")))
     (is (= "20px" (token-value dark-theme "--text-headline-sm")))
     (is (= "28px" (token-value dark-theme "--text-headline-sm--line-height")))))
 
-(deftest dark-colors-match-stitch-2-1-0
-  (is (= "#e5e1e4" (token-value dark-theme "--color-on-background")))
+(deftest dark-colors-match-stitch-3-0-0
+  (is (= "#eef2f7" (token-value dark-theme "--color-on-background")))
   (is (= "#251a00" (token-value dark-theme "--color-on-primary-fixed")))
-  (is (= "#412d00" (token-value dark-theme "--color-on-secondary"))))
+  (is (= "#002b3d" (token-value dark-theme "--color-on-secondary")))
+  (is (= "#38bdf8" (token-value dark-theme "--color-secondary"))))
 
-(deftest light-overrides-match-stitch-2-1-0
-  (is (= "#44444a" (token-value light-theme "--color-on-surface-variant")))
-  (is (= "#1a1a1e" (token-value light-theme "--color-on-background")))
-  (is (= "#eeeeea" (token-value light-theme "--color-surface-variant")))
+(deftest light-overrides-match-stitch-3-0-0
+  (is (= "#334155" (token-value light-theme "--color-on-surface-variant")))
+  (is (= "#0f172a" (token-value light-theme "--color-on-background")))
+  (is (= "#e6eef6" (token-value light-theme "--color-surface-variant")))
   (is (= "#ffffff" (token-value light-theme "--color-on-primary-fixed")))
-  (is (= "#ffffff" (token-value light-theme "--color-on-secondary"))))
+  (is (= "#131313" (token-value light-theme "--color-on-secondary")))
+  (is (= "#d97706" (token-value light-theme "--color-primary")))
+  (is (= "#2A2A2A" (token-value light-theme "--color-on-primary"))))
 
 (deftest removed-roles-are-absent-from-the-theme
   (doseq [role removed-roles]

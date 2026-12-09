@@ -9,7 +9,7 @@
   [state]
   (when (= state :draft)
     [:span {:class ["px-2" "py-0.5" "rounded" "bg-surface-container-highest" "text-text-muted"
-                    "font-label-sm" "text-[11px]" "uppercase"]}
+                    "font-label" "text-[11px]" "uppercase"]}
      "Draft"]))
 
 (defn- move-button
@@ -41,7 +41,7 @@
           [:input {:type "checkbox" :name (if (= kind :module) "lesson-ids" "module-ids")
                    :value (str id) :checked true
                    :class ["accent-primary" "w-4" "h-4"]}]
-          [:span {:class ["font-body-sm" "text-body-sm" "font-semibold" "text-text-primary"]} title]
+          [:span {:class ["font-body" "text-body-sm" "font-semibold" "text-text-primary"]} title]
           (badge (if (nil? publish-at) :draft :published))]
          [:div {:class ["flex" "items-center" "gap-0.5"]}
           (move-button id "up" "arrow_upward" "Move up")
@@ -50,7 +50,7 @@
         [:label {:class ["flex" "items-center" "gap-2.5" "p-2.5" "cursor-pointer" "opacity-80"]}
          [:input {:type "checkbox" :name (if (= kind :module) "lesson-ids" "module-ids")
                   :value (str id) :class ["accent-primary" "w-4" "h-4"]}]
-         [:span {:class ["font-body-sm" "text-body-sm" "text-text-primary"]} title]
+         [:span {:class ["font-body" "text-body-sm" "text-text-primary"]} title]
          (badge (if (nil? publish-at) :draft :published))])]]))
 
 (defn present
@@ -68,16 +68,16 @@
                                    :thumbnailUrl (or (:thumbnail-url item) "")
                                    :thumbnailFile ""}))}
      [:div {:class ["flex" "flex-col" "gap-3"]}
-      [:a {:class ["inline-flex" "items-center" "gap-2" "font-label-sm" "text-label-sm"
+      [:a {:class ["inline-flex" "items-center" "gap-2" "font-label" "text-label-sm"
                    "uppercase" "tracking-wider" "text-primary-fixed" "hover:text-primary"
                    "transition-colors"]
            :href "/learn/admin"}
        (icon ["text-[16px]"] "arrow_back")
        [:span "Back to Learn Studio"]]
-      [:h1 {:class ["font-headline-lg" "text-headline-lg" "font-bold" "text-text-primary"]} title]
+      [:h1 {:class ["font-headline" "text-headline-lg" "font-bold" "text-text-primary"]} title]
       (when saved?
         [:p {:class ["p-3" "rounded" "bg-surface-container-high" "text-primary-fixed"
-                     "font-body-sm" "text-body-sm"]} "Saved."])]
+                     "font-body" "text-body-sm"]} "Saved."])]
      (lesson-form/error-list errors)
      (lesson-form/thumbnail-upload-form)
      [:form {:id "content-form" :method "POST" :enctype "multipart/form-data"

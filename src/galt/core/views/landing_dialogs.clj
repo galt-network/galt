@@ -40,9 +40,9 @@
   [:dialog (dialog-attributes id)
    [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
     [:h2 {:id (str id "-title")
-          :class ["font-headline-md" "text-headline-md" "text-text-primary"]}
+          :class ["font-headline" "text-headline-md" "text-text-primary"]}
      title]
-    [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+    [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
      copy]
     (button-row
      [[:button {:type "button"
@@ -52,15 +52,15 @@
       [:a {:href login-href :class buttons/primary-dialog-classes} "Log in"]])]])
 
 (def ^:private field-label-classes
-  ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"])
+  ["font-label" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"])
 
 (def ^:private input-classes
   ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
    "focus:border-border-gold" "text-on-surface" "rounded" "px-3" "py-2"
-   "font-body-sm" "text-body-sm" "focus:outline-none"])
+   "font-body" "text-body-sm" "focus:outline-none"])
 
 (def ^:private field-error-classes
-  ["font-body-sm" "text-body-sm" "text-status-error"])
+  ["font-body" "text-body-sm" "text-status-error"])
 
 (defn- suggestion-form
   []
@@ -106,7 +106,7 @@
   [:div {:class ["flex" "flex-col" "gap-4"]
          :style "display: none"
          :data-show "$suggestionSent"}
-   [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
     "Thank you for your suggestion."]
    (button-row
     [[:button {:type "button"
@@ -124,7 +124,7 @@
                   :data-on:click "evt.target === el && ($dialog = '', $suggestionSent = false)")
    [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
     [:h2 {:id (str suggestion-dialog-id "-title")
-          :class ["font-headline-md" "text-headline-md" "text-text-primary"]}
+          :class ["font-headline" "text-headline-md" "text-text-primary"]}
      "Propose a Lesson Topic"]
     [:div {:id "topic-suggestion-form-slot"}
      (suggestion-form)
