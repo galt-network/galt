@@ -6,6 +6,7 @@ WORKDIR /css
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY resources/css ./resources/css
+COPY resources/public/js ./resources/public/js
 COPY src ./src
 RUN npm run css
 

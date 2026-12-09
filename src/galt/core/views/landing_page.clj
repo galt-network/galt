@@ -193,8 +193,8 @@
             :class ["inline-block" "h-2.5" "w-2.5" "rounded-full" "bg-primary"]}]
     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-on-surface-variant"]}
      "Founding Members"]]
-   [:span {:class ["inline-flex" "items-center" "px-2" "py-0.5" "rounded-full" "bg-secondary"
-                   "text-on-secondary" "font-label-sm" "text-label-sm" "uppercase"]}
+   [:span {:class ["inline-flex" "items-center" "px-2" "py-0.5" "rounded-full" "bg-primary"
+                   "text-on-primary" "font-label-sm" "text-label-sm" "uppercase"]}
     "Events"]])
 
 (defn- discovery-map-card
@@ -426,7 +426,7 @@
   [:div {:class ["inline-flex" "self-start" "items-center" "gap-2" "px-3" "py-1"
                  "rounded-full" "bg-primary-container" "border" "border-border-gold/40"
                  "text-primary-fixed"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest"]}
+   [:span {:class ["font-label-sm" "text-label-sm" "uppercase"]}
     eyebrow]])
 
 (defn- hero-copy
