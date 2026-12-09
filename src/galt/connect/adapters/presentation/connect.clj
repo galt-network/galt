@@ -1,7 +1,13 @@
 (ns galt.connect.adapters.presentation.connect
   (:require
-   [clojure.string :as str]
-   [galt.core.views.datastar-helpers :refer [js-literal]]))
+    [clojure.string :as str]
+    [galt.core.views.datastar-helpers :refer [js-literal]]
+    [galt.core.views.new-layout :as layout]))
+
+(def ^:private field-classes
+  ["px-3.5" "py-2.5" "rounded" "bg-surface-container-lowest" "border" "border-border-subtle"
+   "font-body" "text-body-md" "text-on-surface" "placeholder:text-text-muted"
+   "focus:border-primary" "focus:outline-none"])
 
 (defn- type-checked?
   [types t]
@@ -10,19 +16,20 @@
 (defn near-me-notice
   [dropped?]
   (when dropped?
-    [:p "Near me was dropped"]))
+    [:p {:class ["font-body" "text-body-sm" "text-status-error"]} "Near me was dropped"]))
 
 (defn hit-card
   [hit]
-  [:article.media
-   [:div.media-content
-    [:span.tag.is-light (name (:type hit))]
-    [:span.title.is-5.ml-2
+  (let [title-classes ["font-headline" "text-headline-sm" "text-text-primary"]]
+    [:article {:class ["flex" "flex-col" "gap-2" "p-5" "rounded-xl" "border" "border-border"
+                       "bg-surface-container-low"]}
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider" "text-primary-fixed"]}
+      (str/capitalize (name (:type hit)))]
      (if-let [href (:href hit)]
-       [:a {:href href} (:title hit)]
-       (:title hit))]
-    (when-let [snippet (:snippet hit)]
-      [:p snippet])]])
+       [:a {:href href :class (conj title-classes "hover:text-primary-fixed")} (:title hit)]
+       [:span {:class title-classes} (:title hit)])
+     (when-let [snippet (:snippet hit)]
+       [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]} snippet])]))
 
 (def ^:private refetch-inner
   "$offset = 0; @get('/connect?patch-mode=inner')")
@@ -42,17 +49,19 @@
       [:input {:type "hidden" :name "lng" :value (:lng location) :data-bind "lng"}]
       [:input {:type "hidden" :name "label" :value (:label location) :data-bind "label"}]
       [:input {:type "hidden" :name "radius" :value (:radius-km location) :data-bind "radius"}]
-      [:div.tags.are-medium.mt-2
-       [:span.tag.is-info
-        [:span.icon [:i.fas.fa-map-marker-alt]]
-        [:span (:label location)]
-        [:a.delete {:href "/connect?geo=off"
-                    :data-on:click__prevent dismiss-location}]]]]
-     [:div.mb-3
-      [:a.button.is-light {:href "/connect"
-                           :data-on:click__prevent near-me}
-       [:span.icon [:i.fas.fa-location-arrow]]
-       [:span "Near me"]]])])
+      [:div {:class ["inline-flex" "items-center" "gap-1.5" "px-3" "py-1.5" "rounded-full"
+                     "font-label" "text-label-sm" "text-text-primary" "border" "border-border"
+                     "bg-surface-container-high"]}
+       (layout/icon ["text-[16px]" "text-primary-fixed"] "location_on")
+       [:span (:label location)]
+       [:a {:href "/connect?geo=off" :aria-label "Remove location"
+            :class ["cursor-pointer" "hover:text-status-error"]
+            :data-on:click__prevent dismiss-location}
+        (layout/icon ["text-[16px]"] "close")]]]
+     [:a {:href "/connect" :class layout/secondary-button-classes
+          :data-on:click__prevent near-me}
+      (layout/icon ["text-[18px]"] "near_me")
+      "Near me"])])
 
 (defn- type-flag-signals
   [types]
@@ -74,49 +83,52 @@
 
 (defn present
   [model]
-  [:div#connect {:data-signals (page-signals model)}
-   [:h1.title "Connect"]
-   [:form {:action "/connect" :method "get"}
+  [:div#connect {:class ["max-w-3xl"] :data-signals (page-signals model)}
+   [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary"]} "Connect"]
+   [:form {:action "/connect" :method "get" :class ["mt-6" "flex" "flex-col" "gap-4"]}
     (location-bar (:location model))
-    [:div.panel-block
-     [:div.field.has-addons
-      [:p.control.has-icons-left
-       [:input.input.is-fullwidth {:placeholder "Search"
-                                   :name "query"
-                                   :data-bind "query"
-                                   :value (:query model)}]
-       [:span.icon.is-left [:i.fas.fa-search {:aria-hidden "true"}]]]
-      [:p.control
-       [:button.button.is-primary {:type "submit"} "Search"]]]]
-    [:div.field.is-grouped.is-grouped-multiline.mt-3
+    [:div {:class ["flex" "gap-2"]}
+     [:div {:class ["relative" "flex-1"]}
+      [:input {:class (conj field-classes "w-full" "pl-10")
+               :placeholder "Search" :name "query" :data-bind "query" :value (:query model)}]
+      (layout/icon ["absolute" "left-3.5" "top-1/2" "-translate-y-1/2" "text-[20px]"
+                    "text-text-muted"]
+                   "search")]
+     [:button {:type "submit" :class layout/primary-button-classes} "Search"]]
+    [:div {:class ["flex" "flex-wrap" "items-center" "gap-x-5" "gap-y-2"]}
      (for [t [:user :group :event :post]]
-       [:label.checkbox.mr-3
+       [:label {:class ["flex" "items-center" "gap-2" "cursor-pointer" "font-body"
+                        "text-body-sm" "text-on-surface-variant"]}
         [:input {:type "checkbox"
+                 :class ["w-4" "h-4" "accent-primary"]
                  :name "types"
                  :value (name t)
                  :data-bind (name t)
                  :data-on:change refetch-inner
                  :checked (type-checked? (:types model) t)}]
-        " " (str/capitalize (name t))])]
-    [:div.field
-     [:label.label "Date range"]
-     [:div.select
-      [:select {:name "period"
-                :data-bind "period"
-                :data-on:change refetch-inner}
-       (for [[v label] [["all" "All"]
-                        ["today" "Today"]
-                        ["tomorrow" "Tomorrow"]
-                        ["this-week" "This week"]
-                        ["this-weekend" "This weekend"]
-                        ["next-week" "Next week"]]
-             :let [selected? (= (or (:period model) "all") v)]]
-         [:option (cond-> {:value v} selected? (assoc :selected true)) label])]]]]
+        (str/capitalize (name t))])]
+    [:div {:class ["flex" "flex-col" "gap-1.5"]}
+     [:label {:class ["font-label" "text-label-sm" "uppercase" "text-on-surface-variant"]
+              :for "connect-period"}
+      "Date range"]
+     [:select {:id "connect-period"
+               :class (conj field-classes "self-start" "appearance-auto")
+               :name "period"
+               :data-bind "period"
+               :data-on:change refetch-inner}
+      (for [[v label] [["all" "All"]
+                       ["today" "Today"]
+                       ["tomorrow" "Tomorrow"]
+                       ["this-week" "This week"]
+                       ["this-weekend" "This weekend"]
+                       ["next-week" "Next week"]]
+            :let [selected? (= (or (:period model) "all") v)]]
+        [:option (cond-> {:value v} selected? (assoc :selected true)) label])]]]
    [:div#connect-notice
     (near-me-notice (:near-me-dropped? model))]
-   [:div#connect-hits
+   [:div#connect-hits {:class ["mt-8" "flex" "flex-col" "gap-4"]}
     (map hit-card (:hits model))]
    [:div {:data-on-intersect "@get('/connect?patch-mode=append')"}]
-   [:p.is-size-7.has-text-grey.mt-4
-    [:a {:href "https://db-ip.com/" :target "_blank" :rel "noopener"}
+   [:p {:class ["mt-4" "font-body" "text-body-sm" "text-text-muted"]}
+    [:a {:href "https://db-ip.com/" :target "_blank" :rel "noopener" :class ["hover:text-primary-fixed"]}
      "IP Geolocation by DB-IP"]]])

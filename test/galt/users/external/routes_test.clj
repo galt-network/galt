@@ -26,6 +26,7 @@
      :asset-url identity
      :render web-helpers/render-html
      :with-layout web-helpers/with-layout
+     :with-new-layout web-helpers/with-new-layout
      :link-for-route (fn [_ & _] "/users")
      :search-users-use-case (partial search-users-use-case
                                      {:list-users (partial ur/list-users user-repo)

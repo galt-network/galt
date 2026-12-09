@@ -163,21 +163,14 @@
     (is (= 1 (count (re-seq #"/live-sse" body))))
     (is (re-find #"data-init=\"@get\([^)]*/live-sse[^)]*\)\"" body))))
 
-(deftest connect-page-renders-in-the-new-shell-with-legacy-assets
-  (let [{:keys [status body]} (shell-page "/connect" nil)
-        tailwind-at (str/index-of body "/assets/css/tailwind.css")
-        bulma-at (str/index-of body "bulma.min.css")
-        fontawesome-at (str/index-of body "kit.fontawesome.com")]
+(deftest connect-page-renders-in-the-new-shell
+  (let [{:keys [status body]} (shell-page "/connect" nil)]
     (is (= 200 status))
     (is (str/starts-with? body "<html class=\"dark\" lang=\"en\">"))
     (is (str/includes? body "aria-label=\"Mobile Navigation\""))
     (is (str/includes? body "id=\"connect\""))
-    (is (str/includes? body "/assets/css/style.css"))
-    (is (str/includes? body "/assets/galt_js_helpers.js"))
-    (is (str/includes? body "scittle.js"))
-    (is (and tailwind-at bulma-at fontawesome-at))
-    (is (< tailwind-at bulma-at))
-    (is (< bulma-at fontawesome-at))))
+    (is (str/includes? body "/assets/css/tailwind.css"))
+    (is (not (str/includes? body "bulma.min.css")))))
 
 (deftest anonymous-avatar-links-to-login
   (let [body (:body (shell-page "/connect" nil))]

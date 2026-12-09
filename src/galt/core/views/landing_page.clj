@@ -84,9 +84,9 @@
 (defn- section-heading
   [eyebrow headline]
   [:div {:class ["flex" "flex-col" "gap-2" "max-w-2xl"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
     eyebrow]
-   [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+   [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
     headline]])
 
 (defn- principle-card
@@ -97,9 +97,9 @@
                   "border-border-gold/40" "flex" "items-center" "justify-center"
                   "text-primary-fixed"]}
     (layout/icon ["text-xl"] icon)]
-   [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+   [:h3 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
     title]
-   [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
     copy]])
 
 (defn- principles-section
@@ -129,11 +129,11 @@
   [{:keys [step title copy]}]
   [:article {:class ["h-full" "bg-surface-container-low" "border" "border-border-gold/30"
                      "rounded-xl" "p-6" "flex" "flex-col" "gap-2.5"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
     step]
-   [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+   [:h3 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
     title]
-   [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
     copy]])
 
 (defn- how-it-works-section
@@ -152,12 +152,12 @@
                      "text-center" "items-center"]}
    [:div {:class ["flex" "flex-col" "items-center" "gap-2" "max-w-2xl"]}
     [:span {:class ["px-3" "py-1" "rounded-full" "bg-primary-container" "border"
-                    "border-border-gold/40" "font-label-sm" "text-label-sm" "uppercase"
+                    "border-border-gold/40" "font-label" "text-label-sm" "uppercase"
                     "text-primary-fixed"]}
      "Founding Phase"]
-    [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+    [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
      "Founding Phase — Help shape the network and curriculum"]
-    [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
      "Be the first in your area to seed a local circle, host a study salon, or contribute to the open library."]]
    [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "gap-3" "pt-2"]}
     (when-not signed-in?
@@ -191,10 +191,10 @@
    [:div {:class ["flex" "items-center" "gap-1.5"]}
     [:span {:aria-hidden "true"
             :class ["inline-block" "h-2.5" "w-2.5" "rounded-full" "bg-primary"]}]
-    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-on-surface-variant"]}
+    [:span {:class ["font-label" "text-label-sm" "uppercase" "text-on-surface-variant"]}
      "Founding Members"]]
    [:span {:class ["inline-flex" "items-center" "px-2" "py-0.5" "rounded-full" "bg-primary"
-                   "text-on-primary" "font-label-sm" "text-label-sm" "uppercase"]}
+                   "text-on-primary" "font-label" "text-label-sm" "uppercase"]}
     "Events"]])
 
 (defn- discovery-map-card
@@ -203,7 +203,7 @@
                  "overflow-hidden" "shadow-xl" "flex" "flex-col"]}
    [:div {:class ["px-5" "py-3.5" "border-b" "border-border-subtle" "flex" "flex-wrap"
                   "items-center" "justify-between" "gap-3"]}
-    [:span {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]}
+    [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
      "Discovery Map Preview"]
     (when (seq (:events model))
       (discovery-map-legend))]
@@ -227,11 +227,11 @@
 (defn- discovery-map-copy-column
   [signed-in?]
   [:div {:class ["lg:col-span-5" "flex" "flex-col" "gap-5"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
     (:eyebrow discovery-map-copy)]
-   [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+   [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
     (:headline discovery-map-copy)]
-   [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
     (:paragraph discovery-map-copy)]
    (when-not signed-in?
      [:div {:class ["pt-1"]}
@@ -331,16 +331,16 @@
     [:div {:class ["flex" "flex-col" "gap-1.5"]}
      (when (seq topics)
        [:span {:data-topic-label "true"
-               :class ["font-label-sm" "text-label-sm" "uppercase" "tracking-wider"
+               :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                        "text-primary-fixed"]}
         (str/join " • " (take 2 topics))])
-     [:h3 {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"
+     [:h3 {:class ["font-headline" "text-headline-sm" "text-text-primary"
                    "group-hover:text-primary-fixed" "transition-colors"]}
       title]
-     [:p {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant" "text-pretty"
+     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"
                   "line-clamp-3"]}
       summary]]
-    [:span {:class ["inline-flex" "items-center" "gap-1.5" "font-label-sm"
+    [:span {:class ["inline-flex" "items-center" "gap-1.5" "font-label"
                     "text-label-sm" "uppercase" "text-primary-fixed"]}
      [:span "Read Lesson"]
      (layout/icon ["text-base"] "arrow_forward")]]])
@@ -371,11 +371,11 @@
      [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-end" "justify-between"
                     "gap-4"]}
       [:div {:class ["flex" "flex-col" "gap-2" "max-w-2xl"]}
-       [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+       [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
         (:eyebrow learn-copy)]
-       [:h2 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+       [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
         (:headline learn-copy)]
-       [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+       [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
         (:paragraph learn-copy)]]
       (when (> (count lessons) 1)
         [:div {:class ["flex" "items-center" "gap-2" "shrink-0" "self-start" "sm:self-end"]}
@@ -426,17 +426,17 @@
   [:div {:class ["inline-flex" "self-start" "items-center" "gap-2" "px-3" "py-1"
                  "rounded-full" "bg-primary-container" "border" "border-border-gold/40"
                  "text-primary-fixed"]}
-   [:span {:class ["font-label-sm" "text-label-sm" "uppercase"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase"]}
     eyebrow]])
 
 (defn- hero-copy
   []
   [:div {:class ["lg:col-span-7" "flex" "flex-col" "gap-6"]}
    (eyebrow-pill)
-   [:h1 {:class ["font-headline-lg" "text-display-lg-mobile" "sm:text-display-lg"
+   [:h1 {:class ["font-display" "text-display-lg-mobile" "sm:text-display-lg"
                  "text-text-primary" "text-balance"]}
     headline]
-   [:p {:class ["font-body-lg" "text-body-lg" "text-on-surface-variant" "max-w-prose" "text-pretty"]}
+   [:p {:class ["font-body" "text-body-lg" "text-on-surface-variant" "max-w-prose" "text-pretty"]}
     lead]
    [:div {:class ["flex" "flex-wrap" "items-center" "gap-4" "pt-1"]}
     [:a {:href "#connect-preview"
@@ -447,7 +447,7 @@
          :class buttons/secondary-cta-classes}
      (layout/icon ["text-[18px]" "text-primary-fixed"] "menu_book")
      [:span "Browse Lessons"]]]
-   [:p {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted" "pt-1"]}
+   [:p {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted" "pt-1"]}
     footnote]])
 
 (defn- map-card
@@ -458,9 +458,9 @@
                   "justify-between" "gap-3"]}
     [:div {:class ["flex" "items-center" "gap-2"]}
      (layout/icon ["text-[18px]" "text-primary-fixed"] "public")
-     [:span {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"]} "GALT map"]]
+     [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]} "GALT map"]]
     [:span {:class ["px-2.5" "py-0.5" "rounded-full" "bg-primary-container" "border"
-                    "border-border-gold/40" "font-label-sm" "text-label-sm" "uppercase"
+                    "border-border-gold/40" "font-label" "text-label-sm" "uppercase"
                     "text-primary-fixed" "whitespace-nowrap"]}
      "Liberty Signals"]]
    [:div {:id "galt-globe"
@@ -470,14 +470,14 @@
     [:div {:data-globe-fallback true
            :class ["pointer-events-none" "absolute" "inset-0" "flex" "items-center"
                    "justify-center" "opacity-0" "transition-opacity" "duration-300"]}
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "tracking-widest"
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-widest"
                      "text-text-muted"]}
       "Interactive 3D Atlas"]]]
    [:div {:class ["px-5" "py-3" "border-t" "border-border-subtle" "bg-surface-container"
                   "flex" "items-center" "justify-between" "gap-3"]}
-    [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]}
+    [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
      "Self-governed local circles"]
-    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"
+    [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"
                     "whitespace-nowrap"]}
      "Be the first in your area"]]])
 

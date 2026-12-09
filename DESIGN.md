@@ -1,8 +1,8 @@
 ---
-name: 'Sovereign Unified (Gold & Obsidian / Parchment)'
-description: 'Obsidian dark and warm parchment light design system for GALT Sovereign Curriculum Architecture.'
-title: 'Sovereign Unified (Gold & Obsidian / Parchment)'
-version: 2.1.0
+name: 'Sovereign Unified (Titanium & Cyan-Gold / Ice Slate Light)'
+description: 'Titanium & Cyan-Gold dark mode and analogous ice-slate light mode design system for GALT Sovereign Curriculum Architecture.'
+title: 'Sovereign Unified (Titanium & Cyan-Gold / Ice Slate Light)'
+version: 3.0.0
 generated: true
 colors:
   primary: '#f5c242'
@@ -12,62 +12,64 @@ colors:
   primary-fixed: '#ffe2a6'
   on-primary-fixed: '#251a00'
   primary-fixed-dim: '#f2bf40'
-  secondary: '#fbbc2b'
-  on-secondary: '#412d00'
-  secondary-container: '#dca100'
-  secondary-fixed: '#ffdea4'
-  accent: '#f5c242'
-  canvas-base: '#0a0a0c'
-  background: '#131315'
-  on-background: '#e5e1e4'
-  surface: '#131316'
-  on-surface: '#e5e1e4'
-  on-surface-variant: '#d2c5ae'
-  surface-dim: '#131315'
-  surface-bright: '#39393b'
-  surface-variant: '#353437'
-  surface-container-lowest: '#0e0e11'
-  surface-container-low: '#1b1b1e'
-  surface-container: '#1f1f22'
-  surface-high: '#2a2a2d'
-  surface-container-high: '#2a2a2c'
-  surface-container-highest: '#353438'
-  text-primary: '#f5f5f7'
-  text-secondary: '#d2c5ae'
-  text-muted: '#9e9ea8'
-  border: '#2a2a32'
-  border-subtle: '#2a2a32'
-  border-gold: '#4e4635'
-  outline: '#9b8f7b'
+  secondary: '#38bdf8'
+  on-secondary: '#002b3d'
+  secondary-container: '#0ea5e9'
+  secondary-fixed: '#bae6fd'
+  secondary-fixed-dim: '#38bdf8'
+  accent: '#38bdf8'
+  canvas-base: '#1b2430'
+  background: '#1f2938'
+  on-background: '#eef2f7'
+  surface: '#1f2938'
+  on-surface: '#eef2f7'
+  on-surface-variant: '#cbd5e1'
+  surface-dim: '#1b2430'
+  surface-bright: '#414c5c'
+  surface-variant: '#353e4d'
+  surface-container-lowest: '#141b24'
+  surface-container-low: '#222c3a'
+  surface-container: '#293545'
+  surface-high: '#324052'
+  surface-container-high: '#324052'
+  surface-container-highest: '#3d4d61'
+  text-primary: '#f5f7fa'
+  text-secondary: '#cbd5e1'
+  text-muted: '#99a9bd'
+  border: '#3b4a5e'
+  border-subtle: '#3b4a5e'
+  border-gold: '#596656'
+  outline: '#8c9ab0'
   status-error: '#ff453a'
   light:
-    canvas-base: '#faf9f5'
-    background: '#faf9f5'
-    on-background: '#1a1a1e'
+    canvas-base: '#f2f6fa'
+    background: '#f2f6fa'
+    on-background: '#0f172a'
     surface: '#ffffff'
-    on-surface: '#1a1a1e'
-    surface-variant: '#eeeeea'
-    on-surface-variant: '#44444a'
-    surface-container-lowest: '#f4f4f0'
+    on-surface: '#0f172a'
+    surface-variant: '#e6eef6'
+    on-surface-variant: '#334155'
+    surface-container-lowest: '#e6eef6'
     surface-container-low: '#ffffff'
-    surface-container: '#f8f7f3'
-    surface-container-high: '#f8f7f3'
-    surface-container-highest: '#eeeeea'
-    primary: '#1b1b1f'
-    on-primary: '#ffffff'
-    primary-container: '#fff5e0'
-    on-primary-container: '#7c5800'
-    primary-fixed: '#7c5800'
+    surface-container: '#e8f0f8'
+    surface-container-high: '#e8f0f8'
+    surface-container-highest: '#d4e0ec'
+    primary: '#d97706'
+    on-primary: '#2A2A2A'
+    primary-container: '#fef3c7'
+    on-primary-container: '#b45309'
+    primary-fixed: '#b45309'
     on-primary-fixed: '#ffffff'
-    secondary: '#7c5800'
-    on-secondary: '#ffffff'
-    secondary-container: '#fec24a'
-    text-primary: '#1a1a1e'
-    text-secondary: '#44444a'
-    text-muted: '#78767b'
-    border: '#e2e0d8'
-    border-subtle: '#dcdad2'
-    border-gold: '#e2e0d8'
+    secondary: '#0284c7'
+    on-secondary: '#131313'
+    secondary-container: '#e0f2fe'
+    text-primary: '#0f172a'
+    text-secondary: '#334155'
+    text-muted: '#64748b'
+    border: '#cbd8e6'
+    border-subtle: '#d4e0ec'
+    border-gold: '#cbd8e6'
+    status-error: '#b91c1c'
 typography:
   display-lg:
     fontFamily: 'Playfair Display'
@@ -92,7 +94,7 @@ typography:
     fontWeight: 600
     lineHeight: 32px
   headline-sm:
-    fontFamily: 'Plus Jakarta Sans'
+    fontFamily: 'Playfair Display'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 28px
@@ -152,45 +154,45 @@ motion:
 # Design System Specification
 
 ## Overview
-Obsidian dark and warm parchment light design system for GALT Sovereign Curriculum Architecture. The interface pairs deep obsidian surfaces (`#0a0a0c` canvas, `#131316`–`#2a2a2c` surface containers) with warm gold accents (`#ffe2a6`, `#f5c242`, `#fbbc2b`) in dark mode, and warm archival parchment (`#faf9f5` canvas, `#ffffff` cards) with deep bronze-gold (`#7c5800`) and obsidian ink (`#1b1b1f`) in light mode.
+Titanium & Cyan-Gold dark mode and analogous Ice Slate light mode design system for GALT Sovereign Curriculum Architecture. The interface pairs deep titanium-slate surfaces (`#1b2430` canvas with subtle cyan-teal-gold atmospheric radial gradients and a `40px` cyan hairline grid, `#141b24`–`#3d4d61` frosted surface containers) with sovereign gold (`#f5c242`, `#ffe2a6`) and electric cyan (`#38bdf8`) accents in dark mode, and cool ice-slate (`#f2f6fa` canvas, `#ffffff` frosted cards) with rich amber-gold (`#d97706`, `#b45309`) and sky-cyan (`#0284c7`) in light mode.
 
 ## Colors
-- **Primary**: `#f5c242` (Dark) / `#1b1b1f` (Light)
+- **Primary**: `#f5c242` (Dark) / `#d97706` (Light)
 - **On-Primary**: `#3f2e00` (Dark) / `#ffffff` (Light)
-- **Primary Fixed (Text/Icon & Hover Gold)**: `#ffe2a6` (Dark) / `#7c5800` (Light)
-- **Primary Container (Tonal)**: `#3b2d0b` (Dark) / `#fff5e0` (Light)
-- **Secondary**: `#fbbc2b` (Dark) / `#7c5800` (Light)
-- **Canvas Base**: `#0a0a0c` (Dark) / `#faf9f5` (Light)
-- **Surface**: `#131316` (Dark) / `#ffffff` (Light)
-- **Accent**: `#f5c242`
+- **Primary Fixed (Text/Icon & Hover Gold)**: `#ffe2a6` (Dark) / `#b45309` (Light)
+- **Primary Container (Tonal)**: `#3b2d0b` (Dark) / `#fef3c7` (Light)
+- **Secondary (Cyan Accent)**: `#38bdf8` (Dark) / `#0284c7` (Light)
+- **Canvas Base**: `#1b2430` (Dark) / `#f2f6fa` (Light)
+- **Surface**: `#1f2938` (Dark) / `#ffffff` (Light)
+- **Accent**: `#38bdf8`
 
-### Color Palette (Obsidian Dark & Parchment Light)
+### Color Palette (Titanium & Cyan-Gold Dark / Ice Slate Light)
 | Role | Token | Dark Hex | Light Hex | Usage |
 | :--- | :--- | :--- | :--- | :--- |
-| Primary Brand | `colors.primary` | `#f5c242` | `#1b1b1f` | Primary CTA button fills, active filter pills, progress bars, active nav underline |
+| Primary Brand | `colors.primary` | `#f5c242` | `#d97706` | Primary CTA button fills, active filter pills, progress bars, active nav underline |
 | On-Primary | `colors.on-primary` | `#3f2e00` | `#ffffff` | High-contrast text on `primary` surfaces |
-| Primary Fixed | `colors.primary-fixed` | `#ffe2a6` | `#7c5800` | Champagne gold text, wordmark, icons, checkmarks, and primary button hover highlights |
-| Primary Container | `colors.primary-container` | `#3b2d0b` | `#fff5e0` | Tonal gold containers and subtle highlight fills |
-| On-Primary Container | `colors.on-primary-container` | `#ffe2a6` | `#7c5800` | Text and icons inside `primary-container` surfaces |
-| Secondary | `colors.secondary` | `#fbbc2b` | `#7c5800` | Auxiliary badges, icons, secondary status highlights |
-| Canvas Base | `colors.canvas-base` | `#0a0a0c` | `#faf9f5` | Main viewport canvas background |
-| Surface | `colors.surface` | `#131316` | `#ffffff` | Base surface and form containers |
-| Surface Container Lowest | `colors.surface-container-lowest` | `#0e0e11` | `#f4f4f0` | Recessed media wells, footer, sub-navigation bar |
-| Surface Container Low | `colors.surface-container-low` | `#1b1b1e` | `#ffffff` | Primary cards, hero banners, module headers |
-| Surface Container | `colors.surface-container` | `#1f1f22` | `#f8f7f3` | Stat tiles, metadata chips, filter pills |
-| Surface Container High | `colors.surface-container-high` | `#2a2a2c` | `#f8f7f3` | Secondary buttons, elevated interactive rows |
-| Surface Container Highest | `colors.surface-container-highest` | `#353438` | `#eeeeea` | Progress bar tracks, hover fills |
-| Primary Text | `colors.text-primary` | `#f5f5f7` | `#1a1a1e` | Headings, primary readable content |
-| On-Surface Variant | `colors.on-surface-variant` | `#d2c5ae` | `#44444a` | Subtitles, treatise body copy, metadata labels |
-| Muted Text | `colors.text-muted` | `#9e9ea8` | `#78767b` | Helper text, inactive navigation items, placeholders |
-| Border Subtle | `colors.border-subtle` | `#2a2a32` | `#dcdad2` | Hairline dividers, header/footer borders |
-| Border Gold | `colors.border-gold` | `#4e4635` | `#e2e0d8` | Warm card borders, badge outlines |
-| Status Error | `colors.status-error` | `#ff453a` | `#ff453a` | Destructive actions, negative comparison indicators |
+| Primary Fixed | `colors.primary-fixed` | `#ffe2a6` | `#b45309` | Champagne gold text, wordmark, icons, checkmarks, and primary button hover highlights |
+| Primary Container | `colors.primary-container` | `#3b2d0b` | `#fef3c7` | Tonal gold containers and subtle highlight fills |
+| On-Primary Container | `colors.on-primary-container` | `#ffe2a6` | `#b45309` | Text and icons inside `primary-container` surfaces |
+| Secondary | `colors.secondary` | `#38bdf8` | `#0284c7` | Auxiliary cyan badges, media/telemetry icons, theme toggle icon, secondary status highlights |
+| Canvas Base | `colors.canvas-base` | `#1b2430` | `#f2f6fa` | Main viewport canvas background |
+| Surface | `colors.surface` | `#1f2938` | `#ffffff` | Base surface and form containers |
+| Surface Container Lowest | `colors.surface-container-lowest` | `#141b24` | `#e6eef6` | Recessed media wells, footer, sub-navigation bar, mobile bottom navigation bar |
+| Surface Container Low | `colors.surface-container-low` | `#222c3a` | `#ffffff` | Primary frosted cards, hero banners, module headers |
+| Surface Container | `colors.surface-container` | `#293545` | `#e8f0f8` | Stat tiles, metadata chips, filter pills |
+| Surface Container High | `colors.surface-container-high` | `#324052` | `#e8f0f8` | Secondary buttons, elevated interactive rows |
+| Surface Container Highest | `colors.surface-container-highest` | `#3d4d61` | `#d4e0ec` | Progress bar tracks, hover fills |
+| Primary Text | `colors.text-primary` | `#f5f7fa` | `#0f172a` | Headings, primary readable content |
+| On-Surface Variant | `colors.on-surface-variant` | `#cbd5e1` | `#334155` | Subtitles, treatise body copy, metadata labels |
+| Muted Text | `colors.text-muted` | `#99a9bd` | `#64748b` | Helper text, inactive navigation items, placeholders |
+| Border Subtle | `colors.border-subtle` | `#3b4a5e` | `#d4e0ec` | Hairline dividers, header/footer borders |
+| Border Gold | `colors.border-gold` | `#596656` | `#cbd8e6` | Warm-slate card borders, badge outlines |
+| Status Error | `colors.status-error` | `#ff453a` | `#b91c1c` | Destructive actions, negative comparison indicators |
 
 ## Typography
-- **Display & Editorial Headline Font**: Playfair Display
-- **UI Headline & Body Font**: Plus Jakarta Sans
-- **Label & Telemetry Font**: JetBrains Mono
+- **Display & Editorial Headline Font**: Playfair Display (`font-display`, `font-headline`)
+- **UI Body & Navigation Font**: Plus Jakarta Sans (`font-body`)
+- **Label, Button & Telemetry Font**: JetBrains Mono (`font-label`)
 
 ### Typography Scale
 | Level | Font Family | Size | Weight | Line Height | Usage |
@@ -199,22 +201,82 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 | Display LG Mobile | Playfair Display | 32px | 600 | 40px | Mobile hero metrics and compact display headers |
 | Headline LG | Playfair Display | 32px | 600 | 40px | Featured treatise titles, section headings |
 | Headline MD | Playfair Display | 24px | 600 | 32px | Lesson card titles, stat values |
-| Headline SM | Plus Jakarta Sans | 20px | 600 | 28px | Module headers, footer wordmark, sub-section titles |
+| Headline SM | Playfair Display | 20px | 600 | 28px | Module headers, header/footer wordmark, sub-section titles |
 | Body LG | Plus Jakarta Sans | 16.5px | 400 | 25px | Longform treatise paragraphs |
 | Body MD | Plus Jakarta Sans | 16px | 400 | 24px | Standard descriptions, card summaries |
-| Body SM | Plus Jakarta Sans | 14px | 400 | 20px | Compact metadata descriptions, table cells |
+| Body SM | Plus Jakarta Sans | 14px | 400 | 20px | Navigation links, compact metadata descriptions, table cells |
 | Label MD | JetBrains Mono | 14.5px | 500 | 20px | Uppercase button labels, module progress counters |
 | Label SM | JetBrains Mono | 13px | 600 | 18px | Filter pills, telemetry tags, table headers |
 
 ## Layout & Spacing
 - **Desktop Container**: `max-w-[1440px]` for navigation/studio shells and `max-w-7xl` for curriculum views, with `px-6 lg:px-8` or `lg:px-12` horizontal padding.
-- **Mobile Margins**: `16px` (`margin-mobile`) with `12px` (`gutter-mobile`) gaps.
+- **Mobile Margins**: `16px` (`margin-mobile`) with `12px` (`gutter-mobile`) gaps, plus a fixed `md:hidden` bottom navigation bar (`h-16`) with `pb-24 md:pb-0` clearance on footers/main containers.
 - **Spacing Tokens**: `space-xs: 4px`, `space-sm: 8px`, `space-md: 16px`, `space-lg: 24px`, `space-xl: 40px`, `gutter: 24px`, `margin: 32px`.
 
 ## Elevation & Depth
-- **Tonal Layers**: Hierarchy relies primarily on stepped obsidian surfaces (`canvas-base` -> `surface-container-low` -> `surface-container` -> `surface-container-high`) paired with `border-subtle` or `border-gold` hairlines.
-- **Ambient Shadows & Gold Glows**: Featured cards and primary CTAs use deep ambient shadows (`shadow-[0_4px_24px_rgba(0,0,0,0.6)]`) and subtle gold glows (`shadow-[0_0_16px_rgba(245,194,66,0.3)]`) in dark mode, softening to crisp light shadows (`rgba(0,0,0,0.04)`) in parchment mode.
-- **Glassmorphism**: Fixed headers and floating image badges use `backdrop-blur-xl` / `backdrop-blur-md` over translucent surface fills.
+- **Tonal & Frosted Layers**: Hierarchy relies on stepped titanium-slate surfaces (`canvas-base` -> `surface-container-low` with `backdrop-filter: blur(12px)` -> `surface-container` -> `surface-container-high`) paired with `border` or `border-gold` hairlines.
+- **Ambient Shadows & Gold/Cyan Glows**: Featured cards and primary CTAs use deep ambient shadows (`shadow-[0_4px_24px_rgba(0,0,0,0.6)]`) and subtle gold/cyan glows (`shadow-[0_0_16px_rgba(245,194,66,0.3)]`) in dark mode, softening to crisp cool-slate shadows (`rgba(15,23,42,0.05)`) in ice-slate light mode.
+- **Glassmorphism**: Fixed headers, mobile bottom navigation, and floating image badges use `backdrop-blur-xl` / `backdrop-blur-md` over translucent surface fills.
+
+## Canvas & Frosted Surface Recipes
+Include these CSS rules in screen `<style>` blocks so the atmospheric background grid and frosted surfaces match across all pages without duplicating ad-hoc values:
+
+```css
+/* Dark Mode Atmospheric Canvas (Titanium & Cyan-Gold) */
+html.dark body {
+  background-color: #1b2430;
+  color: #eef2f7;
+  background-image:
+    radial-gradient(ellipse 60% 30% at 82% 8%, rgba(56, 189, 248, 0.22), transparent 65%),
+    radial-gradient(ellipse 55% 32% at 15% 28%, rgba(45, 212, 191, 0.14), transparent 65%),
+    radial-gradient(ellipse 55% 30% at 78% 66%, rgba(245, 194, 66, 0.12), transparent 65%),
+    radial-gradient(ellipse 60% 30% at 22% 88%, rgba(56, 189, 248, 0.15), transparent 65%),
+    linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+    linear-gradient(150deg, #1b2430 0%, #1f2e3d 48%, #1a232e 100%);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px, 100% 100%;
+}
+html.dark .bg-surface-container-low { background-color: rgba(34, 44, 58, 0.76) !important; backdrop-filter: blur(12px); }
+html.dark .bg-surface-container-lowest { background-color: rgba(20, 27, 36, 0.76) !important; backdrop-filter: blur(10px); }
+
+/* Light Mode Atmospheric Canvas (Ice Slate) */
+html.light body {
+  background-color: #f2f6fa !important;
+  color: #0f172a !important;
+  background-image:
+    radial-gradient(ellipse 60% 30% at 82% 8%, rgba(14, 165, 233, 0.14), transparent 65%),
+    radial-gradient(ellipse 55% 32% at 15% 28%, rgba(20, 184, 166, 0.10), transparent 65%),
+    radial-gradient(ellipse 55% 30% at 78% 66%, rgba(217, 119, 6, 0.09), transparent 65%),
+    radial-gradient(ellipse 60% 30% at 22% 88%, rgba(14, 165, 233, 0.11), transparent 65%),
+    linear-gradient(rgba(14, 165, 233, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 165, 233, 0.045) 1px, transparent 1px),
+    linear-gradient(150deg, #f2f6fa 0%, #e9f1f8 48%, #eff5fa 100%) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px, 100% 100% !important;
+}
+html.light .bg-surface-container-low {
+  background-color: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(12px);
+  border-color: #d4e0ec !important;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05) !important;
+}
+html.light .bg-surface-container,
+html.light .bg-surface-container-lowest,
+html.light .bg-surface-container-high,
+html.light .bg-surface-container-highest {
+  background-color: rgba(232, 240, 248, 0.86) !important;
+  border-color: #cbd8e6 !important;
+}
+```
+
+## Theme Switching (`dark` / `light` Mode Contract)
+- **Root Class Toggle**: Screens default to `<html class="dark">` and toggle `dark` / `light` on `document.documentElement` via the header theme toggle button (`#theme-toggle-btn`).
+- **Required `html.light` Overrides**: Because Tailwind utility classes (`bg-surface-container`, `text-primary-fixed`, `border-border-gold`, etc.) resolve to dark-mode tokens by default, include these light-mode overrides:
+  - **Chrome**: `header` uses `rgba(242, 246, 250, 0.88)` (`border-bottom: #d4e0ec`), `footer` uses `#e6eef6`, and `nav[aria-label="Mobile Navigation"]` uses `rgba(242, 246, 250, 0.92)`.
+  - **Text & Accents**: Primary text/headings map to `#0f172a`, `on-surface-variant` / `text-secondary` to `#334155`, `text-muted` to `#64748b`, `primary` / `primary-fixed` to `#b45309`, and `secondary` to `#0284c7`.
+  - **Primary CTAs & Tonal Pills**: `html.light .bg-primary` sets `#d97706` with `#ffffff` text (`border-color: #b45309`); `html.light .bg-primary-container` sets `#fef3c7` with `#b45309` text (`border-color: #fcd34d`).
+  - **Image Overlay Badges & Map Pins**: `html.light .bg-surface-container-lowest\/90`, `html.light .bg-surface-container-lowest\/85`, and `html.light .bg-canvas-base\/90` use `rgba(255, 255, 255, 0.92)` with `#cbd8e6` border and `#0f172a` text so badges over dark photos and maps stay legible.
+  - **Active Navigation**: Active desktop/mobile nav items and sub-tabs switch from `#f5c242` with glow to `#b45309` without glow (`filter: none`, `box-shadow: none`).
+  - **Error States**: `html.light .text-status-error` and `html.light .text-red-300` darken to `#b91c1c`.
 
 ## Shapes
 - **Sharp Architectural Radii**: Controls and containers favor crisp, restrained corners (`DEFAULT: 2px`, `lg: 4px`, `xl: 8px`), while pill badges, toggle switches, and avatars use `full: 9999px` for true circular or capsule geometry.
@@ -228,10 +290,10 @@ Obsidian dark and warm parchment light design system for GALT Sovereign Curricul
 - **Consistent Terminology**: Post-lesson assessments are called **Quiz** (not Exam), and legacy OBJ token awards are omitted.
 
 ## Do's and Don'ts
-- **Do**: Use semantic surface, gold-border, and typography tokens across both Obsidian Dark and Parchment Light modes.
-- **Don't**: Reintroduce OBJ reward badges or mismatched slate-navy surfaces.
+- **Do**: Use semantic surface, titanium border, cyan-gold, and typography tokens across both Titanium & Cyan-Gold Dark and Ice Slate Light modes, with the responsive mobile bottom navigation bar on app screens.
+- **Don't**: Reintroduce OBJ reward badges or warm parchment/obsidian hexes.
 
 ## Component Guidelines
-- **Buttons**: Primary CTAs use `bg-primary hover:bg-primary-fixed text-on-primary font-label-md uppercase tracking-wider rounded-lg`. Secondary buttons use `bg-surface-container-high hover:bg-surface-container-highest border border-border-gold/30 text-text-primary rounded-lg`.
-- **Cards**: Content cards use `bg-surface-container-low border border-border-gold/30 rounded-xl`.
-- **Inputs**: Form fields use `bg-surface-container-lowest border border-border-subtle focus:border-border-gold text-on-surface rounded`.
+- **Buttons**: Primary CTAs use `bg-primary hover:bg-primary-fixed text-on-primary font-label text-label-md uppercase tracking-wider rounded-lg`. Secondary buttons use `bg-surface-container-high hover:bg-surface-container-highest border border-border text-text-primary rounded-lg`.
+- **Cards**: Content cards use `bg-surface-container-low border border-border rounded-xl`.
+- **Inputs**: Form fields use `bg-surface-container-lowest border border-border-subtle focus:border-primary text-on-surface rounded`.

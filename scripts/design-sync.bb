@@ -9,51 +9,54 @@
   (System/exit 1))
 
 (defn object-end [source start]
-  (loop [i start depth 0 in-string false escaped false]
+  (loop [i start depth 0 quote nil escaped false]
     (when (>= i (count source))
       (fail "Tailwind config object is not terminated"))
     (let [c (.charAt source i)]
       (cond
-        escaped (recur (inc i) depth in-string false)
-        (and in-string (= c \\)) (recur (inc i) depth true true)
-        (= c \") (recur (inc i) depth (not in-string) false)
-        in-string (recur (inc i) depth true false)
-        (or (= c \{) (= c \[)) (recur (inc i) (inc depth) false false)
+        escaped (recur (inc i) depth quote false)
+        (and quote (= c \\)) (recur (inc i) depth quote true)
+        (and quote (= c quote)) (recur (inc i) depth nil false)
+        quote (recur (inc i) depth quote false)
+        (or (= c \") (= c \')) (recur (inc i) depth c false)
+        (or (= c \{) (= c \[)) (recur (inc i) (inc depth) nil false)
         (or (= c \}) (= c \]))
         (if (= depth 1)
           (inc i)
-          (recur (inc i) (dec depth) false false))
-        :else (recur (inc i) depth false false)))))
+          (recur (inc i) (dec depth) nil false))
+        :else (recur (inc i) depth nil false)))))
 
 (defn quote-keys [source]
   (let [out (StringBuilder.)
         length (count source)]
-    (loop [i 0 in-string false escaped false]
+    (loop [i 0 quote nil escaped false]
       (if (>= i length)
         (str out)
         (let [c (.charAt source i)]
           (cond
-            escaped (do (.append out c) (recur (inc i) in-string false))
-            (and in-string (= c \\)) (do (.append out c) (recur (inc i) true true))
-            (= c \") (do (.append out c) (recur (inc i) (not in-string) false))
-            in-string (do (.append out c) (recur (inc i) true false))
+            escaped (do (.append out c) (recur (inc i) quote false))
+            (and quote (= c \\)) (do (.append out c) (recur (inc i) quote true))
+            (and quote (= c quote)) (do (.append out \") (recur (inc i) nil false))
+            quote (do (.append out (if (and (= quote \') (= c \")) (str "\\" c) c))
+                      (recur (inc i) quote false))
+            (or (= c \") (= c \')) (do (.append out \") (recur (inc i) c false))
             (or (Character/isLetter c) (= c \_) (= c \$))
             (let [identifier (re-find #"^[A-Za-z_$][A-Za-z0-9_$-]*" (subs source i))
                   end (+ i (count identifier))]
               (if (str/starts-with? (str/triml (subs source end)) ":")
                 (.append out (str "\"" identifier "\""))
                 (.append out identifier))
-              (recur end false false))
-            :else (do (.append out c) (recur (inc i) false false))))))))
+              (recur end nil false))
+            :else (do (.append out c) (recur (inc i) nil false))))))))
 
 (defn config [html]
-  (let [marker (str/index-of html "tailwind.config")
-        _ (when-not marker (fail "No tailwind.config block found in the exported screen"))
-        start (str/index-of html "{" marker)
-        _ (when-not start (fail "No Tailwind config object found after tailwind.config"))]
+  (let [assignment (re-find #"\btailwind\.config\s*=\s*\{" html)
+        _ (when-not assignment (fail "No tailwind.config block found in the exported screen"))
+        start (dec (+ (str/index-of html assignment) (count assignment)))]
     (-> html
         (subs start (object-end html start))
         quote-keys
+        (str/replace #",\s*(?=[}\]])" "")
         json/parse-string)))
 
 (def font-fallbacks
@@ -65,7 +68,8 @@
   #{"serif" "sans-serif" "monospace" "cursive" "fantasy" "system-ui" "ui-serif" "ui-sans-serif" "ui-monospace"})
 
 (defn font-stack [families]
-  (let [families (if (string? families) [families] families)
+  (let [families (map #(str/replace % #"^\"|\"$" "")
+                      (if (string? families) [families] families))
         fallback (or (some font-fallbacks families) "sans-serif")
         families (if (generic-families (last families))
                    families
@@ -111,7 +115,7 @@
     (when-not theme
       (fail "The exported screen has no theme.extend block"))
     (println "@theme static {")
-    (emit-colors (get theme "colors"))
+    (emit-colors (remove #(str/starts-with? (key %) "light-") (get theme "colors")))
     (emit-radii (get theme "borderRadius"))
     (emit-spacing (get theme "spacing"))
     (emit-fonts (get theme "fontFamily"))

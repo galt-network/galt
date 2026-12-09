@@ -30,10 +30,10 @@
     [:div {:class icon-box-classes}
      (layout/icon ["text-2xl"] icon-name)]
     [:div {:class ["flex" "flex-col" "gap-1" "min-w-0"]}
-     [:span {:class ["font-headline-sm" "text-headline-sm" "text-text-primary"
+     [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"
                      "group-hover:text-primary-fixed" "transition-colors" "duration-150"]}
       title]
-     [:span {:class ["font-body-sm" "text-body-sm" "text-on-surface-variant"]}
+     [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
       description]]]
    (layout/icon ["text-xl" "text-text-muted" "group-hover:text-primary-fixed"
                  "transition-transform" "duration-150" "group-hover:translate-x-0.5" "shrink-0"]
@@ -44,11 +44,11 @@
   [:div {:class page-classes}
    [:section {:class card-classes}
     [:div {:class ["flex" "flex-col" "gap-2" "mb-8"]}
-     [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-primary-fixed"]}
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
       "Sovereign Authentication"]
-     [:h1 {:class ["font-headline-lg" "text-headline-lg" "text-text-primary" "text-balance"]}
+     [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
       "Log in"]
-     [:p {:class ["font-body-md" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+     [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
       "Sign in cryptographically with your Lightning wallet or Nostr key."]]
     [:div {:class ["grid" "grid-cols-1" "gap-4"]}
      (method-card {:href "/login/lightning"
@@ -62,16 +62,16 @@
     [:div {:class ["mt-6" "pt-6" "border-t" "border-border-subtle"
                    "flex" "flex-col" "items-center" "gap-4" "text-center"]}
      [:a {:href "/"
-          :class (into ["font-label-md" "text-label-md" "uppercase" "text-text-muted"
+          :class (into ["font-label" "text-label-md" "uppercase" "text-text-muted"
                         "hover:text-primary-fixed" "transition-colors" "duration-150"
                         "rounded" "px-2" "py-1"]
                        focus-classes)}
       "Continue without an account"]
-     [:p {:class ["font-body-sm" "text-body-sm" "text-text-muted" "text-pretty"]}
+     [:p {:class ["font-body" "text-body-sm" "text-text-muted" "text-pretty"]}
       "No password or email required. You can link both methods later."]]]
    [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "sm:flex-row" "items-center"
                   "justify-between" "gap-2" "text-center" "sm:text-left"]}
-    [:span {:class ["font-label-sm" "text-label-sm" "uppercase" "text-text-muted"]}
+    [:span {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted"]}
      "GALT · Sovereign Curriculum"]
-    [:span {:class ["font-body-sm" "text-body-sm" "text-text-muted"]}
+    [:span {:class ["font-body" "text-body-sm" "text-text-muted"]}
      "LNURL-auth & NIP-07 / NIP-46 Compatible"]]])
