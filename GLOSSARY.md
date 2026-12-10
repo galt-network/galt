@@ -90,9 +90,17 @@ _Avoid_: sign in, authenticate, register
 
 ### Connect
 
+**Location**:
+Where a **User**, **Group** or **Event** is. Its precision is whatever its owner chose: an exact point, a city, or only a country.
+_Avoid_: place, address, coordinates
+
 **Group**:
 A self-governed circle of **Users** that sets its own rules, with no central moderation. A Group may have a location and may hold **Posts** and **Events**.
 _Avoid_: circle, community, channel
+
+**Member**:
+A **User** who belongs to a **Group**. A **User** is a Member only of a **Group**, never of GALT itself.
+_Avoid_: participant, subscriber
 
 **Post**:
 A message published by a **User** inside a **Group**.
@@ -102,8 +110,16 @@ _Avoid_: message, comment, thread
 A gathering with a start time, announced by a **User**, in person or online. It may belong to a **Group** and have a location.
 _Avoid_: meetup, meeting, salon
 
+**Event format**:
+Whether an **Event** happens in person (live) or online. It says nothing about presence: **Online** is only ever a **User**.
+_Avoid_: type, mode, kind
+
+**RSVP**:
+A **User**'s statement that they are going to an **Event**, together with how many people come with them.
+_Avoid_: attendance, registration, ticket
+
 **Hit**:
-One result of a Connect search: a **User**, **Group**, **Event** or **Post**.
+One result of a Connect search: a **User**, **Group** or **Event**.
 _Avoid_: result, match
 
 **Online**:
