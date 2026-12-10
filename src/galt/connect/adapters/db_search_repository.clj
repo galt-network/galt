@@ -21,7 +21,7 @@
   [word]
   (>= (count word) typo-min-length))
 
-(def all-types #{:user :group :event :post})
+(def all-types #{:user :group :event})
 
 (defn- ->ldt [v]
   (when v (->local-date-time v)))
@@ -34,14 +34,19 @@
              :title (:title row)
              :description (:description row)
              :activity-at (or (->ldt (:activity_at row)) (:activity_at row))
-             :lat (:latitude row)
-             :lng (:longitude row)
+             :created-at (->ldt (:created_at row))
              :start-time (->ldt (:start_time row))
-             :publish-at (->ldt (:publish_at row))}
+             :end-time (->ldt (:end_time row))
+             :publish-at (->ldt (:publish_at row))
+             :hidden? (boolean (:hidden row))
+             :format (:format row)
+             :location-label (:location_label row)
+             :image-key (:image_key row)
+             :members (some-> (:members row) long)
+             :going (some-> (:going row) long)}
       (some? (:title_match row)) (assoc :match (cond (:title_match row) :title
                                                       (:typo_match row) :title-fuzzy
-                                                      :else :body))
-      (some? (:snippet row)) (assoc :snippet (str/replace (:snippet row) #"</?b>" "")))))
+                                                      :else :body)))))
 
 (defn- doc-text
   [& cols]
@@ -61,47 +66,57 @@
        (remove str/blank?)))
 
 (defn- word-where
-  [title-col desc-col word]
-  (cond-> [[ts-match (ts-doc title-col desc-col) (ts-query word)]
+  [title-col body-cols word]
+  (cond-> [[ts-match (apply ts-doc body-cols) (ts-query word)]
            [:= [:cast (ts-query word) :text] [:inline ""]]]
     (typo-word? word) (conj [word-similar [:inline word] title-col])))
 
 (defn- text-where
-  [title-col desc-col query]
+  [title-col body-cols query]
   (when-let [words (seq (query-words query))]
     (into [:and [:<> [:cast (ts-query (str/join " " words)) :text] [:inline ""]]]
-          (map #(into [:or] (word-where title-col desc-col %)) words))))
+          (map #(into [:or] (word-where title-col body-cols %)) words))))
 
 (defn- query-selects
-  [title-col desc-col query]
+  [title-col query]
   (when-let [words (seq (query-words query))]
-    (into [[[ts-match (ts-doc title-col) (ts-query (str/join " " words))] :title_match]
-           [[:ts_headline [:inline "english"] (doc-text title-col desc-col)
-             (ts-query (str/join " " words))]
-            :snippet]]
+    (into [[[ts-match (ts-doc title-col) (ts-query (str/join " " words))] :title_match]]
           (when (some typo-word? words)
             [[(into [:or] (map #(vector word-similar [:inline %] title-col)
                                (filter typo-word? words)))
               :typo_match]]))))
 
-(defn- geo-where
-  [location]
-  (when location
-    (let [{:keys [lat lng radius-km]} location
-          meters (* 1000.0 (or radius-km 100))]
-      [:and
-       [:is-not :locations.latitude nil]
-       [:<= [:earth_distance
-             [:ll_to_earth lat lng]
-             [:ll_to_earth :locations.latitude :locations.longitude]]
-        meters]])))
+(defn- location-label-expr
+  []
+  [:case [:is-not [:btrim :locations.country_code] nil]
+   [:|| [:coalesce :locations.name [:inline ""]] [:inline ", "] [:btrim :locations.country_code]]
+   :else [:coalesce :locations.name [:inline ""]]])
 
-(defn- period-where
-  [time-col from to]
-  (when (and from to)
-    [:and [:>= time-col from] [:< time-col to]]))
+(defn- location-where
+  [label]
+  (when label [:= (location-label-expr) label]))
+
+(defn- event-format-where
+  [event-format]
+  (when (contains? #{:live :online} event-format)
+    [:= :events.type (name event-format)]))
+
+(defn- group-members-count
+  []
+  {:select [[[:count :*] :members]]
+   :from [[:group_memberships :gm]]
+   :where [:= :gm.group_id :groups.id]})
+
+(defn- event-going-count
+  []
+  {:select [[[:coalesce [:sum [:+ [:inline 1] :rs.companions]] [:inline 0]] :going]]
+   :from [[:event_rsvps :rs]]
+   :where [:= :rs.event_id :events.id]})
 
 (def nil-ts [:cast [:inline nil] :timestamp])
+(def nil-bool [:cast [:inline nil] :boolean])
+(def nil-text [:cast [:inline nil] :text])
+(def nil-int [:cast [:inline nil] :integer])
 
 (defn- with-where
   [q & clauses]
@@ -120,7 +135,7 @@
   (vec (mapcat identity pairs)))
 
 ;; shortcut: activity_at is aggregated per search instead of stored, move to a
-;; stored column if users/comments/events/posts outgrow these grouped scans.
+;; stored column if users/comments/events outgrow these grouped scans.
 (defn- latest-created
   [{:keys [key created from joins where]}]
   (cond-> {:select [[key :key] [[:max created] :latest]]
@@ -134,7 +149,7 @@
   (assoc q :left-join (flat-joins pairs)))
 
 (defn- user-q
-  [{:keys [query location]}]
+  [{:keys [query location-label]}]
   (-> {:select (into [[:users.id :id]
                       [[:inline "user"] :type]
                       [:users.name :title]
@@ -144,11 +159,17 @@
                         :user_events.latest
                         :user_comments.latest)
                        :activity_at]
-                      [:locations.latitude :latitude]
-                      [:locations.longitude :longitude]
+                      [:users.created_at :created_at]
+                      [:users.avatar :image_key]
+                      [(location-label-expr) :location_label]
                       [nil-ts :start_time]
-                      [nil-ts :publish_at]]
-                     (query-selects :users.name :users.description query))
+                      [nil-ts :end_time]
+                      [nil-ts :publish_at]
+                      [nil-bool :hidden]
+                      [nil-text :format]
+                      [nil-int :members]
+                      [nil-int :going]]
+                     (query-selects :users.name query))
        :from [:users]}
       (with-joins
         [:locations [:= :locations.id :users.location_id]]
@@ -160,11 +181,11 @@
          [:= :user_comments.key :users.id]])
       (with-where
         [:is :users.deleted_at nil]
-        (text-where :users.name :users.description query)
-        (geo-where location))))
+        (text-where :users.name [:users.name :users.description (location-label-expr)] query)
+        (location-where location-label))))
 
 (defn- group-q
-  [{:keys [query location]}]
+  [{:keys [query location-label]}]
   (-> {:select (into [[:groups.id :id]
                       [[:inline "group"] :type]
                       [:groups.name :title]
@@ -176,11 +197,17 @@
                         :group_event_comments.latest
                         :group_post_comments.latest)
                        :activity_at]
-                      [:locations.latitude :latitude]
-                      [:locations.longitude :longitude]
+                      [:groups.created_at :created_at]
+                      [:groups.avatar :image_key]
+                      [(location-label-expr) :location_label]
                       [nil-ts :start_time]
-                      [nil-ts :publish_at]]
-                     (query-selects :groups.name :groups.description query))
+                      [nil-ts :end_time]
+                      [nil-ts :publish_at]
+                      [nil-bool :hidden]
+                      [nil-text :format]
+                      [(group-members-count) :members]
+                      [nil-int :going]]
+                     (query-selects :groups.name query))
        :from [:groups]}
       (with-joins
         [:locations [:= :locations.id :groups.location_id]]
@@ -205,11 +232,11 @@
           :group_post_comments]
          [:= :group_post_comments.key :groups.id]])
       (with-where
-        (text-where :groups.name :groups.description query)
-        (geo-where location))))
+        (text-where :groups.name [:groups.name :groups.description (location-label-expr)] query)
+        (location-where location-label))))
 
 (defn- event-q
-  [{:keys [query location from to]}]
+  [{:keys [query now event-format location-label]}]
   (-> {:select (into [[:events.id :id]
                       [[:inline "event"] :type]
                       [:events.name :title]
@@ -218,11 +245,17 @@
                         :events.created_at
                         :event_comment_activity.latest)
                        :activity_at]
-                      [:locations.latitude :latitude]
-                      [:locations.longitude :longitude]
+                      [:events.created_at :created_at]
+                      [:events.picture :image_key]
+                      [(location-label-expr) :location_label]
                       [:events.start_time :start_time]
-                      [nil-ts :publish_at]]
-                     (query-selects :events.name :events.description query))
+                      [:events.end_time :end_time]
+                      [:events.publish_at :publish_at]
+                      [:events.hidden :hidden]
+                      [:events.type :format]
+                      [nil-ts :members]
+                      [(event-going-count) :going]]
+                     (query-selects :events.name query))
        :from [:events]}
       (with-joins
         [:locations [:= :locations.id :events.location_id]]
@@ -232,54 +265,23 @@
           :event_comment_activity]
          [:= :event_comment_activity.key :events.id]])
       (with-where
-        [:= :events.hidden false]
-        (text-where :events.name :events.description query)
-        (geo-where location)
-        (period-where :events.start_time from to))))
-
-(defn- post-q
-  [{:keys [query location from to]}]
-  (-> {:select (into [[:posts.id :id]
-                      [[:inline "post"] :type]
-                      [:posts.title :title]
-                      [:posts.content :description]
-                      [(greatest-of
-                        :posts.created_at
-                        :posts.publish_at
-                        :post_comment_activity.latest)
-                       :activity_at]
-                      [:locations.latitude :latitude]
-                      [:locations.longitude :longitude]
-                      [nil-ts :start_time]
-                      [:posts.publish_at :publish_at]]
-                     (query-selects :posts.title :posts.content query))
-       :from [:posts]}
-      (with-joins
-        [[:groups :post_groups] [:and
-                                 [:= :posts.target_type "group"]
-                                 [:= :posts.target_id :post_groups.id]]]
-        [:locations [:= :locations.id :post_groups.location_id]]
-        [[(latest-created {:key :post_comments.post_id :created :comments.created_at
-                           :from :post_comments
-                           :joins [[:comments [:= :comments.id :post_comments.comment_id]]]})
-          :post_comment_activity]
-         [:= :post_comment_activity.key :posts.id]])
-      (with-where
-        [:= :posts.hidden false]
-        (text-where :posts.title :posts.content query)
-        (geo-where location)
-        (period-where :posts.publish_at from to))))
+        [:is-not :events.hidden true]
+        [:<= :events.publish_at now]
+        [:> [:coalesce :events.end_time :events.start_time] now]
+        (text-where :events.name [:events.name :events.description (location-label-expr)] query)
+        (event-format-where event-format)
+        (location-where location-label))))
 
 ;; shortcut: every candidate comes back and is ranked in memory, so a broad
 ;; query scans the whole table; add a cap or a ranked index if these outgrow it.
 (defn candidates-sql
-  [{:keys [types] :as command}]
+  [{:keys [types now] :as command}]
   (let [wanted (if (seq types) types all-types)
+        command (assoc command :now (or now (java.time.LocalDateTime/now)))
         branches (cond-> []
                    (wanted :user) (conj (user-q command))
                    (wanted :group) (conj (group-q command))
-                   (wanted :event) (conj (event-q command))
-                   (wanted :post) (conj (post-q command)))]
+                   (wanted :event) (conj (event-q command)))]
     (if (= 1 (count branches))
       (first branches)
       {:union-all branches})))

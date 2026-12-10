@@ -2,23 +2,28 @@
   (:require
     [clojure.string :as str]
     [galt.connect.domain.rank :as rank]
-    [galt.connect.domain.search-repository :as repo]))
+    [galt.connect.domain.search-repository :as repo]
+    [java-time.api :as jt]))
 
 (defn- text-query
   [query]
   (when (seq (str/replace (str query) #"[^\p{L}\p{N}]" ""))
     query))
 
-(defn- ranked
-  [search-repo command]
-  (rank/rank (repo/candidates search-repo command) command))
+(defn- type-counts
+  [hits]
+  (merge {:user 0 :group 0 :event 0} (frequencies (map :type hits))))
 
 (defn search
-  [{:keys [search-repo]} {:keys [limit offset] :or {limit 10 offset 0} :as command}]
-  (let [command (update command :query text-query)
-        local (ranked search-repo command)
-        dropped? (boolean (and (:query command) (:location command) (empty? local)))]
-    [:ok {:hits (->> (if dropped? (ranked search-repo (dissoc command :location)) local)
-                     (drop offset)
-                     (take limit))
-          :near-me-dropped? dropped?}]))
+  [{:keys [search-repo clock]} {:keys [limit offset types] :or {limit 10 offset 0} :as command}]
+  (let [command (-> command
+                    (update :query text-query)
+                    (assoc :now ((or clock jt/local-date-time)))
+                    (dissoc :types))
+        all (rank/rank (repo/candidates search-repo command) command)
+        selected (if (seq types)
+                   (filter #(contains? types (:type %)) all)
+                   all)]
+    [:ok {:hits (->> selected (drop offset) (take limit) vec)
+          :total (count selected)
+          :counts (type-counts all)}]))
