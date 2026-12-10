@@ -153,6 +153,14 @@
     (is (not (re-find #"events.start_time >=" sql)))
     (is (not (re-find #"events.start_time <" sql)))))
 
+(deftest union-columns-have-matching-types
+  (let [sql (formatted {})]
+    (is (not (re-find #"NULL AS TIMESTAMP\) AS (members|going|hidden|format)" sql)))
+    (is (re-find #"NULL AS INTEGER\) AS members" sql))
+    (is (re-find #"NULL AS INTEGER\) AS going" sql))
+    (is (re-find #"NULL AS BOOLEAN\) AS hidden" sql))
+    (is (re-find #"NULL AS TEXT\) AS format" sql))))
+
 (deftest no-candidate-cap-before-ranking
   (is (not (re-find #"(?i)limit" (formatted {}))))
   (is (not (re-find #"(?i)limit" (formatted {:types #{:user}})))))

@@ -253,7 +253,7 @@
                       [:events.publish_at :publish_at]
                       [:events.hidden :hidden]
                       [:events.type :format]
-                      [nil-ts :members]
+                      [nil-int :members]
                       [(event-going-count) :going]]
                      (query-selects :events.name query))
        :from [:events]}
