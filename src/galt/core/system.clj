@@ -599,11 +599,13 @@
 
      :add-event-use-case
      #::ds{:start
-           (fn [{{:keys [event-repo]} ::ds/config}]
+           (fn [{{:keys [event-repo location-repo]} ::ds/config}]
              (partial add-event-use-case
-                      {:add-event (partial er/add-event event-repo)}))
+                      {:add-event (partial er/add-event event-repo)
+                       :add-location (partial lr/add-location location-repo)}))
            :config
-           {:event-repo (ds/ref [:storage :event])}}
+           {:event-repo (ds/ref [:storage :event])
+            :location-repo (ds/ref [:storage :location])}}
 
      :list-events-use-case
      #::ds{:start
