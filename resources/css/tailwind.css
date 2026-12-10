@@ -90,6 +90,10 @@
   --text-label-sm--line-height: 18px;
   --text-label-sm--letter-spacing: 0.06em;
   --text-label-sm--font-weight: 600;
+  --text-label-xs: 12px;
+  --text-label-xs--line-height: 16px;
+  --text-label-xs--letter-spacing: 0.06em;
+  --text-label-xs--font-weight: 600;
 }
 
 /* Light theme: utilities read var(--color-*), so overriding the tokens
@@ -225,6 +229,20 @@ html.light header .text-text-muted {
 
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Fading-thumbnail list rows from the v3.0.0 design system. */
+@utility img-fade-right {
+  -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 28%, rgba(0, 0, 0, 0.25) 62%, rgba(0, 0, 0, 0) 88%);
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 28%, rgba(0, 0, 0, 0.25) 62%, rgba(0, 0, 0, 0) 88%);
+}
+
+@utility title-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Horizontal pill carousels scroll without a visible scrollbar, as designed. */

@@ -125,6 +125,12 @@ typography:
     fontWeight: 600
     lineHeight: 18px
     letterSpacing: 0.06em
+  label-xs:
+    fontFamily: 'JetBrains Mono'
+    fontSize: 12px
+    fontWeight: 600
+    lineHeight: 16px
+    letterSpacing: 0.06em
 rounded:
   DEFAULT: 2px
   lg: 4px
@@ -207,6 +213,7 @@ Titanium & Cyan-Gold dark mode and analogous Ice Slate light mode design system 
 | Body SM | Plus Jakarta Sans | 14px | 400 | 20px | Navigation links, compact metadata descriptions, table cells |
 | Label MD | JetBrains Mono | 14.5px | 500 | 20px | Uppercase button labels, module progress counters |
 | Label SM | JetBrains Mono | 13px | 600 | 18px | Filter pills, telemetry tags, table headers |
+| Label XS | JetBrains Mono | 12px | 600 | 16px | Compact mobile pills, dense card footer metadata |
 
 ## Layout & Spacing
 - **Desktop Container**: `max-w-[1440px]` for navigation/studio shells and `max-w-7xl` for curriculum views, with `px-6 lg:px-8` or `lg:px-12` horizontal padding.
@@ -297,3 +304,30 @@ html.light .bg-surface-container-highest {
 - **Buttons**: Primary CTAs use `bg-primary hover:bg-primary-fixed text-on-primary font-label text-label-md uppercase tracking-wider rounded-lg`. Secondary buttons use `bg-surface-container-high hover:bg-surface-container-highest border border-border text-text-primary rounded-lg`.
 - **Cards**: Content cards use `bg-surface-container-low border border-border rounded-xl`.
 - **Inputs**: Form fields use `bg-surface-container-lowest border border-border-subtle focus:border-primary text-on-surface rounded`.
+- **Fading-Thumbnail List Rows**: Directory and search result rows use a full-height left thumbnail (`absolute inset-y-0 left-0`) masked with `.img-fade-right` so text content can overlap the faded right edge while maintaining >= 4.5:1 contrast, paired with `.title-clamp-2` for two-line ellipsis clamping on narrow viewports:
+
+```css
+.img-fade-right {
+  -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 28%, rgba(0, 0, 0, 0.25) 62%, rgba(0, 0, 0, 0) 88%);
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 28%, rgba(0, 0, 0, 0.25) 62%, rgba(0, 0, 0, 0) 88%);
+}
+.title-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+```
+
+## 3D Globe & Map Visualization
+Interactive 3D globe views (`globe.gl`) must derive their colors from the active theme mode (`html.dark` vs `html.light`) so switching themes updates the globe surface, atmosphere, pins, and hover tooltips:
+
+| Element | Dark Mode (`html.dark`) | Light Mode (`html.light`) | Semantic Source |
+| :--- | :--- | :--- | :--- |
+| Globe Surface | `#1b2430` (emissive `#141b24`) | `#d4e0ec` (emissive `#e6eef6`) | `canvas-base` / `surface-container-highest` |
+| Atmosphere Glow | `#38bdf8` | `#0284c7` | `secondary` |
+| Event Pin | `#f5c242` | `#d97706` | `primary` |
+| Group Pin | `#38bdf8` | `#0284c7` | `secondary` |
+| User Pin | `#ffe2a6` | `#b45309` | `primary-fixed` |
+| Tooltip Surface / Border / Text | `#141b24` / `#3b4a5e` / `#eef2f7` | `#ffffff` / `#cbd8e6` / `#0f172a` | `surface-container-lowest` / `border` / `on-surface` |
