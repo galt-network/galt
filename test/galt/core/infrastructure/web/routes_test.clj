@@ -185,6 +185,9 @@
     (is (str/includes? body "id=\"connect-search\""))
     (is (str/includes? body "id=\"connect-count\""))
     (is (str/includes? body "/assets/css/tailwind.css"))
+    (is (str/includes? body "/assets/js/galt-maps.js"))
+    (is (str/includes? body "/assets/js/galt-globe-cluster.js"))
+    (is (str/includes? body "id=\"connect-globe-view\""))
     (is (not (str/includes? body "bulma.min.css")))
     (is (not (str/includes? body "kit.fontawesome.com")))))
 
@@ -386,7 +389,7 @@
 (def ^:private discovery-map-copy
   {:eyebrow "Connect"
    :headline "Discover allies by place, group, or event"
-   :paragraph "Locations stay strictly at city-level or pseudonymous precision—never exact street addresses. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
+   :paragraph "You choose how precise your location is: a city, a country, or an exact point. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
    :cta "Be the first in your area"
    :card-label "Discovery Map Preview"})
 
@@ -437,6 +440,17 @@
     (is (str/includes? (discovery-map-section with-event) ">Events<"))
     (is (not (str/includes? (discovery-map-section cities-only) "id=\"discovery-map-legend\"")))
     (is (not (str/includes? with-event "data-galt-map-marker")))))
+
+(deftest landing-globe-uses-the-v3-colour-table
+  (let [script (slurp "resources/public/js/galt-maps.js")]
+    (doseq [color ["#1b2430" "#d4e0ec" "#141b24" "#e6eef6"
+                   "#38bdf8" "#0284c7" "#f5c242" "#d97706"
+                   "#ffe2a6" "#b45309"]]
+      (is (str/includes? script color) color))
+    (is (str/includes? script "prefers-reduced-motion"))
+    (is (str/includes? script "MutationObserver"))
+    (is (not (str/includes? script "#16161a")))
+    (is (not (str/includes? script "#0e0e11")))))
 
 (def ^:private anonymous-login-dialogs
   [{:id "join-dialog"

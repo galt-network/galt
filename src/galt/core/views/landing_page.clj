@@ -25,7 +25,7 @@
 (def ^:private discovery-map-copy
   {:eyebrow "Connect"
    :headline "Discover allies by place, group, or event"
-   :paragraph "Locations stay strictly at city-level or pseudonymous precision—never exact street addresses. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
+   :paragraph "You choose how precise your location is: a city, a country, or an exact point. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
    :cta "Be the first in your area"})
 
 (defn- encode

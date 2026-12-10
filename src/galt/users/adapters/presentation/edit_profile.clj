@@ -88,7 +88,9 @@
                                         :country-code "country-code"
                                         :location-name "location-name"
                                         :latitude "latitude"
-                                        :longitude "longitude"}})]]
+                                        :longitude "longitude"}})]
+      [:p {:class hint-classes}
+       "Your location is shown with your name on the Connect map."]]
      [:div {:class ["flex" "flex-col" "gap-1.5"]}
       [:label {:class label-classes :for "user-description"} "Profile description"]
       [:textarea {:id "user-description" :name "user-description"

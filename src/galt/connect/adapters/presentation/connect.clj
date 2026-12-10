@@ -1,5 +1,6 @@
 (ns galt.connect.adapters.presentation.connect
   (:require
+    [charred.api :as charred]
     [clojure.string :as str]
     [galt.core.views.datastar-helpers :refer [js-literal]]
     [galt.core.views.new-layout :as layout]
@@ -79,6 +80,132 @@
   [:p {:class ["py-16" "text-center" "font-label" "text-label-sm" "uppercase"
                "tracking-wider" "text-text-muted"]}
    "No matches"])
+
+(defn- globe-point
+  [{:keys [type id title location-label href image] :as hit}]
+  {:id (str (name type) "-" id)
+   :type (name type)
+   :lat (:location-latitude hit)
+   :lng (:location-longitude hit)
+   :title title
+   :location (or location-label "")
+   :badge (badge-label hit)
+   :date (or (date-label hit) "")
+   :size (or (size-label hit) "")
+   :href (or href "#")
+   :image (or image "")})
+
+(defn globe-points
+  [hits]
+  (mapv globe-point hits))
+
+(defn globe-points-json
+  [points]
+  (charred/write-json-str points))
+
+(defn globe-count
+  [mapped unmapped]
+  (str mapped " Mapped • " unmapped " Online / Unpinned"))
+
+(defn globe-data
+  [points]
+  [:div {:id "connect-globe-data"
+         :class ["hidden"]
+         :data-points (globe-points-json points)
+         :data-effect "window.GaltMaps && window.GaltMaps.setConnectPoints(el)"}])
+
+(defn- view-toggle
+  []
+  [:div {:class ["inline-flex" "p-1" "rounded-lg" "bg-surface-container-lowest"
+                 "border" "border-border-subtle"]
+         :role "group"
+         :aria-label "Visualization mode"}
+   [:button {:type "button"
+             :id "connect-view-list"
+             :aria-pressed "true"
+             :data-attr:aria-pressed "$viewMode === 'list' ? 'true' : 'false'"
+             :data-class:bg-primary "$viewMode === 'list'"
+             :data-class:text-on-primary "$viewMode === 'list'"
+             :data-class:text-on-surface-variant "!($viewMode === 'list')"
+             :data-on:click "$viewMode = 'list'"
+             :class ["px-3" "py-1.5" "rounded" "bg-primary" "text-on-primary"
+                     "font-label" "text-label-sm" "uppercase" "flex" "items-center"
+                     "gap-1.5" "transition-all"]}
+    (layout/icon ["text-[16px]"] "view_agenda")
+    [:span "List"]]
+   [:button {:type "button"
+             :id "connect-view-globe"
+             :data-globe-option "true"
+             :aria-pressed "false"
+             :data-attr:aria-pressed "$viewMode === 'globe' ? 'true' : 'false'"
+             :data-class:bg-primary "$viewMode === 'globe'"
+             :data-class:text-on-primary "$viewMode === 'globe'"
+             :data-class:text-on-surface-variant "!($viewMode === 'globe')"
+             :data-on:click "$viewMode = 'globe'; window.GaltMaps && window.GaltMaps.showConnectGlobe()"
+             :class ["hidden" "px-3" "py-1.5" "rounded" "text-on-surface-variant"
+                     "hover:text-text-primary" "font-label" "text-label-sm" "uppercase"
+                     "flex" "items-center" "gap-1.5" "transition-all"]}
+    (layout/icon ["text-[16px]"] "public")
+    [:span "3D Globe"]]])
+
+(defn- globe-inspect-card
+  []
+  [:div {:id "connect-globe-card"
+         :aria-live "polite"
+         :class ["hidden" "absolute" "bottom-4" "left-4" "right-4" "sm:right-auto"
+                 "sm:w-80" "max-h-[calc(100%-2rem)]" "overflow-y-auto" "p-3.5"
+                 "rounded-xl" "bg-surface-container-low/95" "backdrop-blur-xl"
+                 "border" "border-border-gold" "shadow-xl"]}
+   [:a {:id "connect-globe-card-link"
+        :href "#"
+        :class ["flex" "items-center" "gap-3" "group"]}
+    [:span {:id "connect-globe-card-picture"
+            :class ["w-16" "h-16" "rounded-lg" "overflow-hidden" "border"
+                    "border-border-gold" "bg-surface-container" "flex" "items-center"
+                    "justify-center" "shrink-0"]}
+     [:img {:id "connect-globe-card-img"
+            :src ""
+            :alt ""
+            :class ["hidden" "w-full" "h-full" "object-cover"]}]
+     [:span {:id "connect-globe-card-icon"
+             :class ["material-symbols-outlined" "text-[28px]" "text-text-muted"]}
+      "hub"]]
+    [:div {:class ["min-w-0" "flex-1"]}
+     [:span {:id "connect-globe-card-meta"
+             :class ["font-label" "text-label-sm" "text-secondary" "uppercase" "block"]}]
+     [:h3 {:id "connect-globe-card-title"
+           :class ["font-headline" "text-headline-sm" "text-text-primary" "truncate"]}]
+     [:span {:id "connect-globe-card-sub"
+             :class ["font-label" "text-label-sm" "text-on-surface-variant" "block"]}]]
+    (layout/icon ["text-primary-fixed" "group-hover:translate-x-1" "transition-transform"]
+                 "arrow_forward")]
+   [:div {:id "connect-globe-card-list"
+          :class ["hidden" "space-y-2"]}
+    [:span {:id "connect-globe-card-list-heading"
+            :class ["font-label" "text-label-sm" "text-secondary" "uppercase" "block"]}]
+    [:div {:id "connect-globe-card-list-rows"
+           :class ["space-y-1"]}]]])
+
+(defn- globe-view
+  [mapped unmapped]
+  [:div {:id "connect-globe-view"
+         :data-class:hidden "$viewMode === 'list'"
+         :class ["hidden" "rounded-xl" "bg-surface-container-low" "border" "border-border"
+                 "overflow-hidden"]}
+   [:div {:class ["px-4" "py-3" "border-b" "border-border-subtle" "flex" "flex-wrap"
+                  "items-center" "justify-between" "gap-2"]}
+    [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                    "text-on-surface-variant"]}
+     "3D Network Globe • Click pin to inspect"]
+    [:span {:id "connect-globe-count"
+            :class ["font-label" "text-label-sm" "text-secondary"]}
+     (globe-count mapped unmapped)]]
+   [:div {:class ["relative" "w-full" "h-[360px]" "sm:h-[460px]"
+                  "bg-surface-container-lowest" "overflow-hidden"]}
+    [:div {:id "connect-globe-canvas"
+           :class ["w-full" "h-full"]
+           :data-effect "window.GaltMaps && window.GaltMaps.initConnectGlobe(el)"}]
+    (globe-inspect-card)]])
 
 (defn- picture
   [{:keys [type image]}]
@@ -308,6 +435,7 @@
   [sort]
   (let [current (if (keyword? sort) (name sort) (or sort "relevance"))]
     [:div {:id "connect-sort-wrapper"
+           :data-class:hidden "$viewMode === 'globe'"
            :class ["flex" "items-center" "gap-2"]}
      [:label {:for "connect-sort"
               :class ["font-label" "text-label-sm" "uppercase" "text-on-surface-variant"
@@ -328,21 +456,28 @@
          label])]]))
 
 (defn- results
-  [{:keys [hits total sort]}]
-  [:section {:class ["lg:col-span-8" "space-y-3.5" "lg:space-y-4"]}
-   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-2" "sm:gap-3"]}
-    [:div {:class ["flex" "items-center" "gap-3"]}
-     [:span {:id "connect-count"
-             :aria-live "polite"
-             :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
-                     "text-on-surface-variant" "hidden" "sm:inline"]}
-      (results-count total)]]
-    (sort-select sort)]
-   [:div#connect-hits {:class ["space-y-3"]}
-    (hit-fragment hits)]
-   [:div {:class ["h-px"]
-          :aria-hidden "true"
-          :data-on-intersect "@get('/connect?patch-mode=append')"}]])
+  [{:keys [hits total sort globe]}]
+  (let [{:keys [mapped unmapped]} (or globe {})
+        points (globe-points (:hits globe))]
+    [:section {:class ["lg:col-span-8" "space-y-3.5" "lg:space-y-4"]}
+     [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-2" "sm:gap-3"]}
+      [:div {:class ["flex" "items-center" "gap-3"]}
+       (view-toggle)
+       [:span {:id "connect-count"
+               :aria-live "polite"
+               :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                       "text-on-surface-variant" "hidden" "sm:inline"]}
+        (results-count total)]]
+      (sort-select sort)]
+     [:div#connect-hits {:data-class:hidden "$viewMode === 'globe'"
+                        :class ["space-y-3"]}
+      (hit-fragment hits)]
+     [:div {:class ["h-px"]
+            :aria-hidden "true"
+            :data-class:hidden "$viewMode === 'globe'"
+            :data-on-intersect "@get('/connect?patch-mode=append')"}]
+     (globe-view (or mapped 0) (or unmapped 0))
+     (globe-data points)]))
 
 (defn- page-signals
   [{:keys [query types limit next-offset event-format location-label sort]}]
@@ -355,6 +490,7 @@
                :event-format (or (some-> event-format name) "all")
                :location-label (or location-label "")
                :sort (or (some-> sort name) "relevance")
+               :view-mode "list"
                :filters-open false}))
 
 (defn present
