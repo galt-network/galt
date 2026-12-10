@@ -41,6 +41,12 @@
   [hits command]
   (:hits (second (run-search {:hits hits :command command}))))
 
+(defn- run-labels
+  [hits]
+  (search/location-labels
+   {:search-repo (memory/new-memory-search-repository hits)
+    :clock (constantly now)}))
+
 (deftest search-reports-hits-total-and-type-counts
   (let [[status result] (run-search {:hits mixed-hits :command {}})]
     (is (= :ok status))
@@ -213,6 +219,108 @@
                :location-label "Austin, TX" :activity-at 1}
               (event-hit 2 "Rustaceons" :activity-at 9)]]
     (is (= ["Rustaceans" "Rustaceons"] (map :title (search-hits hits {:query "rustaceans"}))))))
+
+(deftest event-format-narrows-events-only
+  (let [hits [{:type :user :id 1 :title "Ada" :activity-at 9
+               :location-label "Zurich, CH"}
+              {:type :group :id 2 :title "Builders" :activity-at 8
+               :location-label "Austin, TX"}
+              (event-hit 3 "Live Talk" :activity-at 7)
+              (event-hit 4 "Remote Talk" :format "online" :activity-at 6)]]
+    (is (= ["Ada" "Builders" "Remote Talk"]
+           (map :title (search-hits hits {:event-format :online}))))
+    (is (= ["Ada" "Builders" "Live Talk"]
+           (map :title (search-hits hits {:event-format :live}))))))
+
+(deftest a-location-keeps-exactly-the-hits-with-that-label
+  (let [hits [{:type :user :id 1 :title "Ada" :activity-at 4
+               :location-label "Zurich, CH"}
+              {:type :group :id 2 :title "Builders" :activity-at 3
+               :location-label "Austin, TX"}
+              (event-hit 3 "Live Talk" :activity-at 2 :location-label "Zurich, CH")
+              (event-hit 4 "Remote Talk" :activity-at 1 :format "online"
+                         :location-label "Zurich, CH")]]
+    (is (= ["Ada" "Live Talk" "Remote Talk"]
+           (map :title (search-hits hits {:location-label "Zurich, CH"}))))
+    (is (= ["Builders"]
+           (map :title (search-hits hits {:location-label "Austin, TX"}))))))
+
+(deftest counts-follow-the-search-event-format-and-location
+  (let [hits [{:type :user :id 1 :title "Ada" :activity-at 4
+               :location-label "Zurich, CH"}
+              {:type :group :id 2 :title "Builders" :activity-at 3
+               :location-label "Austin, TX"}
+              (event-hit 3 "Live Talk" :activity-at 2 :location-label "Austin, TX")
+              (event-hit 4 "Remote Talk" :activity-at 1 :format "online"
+                         :location-label "Zurich, CH")]
+        result (fn [command] (second (run-search {:hits hits :command command})))]
+    (is (= {:user 1 :group 1 :event 1} (:counts (result {:event-format :online}))))
+    (is (= {:user 0 :group 1 :event 1} (:counts (result {:location-label "Austin, TX"}))))
+    (is (= {:user 0 :group 0 :event 1}
+           (:counts (result {:query "talk" :event-format :online})))
+        "the search text narrows the counts too")
+    (is (= {:user 0 :group 0 :event 1}
+           (:counts (result {:query "talk" :location-label "Zurich, CH"})))
+        "the location narrows the counts too")))
+
+(deftest location-labels-are-unique-sorted-and-listable
+  (let [hits [(event-hit 1 "Zurich Salon" :location-label "Zurich, CH")
+              {:type :user :id 2 :title "Ada" :location-label "Zurich, CH"}
+              {:type :group :id 3 :title "Builders" :location-label "Austin, TX"}
+              {:type :user :id 4 :title "Gone" :deleted? true
+               :location-label "Berlin, DE"}
+              (event-hit 5 "Hidden" :hidden? true :location-label "Tokyo, JP")
+              (event-hit 6 "Draft" :publish-at (jt/plus now (jt/days 1))
+                         :location-label "Paris, FR")
+              (event-hit 7 "Ended" :start-time (jt/minus now (jt/days 2))
+                         :end-time (jt/minus now (jt/days 1))
+                         :location-label "Rome, IT")
+              (event-hit 8 "Remote" :format "online" :location-label "Online")
+              {:type :user :id 9 :title "No Place" :location-label ""}]]
+    (is (= ["Austin, TX" "Zurich, CH"] (:labels (second (run-labels hits)))))))
+
+(deftest relevance-is-the-default-sort
+  (is (= [4 3 2 1] (map :activity-at (search-hits (reverse mixed-hits) {}))))
+  (is (= [4 3 2 1] (map :activity-at (search-hits (reverse mixed-hits) {:sort :relevance})))))
+
+(deftest time-sort-shows-soonest-events-then-newest-groups-and-users
+  (let [hits [{:type :user :id 1 :title "Old User"
+               :created-at (jt/local-date-time 2024 1 1 0 0) :activity-at 1}
+              {:type :group :id 2 :title "New Group"
+               :created-at (jt/local-date-time 2025 1 1 0 0) :activity-at 2}
+              (event-hit 3 "Later Event" :start-time (jt/plus now (jt/days 10))
+                         :activity-at 3)
+              (event-hit 4 "Sooner Event" :start-time (jt/plus now (jt/days 2))
+                         :activity-at 4)
+              {:type :user :id 5 :title "New User"
+               :created-at (jt/local-date-time 2026 1 1 0 0) :activity-at 5}]]
+    (is (= ["Sooner Event" "Later Event" "New User" "New Group" "Old User"]
+           (map :title (search-hits hits {:sort :time}))))))
+
+(deftest location-sort-groups-by-label-then-name-and-puts-unlocated-hits-last
+  (let [hits [{:type :user :id 1 :title "Zed" :location-label "Zurich, CH"
+               :activity-at 1}
+              {:type :group :id 2 :title "Alpha" :location-label "Zurich, CH"
+               :activity-at 2}
+              (event-hit 3 "Austin Event" :location-label "Austin, TX" :activity-at 3)
+              {:type :user :id 4 :title "No Place" :location-label nil :activity-at 4}
+              {:type :user :id 5 :title "Also No Place" :location-label ""
+               :activity-at 5}]]
+    (is (= ["Austin Event" "Alpha" "Zed" "Also No Place" "No Place"]
+           (map :title (search-hits hits {:sort :location}))))))
+
+(deftest popularity-sort-lists-the-biggest-groups-and-events-then-newest-users
+  (let [hits [{:type :user :id 1 :title "Old User"
+               :created-at (jt/local-date-time 2024 1 1 0 0) :activity-at 1}
+              {:type :user :id 2 :title "New User"
+               :created-at (jt/local-date-time 2026 1 1 0 0) :activity-at 2}
+              (event-hit 3 "Small Event" :going 5 :activity-at 3)
+              (event-hit 4 "Big Event" :going 20 :activity-at 4)
+              {:type :group :id 5 :title "Big Group" :members 20 :activity-at 5}
+              {:type :group :id 6 :title "Mid Group" :members 10 :activity-at 6}]]
+    (is (= ["Big Group" "Big Event" "Mid Group" "Small Event"
+            "New User" "Old User"]
+           (map :title (search-hits hits {:sort :popularity}))))))
 
 (deftest later-pages-keep-the-same-total-and-counts
   (let [hits (mapv #(event-hit % (str "Bitcoin " %) :activity-at %) (range 1 13))

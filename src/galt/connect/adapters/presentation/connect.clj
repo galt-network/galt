@@ -185,7 +185,7 @@
                      "focus-visible:ring-2" "focus-visible:ring-primary"]}]]])
 
 (defn- segment-button
-  [label active-expression action]
+  [label active-expression action & [padding]]
   [:button {:type "button"
             :data-on:click action
             :data-attr:aria-pressed (str active-expression " ? 'true' : 'false'")
@@ -194,25 +194,59 @@
             :data-class:text-on-primary active-expression
             :data-class:text-on-surface-variant (str "!(" active-expression ")")
             :data-class:border (str "!(" active-expression ")")
-            :class ["flex-1" "py-1.5" "rounded-lg" "bg-surface-container" "border"
+            :class ["flex-1" (or padding "py-1.5") "rounded-lg" "bg-surface-container" "border"
                     "border-border" "text-on-surface-variant" "font-label" "text-label-sm"
                     "uppercase" "transition-colors"]}
    label])
 
+(def ^:private refetch "$offset = 0; @get('/connect?patch-mode=inner')")
+
+(defn- event-format-segments
+  []
+  (let [set-format (fn [format] (str "$eventFormat = '" format "'; " refetch))]
+    [:div {:class ["space-y-2"]}
+     [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                     "text-on-surface-variant" "block"]}
+      "Event Format"]
+     [:div {:class ["flex" "items-center" "gap-2"]
+            :role "group"
+            :aria-label "Event format"}
+      (segment-button "All" "$eventFormat === 'all'" (set-format "all") "py-2")
+      (segment-button "Live" "$eventFormat === 'live'" (set-format "live") "py-2")
+      (segment-button "Online" "$eventFormat === 'online'" (set-format "online") "py-2")]]))
+
+(defn- location-filter
+  [labels]
+  [:div {:class ["space-y-2" "pt-2" "border-t" "border-border-subtle"]}
+   [:label {:for "connect-location"
+            :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                    "text-on-surface-variant" "block"]}
+    "Location"]
+   [:select {:id "connect-location"
+             :name "location-label"
+             :data-bind "locationLabel"
+             :data-on:change refetch
+             :class ["w-full" "px-3" "py-2.5" "rounded-lg" "bg-surface-container-lowest"
+                     "border" "border-border-subtle" "font-body" "text-body-sm"
+                     "text-on-surface" "focus:outline-none" "focus-visible:ring-2"
+                     "focus-visible:ring-primary" "focus:border-primary"]}
+    [:option {:value ""} "All Locations"]
+    (for [label labels]
+      [:option {:value label} label])]])
+
 (defn- mobile-type-segments
   []
-  (let [refetch "$offset = 0; @get('/connect?patch-mode=inner')"]
-    [:div {:class ["flex" "lg:hidden" "items-center" "gap-1.5"]
-           :role "group"
-           :aria-label "Entity type filter"}
-     (segment-button "All" "$user && $group && $event"
-                     (str "$user = true; $group = true; $event = true; " refetch))
-     (segment-button "Users" "$user && !$group && !$event"
-                     (str "$user = true; $group = false; $event = false; " refetch))
-     (segment-button "Groups" "!$user && $group && !$event"
-                     (str "$user = false; $group = true; $event = false; " refetch))
-     (segment-button "Events" "!$user && !$group && $event"
-                     (str "$user = false; $group = false; $event = true; " refetch))]))
+  [:div {:class ["flex" "lg:hidden" "items-center" "gap-1.5"]
+         :role "group"
+         :aria-label "Entity type filter"}
+   (segment-button "All" "$user && $group && $event"
+                   (str "$user = true; $group = true; $event = true; " refetch))
+   (segment-button "Users" "$user && !$group && !$event"
+                   (str "$user = true; $group = false; $event = false; " refetch))
+   (segment-button "Groups" "!$user && $group && !$event"
+                   (str "$user = false; $group = true; $event = false; " refetch))
+   (segment-button "Events" "!$user && !$group && $event"
+                   (str "$user = false; $group = false; $event = true; " refetch))])
 
 (def ^:private type-labels
   {:user "Users" :group "Groups" :event "Events"})
@@ -241,7 +275,7 @@
        (get counts t 0)]])])
 
 (defn- sidebar
-  [{:keys [query types counts]}]
+  [{:keys [query types counts labels]}]
   [:aside {:class ["lg:col-span-4" "lg:sticky" "lg:top-24" "p-4" "lg:p-6" "rounded-xl"
                    "bg-surface-container-low" "border" "border-border" "space-y-3"
                    "lg:space-y-6"]}
@@ -260,10 +294,41 @@
    (desktop-type-filters types counts)
    [:div {:id "connect-extra-filters"
           :data-class:hidden "!$filtersOpen"
-          :class ["hidden" "lg:block" "space-y-4" "lg:space-y-5"]}]])
+          :class ["hidden" "lg:block" "space-y-4" "lg:space-y-5"]}
+    (event-format-segments)
+    (location-filter labels)]])
+
+(def ^:private sort-options
+  [["relevance" "Relevance"]
+   ["time" "Time"]
+   ["location" "Location"]
+   ["popularity" "Popularity"]])
+
+(defn- sort-select
+  [sort]
+  (let [current (if (keyword? sort) (name sort) (or sort "relevance"))]
+    [:div {:id "connect-sort-wrapper"
+           :class ["flex" "items-center" "gap-2"]}
+     [:label {:for "connect-sort"
+              :class ["font-label" "text-label-sm" "uppercase" "text-on-surface-variant"
+                      "hidden" "sm:inline"]}
+      "Sort:"]
+     [:select {:id "connect-sort"
+               :name "sort"
+               :aria-label "Sort results"
+               :data-bind "sort"
+               :data-on:change refetch
+               :class ["px-2.5" "sm:px-3" "py-1.5" "rounded-lg" "bg-surface-container-lowest"
+                       "border" "border-border-subtle" "font-label" "text-label-sm"
+                       "text-on-surface" "focus:outline-none" "focus-visible:ring-2"
+                       "focus-visible:ring-primary" "focus:border-primary"]}
+      (for [[value label] sort-options]
+        [:option (cond-> {:value value}
+                   (= value current) (assoc :selected true))
+         label])]]))
 
 (defn- results
-  [{:keys [hits total]}]
+  [{:keys [hits total sort]}]
   [:section {:class ["lg:col-span-8" "space-y-3.5" "lg:space-y-4"]}
    [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-2" "sm:gap-3"]}
     [:div {:class ["flex" "items-center" "gap-3"]}
@@ -271,7 +336,8 @@
              :aria-live "polite"
              :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                      "text-on-surface-variant" "hidden" "sm:inline"]}
-      (results-count total)]]]
+      (results-count total)]]
+    (sort-select sort)]
    [:div#connect-hits {:class ["space-y-3"]}
     (hit-fragment hits)]
    [:div {:class ["h-px"]
@@ -279,13 +345,16 @@
           :data-on-intersect "@get('/connect?patch-mode=append')"}]])
 
 (defn- page-signals
-  [{:keys [query types limit next-offset]}]
+  [{:keys [query types limit next-offset event-format location-label sort]}]
   (js-literal {:offset (or next-offset 10)
                :limit (or limit 10)
                :query (or query "")
                :user (selected? types :user)
                :group (selected? types :group)
                :event (selected? types :event)
+               :event-format (or (some-> event-format name) "all")
+               :location-label (or location-label "")
+               :sort (or (some-> sort name) "relevance")
                :filters-open false}))
 
 (defn present

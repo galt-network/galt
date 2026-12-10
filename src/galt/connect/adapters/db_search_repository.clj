@@ -272,6 +272,32 @@
         (event-format-where event-format)
         (location-where location-label))))
 
+(defn- label-branch
+  [table where]
+  (cond-> {:select [[(location-label-expr) :label]]
+           :from [table]
+           :join [:locations [:= :locations.id
+                              (keyword (str (name table) ".location_id"))]]}
+    where (assoc :where where)))
+
+(defn location-labels-sql
+  [{:keys [now]}]
+  (let [now (or now (java.time.LocalDateTime/now))]
+    {:select [[:label :label]]
+     :from [[{:union-all
+              [(label-branch :users [:is :users.deleted_at nil])
+               (label-branch :groups nil)
+               (label-branch :events
+                             [:and
+                              [:is-not :events.hidden true]
+                              [:<= :events.publish_at now]
+                              [:> [:coalesce :events.end_time :events.start_time] now]
+                              [:is-distinct-from :events.type [:inline "online"]]])]}
+             :labels]]
+     :where [:<> :label [:inline ""]]
+     :group-by [:label]
+     :order-by [[[:lower :label] :asc] [:label :asc]]}))
+
 ;; shortcut: every candidate comes back and is ranked in memory, so a broad
 ;; query scans the whole table; add a cap or a ranked index if these outgrow it.
 (defn candidates-sql
@@ -291,7 +317,11 @@
   (candidates [_ command]
     (->> (candidates-sql command)
          (db/query db-access)
-         (map row->hit))))
+         (map row->hit)))
+  (location-labels [_ command]
+    (->> (location-labels-sql command)
+         (db/query db-access)
+         (map #(-> % (update-keys without-namespace) :label)))))
 
 (defn new-db-search-repository
   [db-access]

@@ -55,7 +55,7 @@
   [(user-hit 1 "Ada")
    (group-hit 2 "Builders")
    (event-hit 3 "Bitcoin Meetup")
-   (event-hit 4 "Remote Clinic" :format "online" :location-label "Online")])
+   (event-hit 4 "Remote Clinic" :format "online" :location-label nil)])
 
 (defn- stub-deps
   [& {:as extra}]
@@ -240,10 +240,162 @@
     (doseq [gone ["Date range" "Near me" "IP Geolocation by DB-IP" "period" "geo" "radius"]]
       (is (not (str/includes? html gone)) gone))))
 
-(deftest connect-page-does-not-ship-the-filter-and-globe-tickets
+(deftest connect-page-ships-the-filters-and-sorts-but-not-the-globe
   (let [html (body (stub-deps) (mock/request :get "/connect"))]
-    (doseq [gone ["Event Format" "All Locations" "3D Globe" "Sort:" "Relevance"]]
+    (doseq [present ["Event Format" "All Locations" "Sort:" "Relevance"]]
+      (is (str/includes? html present) present))
+    (is (not (str/includes? html "3D Globe")))))
+
+(deftest connect-page-has-event-format-segments
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "aria-label=\"Event format\""))
+    (is (str/includes? html "$eventFormat = &apos;all&apos;"))
+    (is (str/includes? html "$eventFormat = &apos;live&apos;"))
+    (is (str/includes? html "$eventFormat = &apos;online&apos;"))
+    (is (str/includes? html "$offset = 0; @get(&apos;/connect?patch-mode=inner&apos;)"))))
+
+(deftest connect-page-has-the-four-sorts-with-relevance-default
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "id=\"connect-sort\""))
+    (is (str/includes? html "aria-label=\"Sort results\""))
+    (is (str/includes? html ">Sort:<"))
+    (doseq [label ["Relevance" "Time" "Location" "Popularity"]]
+      (is (str/includes? html (str ">" label "<")) label))
+    (is (re-find #"<option selected=\"selected\" value=\"relevance\">Relevance</option>"
+                 html))))
+
+(deftest connect-page-fills-the-location-select-with-the-listable-labels
+  (let [deps (stub-deps
+              :search-repo
+              (memory/new-memory-search-repository
+               [(user-hit 1 "Ada" :location-label "Zurich, CH")
+                (group-hit 2 "Builders" :location-label "Austin, TX")
+                (event-hit 3 "Austin Event" :location-label "Austin, TX")
+                (user-hit 4 "Gone" :deleted? true :location-label "Berlin, DE")
+                (event-hit 5 "Hidden" :hidden? true :location-label "Tokyo, JP")
+                (event-hit 6 "Draft" :publish-at (jt/plus fixed-now (jt/days 1))
+                           :location-label "Paris, FR")
+                (event-hit 7 "Remote" :format "online" :location-label "Online")]))
+        html (body deps (mock/request :get "/connect"))]
+    (is (str/includes? html "id=\"connect-location\""))
+    (is (str/includes? html "<option value=\"\">All Locations</option>"))
+    (is (str/includes? html "<option value=\"Austin, TX\">Austin, TX</option>"))
+    (is (str/includes? html "<option value=\"Zurich, CH\">Zurich, CH</option>"))
+    (is (< (str/index-of html "<option value=\"Austin, TX\"")
+           (str/index-of html "<option value=\"Zurich, CH\"")))
+    (doseq [gone ["Berlin, DE" "Tokyo, JP" "Paris, FR" "value=\"Online\""]]
       (is (not (str/includes? html gone)) gone))))
+
+(deftest connect-datastar-does-not-refill-the-location-select
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:locationLabel "Zurich, CH"}))]
+      (is (not-any? #(str/includes? (:html %) "connect-location")
+                    (sent-html resp))))))
+
+(deftest connect-datastar-filters-events-by-format
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:eventFormat "online"}))
+          hits-html (patch resp "#connect-hits")]
+      (is (str/includes? hits-html "Remote Clinic"))
+      (is (not (str/includes? hits-html "Bitcoin Meetup")))
+      (is (str/includes? hits-html "Ada"))
+      (is (str/includes? hits-html "Builders")))))
+
+(deftest connect-datastar-filters-by-location-label
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:locationLabel "Zurich, CH"}))
+          hits-html (patch resp "#connect-hits")]
+      (is (str/includes? hits-html "Ada"))
+      (is (not (str/includes? hits-html "Builders")))
+      (is (not (str/includes? hits-html "Bitcoin Meetup"))))))
+
+(deftest connect-datastar-combines-the-filters
+  (let [deps (stub-deps
+              :search-repo
+              (memory/new-memory-search-repository
+               [(user-hit 1 "Ada" :location-label "Zurich, CH")
+                (event-hit 2 "Zurich Live" :location-label "Zurich, CH")
+                (event-hit 3 "Zurich Online" :format "online"
+                           :location-label "Zurich, CH")
+                (event-hit 4 "Austin Online" :format "online"
+                           :location-label "Austin, TX")]))]
+    (with-redefs [sse/with-sse capture-sse]
+      (let [resp (call deps (datastar-req {:query "online"
+                                           :eventFormat "online"
+                                           :locationLabel "Zurich, CH"}))
+            hits-html (patch resp "#connect-hits")]
+        (is (str/includes? hits-html "Zurich Online"))
+        (is (not (str/includes? hits-html "Zurich Live")))
+        (is (not (str/includes? hits-html "Austin Online")))
+        (is (not (str/includes? hits-html "Ada")))))))
+
+(deftest connect-datastar-counts-follow-the-filters
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:eventFormat "online"}))]
+      (is (= "3 Hits" (patch resp "#connect-count")))
+      (is (= "1" (patch resp "#connect-count-user")))
+      (is (= "1" (patch resp "#connect-count-group")))
+      (is (= "1" (patch resp "#connect-count-event"))))
+    (let [resp (call (stub-deps) (datastar-req {:locationLabel "Zurich, CH"
+                                                :eventFormat "online"}))]
+      (is (= "1 Hit" (patch resp "#connect-count")))
+      (is (= "1" (patch resp "#connect-count-user")))
+      (is (= "0" (patch resp "#connect-count-group")))
+      (is (= "0" (patch resp "#connect-count-event"))))))
+
+(deftest connect-datastar-sorts-by-relevance
+  (let [hits [(user-hit 1 "Ada" :description "Bitcoin talk" :activity-at 9)
+              (group-hit 2 "Weekly Notes" :description "Bitcoin news" :activity-at 5)
+              (event-hit 3 "Bitcoin Meetup" :activity-at 1)]
+        deps (stub-deps :search-repo (memory/new-memory-search-repository hits))]
+    (with-redefs [sse/with-sse capture-sse]
+      (let [html (patch (call deps (datastar-req {:query "bitcoin"})) "#connect-hits")]
+        (is (apply < (map #(str/index-of html %)
+                          ["Bitcoin Meetup" "Ada" "Weekly Notes"]))
+            "a title match first, then body matches by activity"))
+      (let [html (patch (call deps (datastar-req {})) "#connect-hits")]
+        (is (apply < (map #(str/index-of html %)
+                          ["Ada" "Weekly Notes" "Bitcoin Meetup"]))
+            "without a search text it is most recent activity")))))
+
+(deftest connect-datastar-applies-each-sort
+  (let [hits [(user-hit 1 "Old User" :created-at (jt/local-date-time 2024 1 1 0 0)
+                        :activity-at 9 :location-label "Zurich, CH")
+              (group-hit 2 "New Group" :created-at (jt/local-date-time 2025 1 1 0 0)
+                         :activity-at 8 :location-label "Austin, TX" :members 3)
+              (event-hit 3 "Later Event" :start-time (jt/local-date-time 2026 12 20 19 0)
+                         :activity-at 1 :location-label "Zurich, CH" :going 4)
+              (event-hit 4 "Sooner Event" :start-time (jt/local-date-time 2026 12 10 19 0)
+                         :activity-at 2 :location-label "Austin, TX" :going 9)]
+        deps (stub-deps :search-repo (memory/new-memory-search-repository hits))
+        assert-order (fn [signals expected]
+                       (with-redefs [sse/with-sse capture-sse]
+                         (let [html (patch (call deps (datastar-req signals))
+                                           "#connect-hits")]
+                           (is (apply < (map #(str/index-of html %) expected))
+                               (str "wrong order for " signals)))))]
+    (assert-order {:sort "time"}
+                  ["Sooner Event" "Later Event" "New Group" "Old User"])
+    (assert-order {:sort "location"}
+                  ["New Group" "Sooner Event" "Later Event" "Old User"])
+    (assert-order {:sort "popularity"}
+                  ["Sooner Event" "Later Event" "New Group" "Old User"]))
+  (with-redefs [sse/with-sse capture-sse]
+    (let [html (patch (call (stub-deps) (datastar-req {:sort "relevance"
+                                                       :query "meetup"}))
+                      "#connect-hits")]
+      (is (str/includes? html "Bitcoin Meetup")))))
+
+(deftest connect-datastar-counts-ignore-the-type-selection-with-filters
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:eventFormat "online"
+                                                :user false
+                                                :group false
+                                                :event true}))]
+      (is (= "1 Hit" (patch resp "#connect-count")))
+      (is (= "1" (patch resp "#connect-count-user")))
+      (is (= "1" (patch resp "#connect-count-group")))
+      (is (= "1" (patch resp "#connect-count-event"))))))
 
 (deftest connect-page-has-infinite-scroll-that-appends
   (let [html (body (stub-deps) (mock/request :get "/connect"))]

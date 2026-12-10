@@ -98,4 +98,13 @@
              (filter #(matches-query? % query))
              (filter #(matches-format? % event-format))
              (filter #(matches-location-label? % location-label))
-             (map #(if q (annotate % q) %)))))))
+             (map #(if q (annotate % q) %)))))
+    (location-labels [_ {:keys [now]}]
+      (->> hits
+           (filter #(listable? % (or now (jt/local-date-time))))
+           (remove #(and (= :event (:type %)) (= "online" (:format %))))
+           (keep :location-label)
+           (remove str/blank?)
+           distinct
+           (sort-by (juxt str/lower-case identity))
+           vec))))

@@ -144,6 +144,14 @@
     (is (re-find #"event_rsvps" sql))
     (is (re-find #"(?i)sum\(1 \+ rs\.companions\)" sql))))
 
+(deftest event-format-and-location-predicates
+  (let [event-sql (formatted {:event-format :online})
+        location-sql (formatted {:location-label "Zurich, CH"})]
+    (is (= 1 (count (re-seq #"events\.type = \?" event-sql))))
+    (is (not (re-find #"users.type" event-sql)))
+    (is (not (re-find #"groups.type" event-sql)))
+    (is (= 3 (count (re-seq #"END = \?" location-sql))))))
+
 (deftest no-geo-or-date-range-predicates
   (let [sql (formatted {:query "bitcoin" :from (java.time.LocalDateTime/of 2026 1 1 0 0)
                         :to (java.time.LocalDateTime/of 2027 1 1 0 0)
@@ -175,6 +183,36 @@
              :typo_match true}
         hit (first (repo/candidates (db-repo/new-db-search-repository (fake-db [row])) {:query "rustaceons"}))]
     (is (= :title-fuzzy (:match hit)))))
+
+(deftest location-labels-query-uses-the-listable-hits-in-alphabetical-order
+  (let [sql (first (sql/format (db-repo/location-labels-sql
+                                {:now (java.time.LocalDateTime/of 2026 12 8 12 0)})))]
+    (is (re-find #"(?i)union all" sql))
+    (is (re-find #"FROM users" sql))
+    (is (re-find #"FROM groups" sql))
+    (is (re-find #"FROM events" sql))
+    (is (re-find #"users.deleted_at IS NULL" sql))
+    (is (re-find #"events.hidden IS NOT TRUE" sql))
+    (is (re-find #"events.publish_at <=" sql))
+    (is (re-find #"COALESCE\(events.end_time, events.start_time\) >" sql))
+    (is (re-find #"events.type IS DISTINCT FROM 'online'" sql))
+    (is (re-find #"GROUP BY label" sql))
+    (is (re-find #"ORDER BY LOWER\(label\) ASC, label ASC" sql))
+    (is (not (re-find #"posts" sql)))))
+
+(deftest location-labels-maps-the-query-rows
+  (let [repository (db-repo/new-db-search-repository
+                    (fake-db [{:label "Austin, TX"} {:label "Zurich, CH"}]))]
+    (is (= ["Austin, TX" "Zurich, CH"]
+           (repo/location-labels repository {})))))
+
+(deftest candidate-sql-carries-the-columns-the-sorts-need
+  (let [sql (formatted {})]
+    (doseq [column ["activity_at" "created_at" "start_time" "location_label"
+                    "members" "going"]]
+      (is (re-find (re-pattern column) sql) column))
+    (is (not (re-find #"(?i)order by" sql))
+        "the use case ranks every candidate after the query")))
 
 (deftest maps-title-match-to-a-hit
   (let [row {:id #uuid "01900000-0000-7000-8000-000000000003"
