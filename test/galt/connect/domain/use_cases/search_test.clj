@@ -8,6 +8,16 @@
 (def ^:private now
   (jt/local-date-time 2026 12 8 12 0))
 
+(defn- user-hit
+  [id title & {:as extra}]
+  (merge {:type :user
+          :id id
+          :title title
+          :description "Engineer"
+          :activity-at id
+          :location-label "Zurich, CH"}
+         extra))
+
 (defn- event-hit
   [id title & {:as extra}]
   (merge {:type :event
@@ -329,3 +339,54 @@
     (is (= ["Bitcoin 2" "Bitcoin 1"] (map :title (:hits result))))
     (is (= 12 (:total result)))
     (is (= {:user 0 :group 0 :event 12} (:counts result)))))
+
+(defn- located
+  [hit lat lng]
+  (assoc hit :location-latitude lat :location-longitude lng))
+
+(deftest the-globe-gets-every-located-hit-not-only-the-loaded-page
+  (let [hits (mapv #(located (event-hit % (str "Event " %) :activity-at %)
+                              (+ 10 (/ % 10)) (+ 20 (/ % 10)))
+                   (range 1 16))
+        result (second (run-search {:hits hits :command {:limit 10 :offset 0}}))]
+    (is (= 10 (count (:hits result))))
+    (is (= 15 (count (get-in result [:globe :hits]))))
+    (is (= 15 (get-in result [:globe :mapped])))
+    (is (= 0 (get-in result [:globe :unmapped])))))
+
+(deftest the-globe-leaves-out-hits-without-a-location
+  (let [hits [(located (user-hit 1 "Ada") 47.37 8.54)
+              (user-hit 2 "No Place")
+              (located (event-hit 3 "Salon") 30.26 -97.74)]
+        result (second (run-search {:hits hits :command {}}))]
+    (is (= [3 1] (map :id (get-in result [:globe :hits]))))
+    (is (= 2 (get-in result [:globe :mapped])))
+    (is (= 1 (get-in result [:globe :unmapped])))))
+
+(deftest the-globe-follows-the-filters-and-the-sort
+  (let [hits [(located (user-hit 1 "Ada" :location-label "Zurich, CH") 47.37 8.54)
+              (located (event-hit 2 "Zurich Live" :location-label "Zurich, CH"
+                                  :start-time (jt/plus now (jt/days 1)))
+                       47.38 8.55)
+              (located (event-hit 3 "Zurich Online" :format "online"
+                                  :location-label "Zurich, CH") 47.39 8.56)
+              (located (event-hit 4 "Austin Online" :format "online"
+                                  :location-label "Austin, TX") 30.26 -97.74)]
+        result (second (run-search
+                        {:hits hits
+                         :command {:types #{:event}
+                                   :event-format :online
+                                   :location-label "Zurich, CH"
+                                   :limit 1}}))]
+    (is (= [3] (map :id (:hits result))))
+    (is (= [3] (map :id (get-in result [:globe :hits]))))
+    (is (= 1 (get-in result [:globe :mapped])))
+    (is (= 0 (get-in result [:globe :unmapped])))))
+
+(deftest the-globe-keeps-the-same-order-as-the-list
+  (let [hits [(located (event-hit 1 "Later Event"
+                                  :start-time (jt/plus now (jt/days 5))) 10 20)
+              (located (event-hit 2 "Sooner Event"
+                                  :start-time (jt/plus now (jt/days 1))) 11 21)]
+        result (second (run-search {:hits hits :command {:sort :time}}))]
+    (is (= [2 1] (map :id (get-in result [:globe :hits]))))))

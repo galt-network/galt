@@ -26,6 +26,8 @@
                :activity_at ts
                :created_at ts
                :location_label "Zurich, CH"
+               :location_latitude (bigdec "47.3769")
+               :location_longitude (bigdec "8.5417")
                :image_key "public/ada.png"}]
         hits (repo/candidates (db-repo/new-db-search-repository (fake-db rows)) {})]
     (is (= 1 (count hits)))
@@ -34,8 +36,11 @@
             :title "Ada"
             :description "Engineer"
             :location-label "Zurich, CH"
+            :location-latitude 47.3769
+            :location-longitude 8.5417
             :image-key "public/ada.png"}
-           (select-keys (first hits) [:type :id :title :description :location-label :image-key])))
+           (select-keys (first hits) [:type :id :title :description :location-label
+                                      :location-latitude :location-longitude :image-key])))
     (is (= (.toLocalDateTime ts) (:activity-at (first hits))))
     (is (= (.toLocalDateTime ts) (:created-at (first hits))))
     (is (nil? (:snippet (first hits))))))
@@ -209,10 +214,25 @@
 (deftest candidate-sql-carries-the-columns-the-sorts-need
   (let [sql (formatted {})]
     (doseq [column ["activity_at" "created_at" "start_time" "location_label"
+                    "locations.latitude" "locations.longitude"
                     "members" "going"]]
       (is (re-find (re-pattern column) sql) column))
     (is (not (re-find #"(?i)order by" sql))
         "the use case ranks every candidate after the query")))
+
+(deftest a-hit-without-a-location-has-no-coordinates
+  (let [row {:id #uuid "01900000-0000-7000-8000-000000000005"
+             :type "event"
+             :title "Remote"
+             :description "Online"
+             :activity_at (java.sql.Timestamp/valueOf "2026-01-02 15:00:00")
+             :location_label nil
+             :location_latitude nil
+             :location_longitude nil}
+        hit (first (repo/candidates (db-repo/new-db-search-repository (fake-db [row]))
+                                    {:types #{:event}}))]
+    (is (nil? (:location-latitude hit)))
+    (is (nil? (:location-longitude hit)))))
 
 (deftest maps-title-match-to-a-hit
   (let [row {:id #uuid "01900000-0000-7000-8000-000000000003"

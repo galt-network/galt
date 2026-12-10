@@ -10,6 +10,10 @@
 
 (def ^:private type-flags [:user :group :event])
 
+(def ^:private head-tags
+  [[:script {:src "/assets/js/galt-globe-cluster.js"}]
+   [:script {:src "/assets/js/galt-maps.js"}]])
+
 (defn- types-from-signals
   [signals]
   (when (some #(contains? signals %) type-flags)
@@ -71,7 +75,16 @@
   (doseq [t type-flags]
     (send! :html (str (get (:counts presentation-data) t 0))
            {:selector (str "#connect-count-" (name t))
-            :patch-mode "inner"})))
+            :patch-mode "inner"}))
+  (send! :html (presentation/globe-data
+                (presentation/globe-points (get-in presentation-data [:globe :hits])))
+         {:selector "#connect-globe-data"
+          :patch-mode "outer"})
+  (send! :html (presentation/globe-count
+                (get-in presentation-data [:globe :mapped] 0)
+                (get-in presentation-data [:globe :unmapped] 0))
+         {:selector "#connect-globe-count"
+          :patch-mode "inner"}))
 
 (defn show-connect
   [{:keys [render layout] :as deps} req]
@@ -80,8 +93,9 @@
                        (get-in req [:params :patch-mode])
                        "append")
         [_status presentation-data] (search/search deps command)
-        presentation-data (update presentation-data :hits
-                                  #(mapv (partial with-links deps) %))
+        presentation-data (-> presentation-data
+                              (update :hits #(mapv (partial with-links deps) %))
+                              (update-in [:globe :hits] #(mapv (partial with-links deps) %)))
         labels (when-not (datastar-request? req)
                  (:labels (second (search/location-labels deps))))]
     (if (datastar-request? req)
@@ -91,15 +105,16 @@
           (send! :signals {:offset (+ (:offset command) (:limit command))
                            :limit (:limit command)})))
       {:status http-status/ok
-       :body (-> (assoc presentation-data
-                        :query (:query command)
-                        :types (:types command)
-                        :event-format (:event-format command)
-                        :location-label (:location-label command)
-                        :sort (:sort command)
-                        :labels labels
-                        :limit (:limit command)
-                        :next-offset (+ (:offset command) (:limit command)))
-                 presentation/present
-                 layout
-                 render)})))
+       :body (-> {:content (presentation/present
+                            (assoc presentation-data
+                                   :query (:query command)
+                                   :types (:types command)
+                                   :event-format (:event-format command)
+                                   :location-label (:location-label command)
+                                   :sort (:sort command)
+                                   :labels labels
+                                   :limit (:limit command)
+                                   :next-offset (+ (:offset command) (:limit command))))
+                   :head-tags head-tags}
+              layout
+              render)})))

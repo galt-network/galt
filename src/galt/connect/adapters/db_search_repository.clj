@@ -41,6 +41,8 @@
              :hidden? (boolean (:hidden row))
              :format (:format row)
              :location-label (:location_label row)
+             :location-latitude (some-> (:location_latitude row) double)
+             :location-longitude (some-> (:location_longitude row) double)
              :image-key (:image_key row)
              :members (some-> (:members row) long)
              :going (some-> (:going row) long)}
@@ -162,6 +164,8 @@
                       [:users.created_at :created_at]
                       [:users.avatar :image_key]
                       [(location-label-expr) :location_label]
+                      [:locations.latitude :location_latitude]
+                      [:locations.longitude :location_longitude]
                       [nil-ts :start_time]
                       [nil-ts :end_time]
                       [nil-ts :publish_at]
@@ -200,6 +204,8 @@
                       [:groups.created_at :created_at]
                       [:groups.avatar :image_key]
                       [(location-label-expr) :location_label]
+                      [:locations.latitude :location_latitude]
+                      [:locations.longitude :location_longitude]
                       [nil-ts :start_time]
                       [nil-ts :end_time]
                       [nil-ts :publish_at]
@@ -248,6 +254,8 @@
                       [:events.created_at :created_at]
                       [:events.picture :image_key]
                       [(location-label-expr) :location_label]
+                      [:locations.latitude :location_latitude]
+                      [:locations.longitude :location_longitude]
                       [:events.start_time :start_time]
                       [:events.end_time :end_time]
                       [:events.publish_at :publish_at]

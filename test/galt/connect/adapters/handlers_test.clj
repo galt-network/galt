@@ -1,5 +1,6 @@
 (ns galt.connect.adapters.handlers-test
   (:require
+    [charred.api :as charred]
     [clojure.string :as str]
     [clojure.test :refer [deftest is]]
     [galt.connect.adapters.handlers :as handlers]
@@ -21,6 +22,8 @@
           :description "Engineer"
           :activity-at id
           :location-label "Zurich, CH"
+          :location-latitude 47.3769
+          :location-longitude 8.5417
           :created-at (jt/local-date-time 2024 1 5 9 0)}
          extra))
 
@@ -32,6 +35,8 @@
           :description "A local circle"
           :activity-at id
           :location-label "Austin, TX"
+          :location-latitude 30.2672
+          :location-longitude -97.7431
           :created-at (jt/local-date-time 2024 2 10 9 0)
           :members 3}
          extra))
@@ -44,6 +49,8 @@
           :description "Monthly gathering"
           :activity-at id
           :location-label "Austin, TX"
+          :location-latitude 30.2672
+          :location-longitude -97.7431
           :publish-at (jt/minus fixed-now (jt/days 2))
           :start-time (jt/local-date-time 2026 12 14 19 0)
           :end-time nil
@@ -55,12 +62,13 @@
   [(user-hit 1 "Ada")
    (group-hit 2 "Builders")
    (event-hit 3 "Bitcoin Meetup")
-   (event-hit 4 "Remote Clinic" :format "online" :location-label nil)])
+   (event-hit 4 "Remote Clinic" :format "online" :location-label nil
+              :location-latitude nil :location-longitude nil)])
 
 (defn- stub-deps
   [& {:as extra}]
   (merge {:render web-helpers/render-html
-          :layout identity
+          :layout :content
           :link-for-route (fn [route {:keys [id]}]
                             (case route
                               :users/by-id (str "/users/" id)
@@ -109,6 +117,23 @@
 (defn- patch
   [resp selector]
   (:html (first (filter #(= selector (get-in % [:opts :selector])) (sent-html resp)))))
+
+(defn- unescape-html
+  [value]
+  (-> value
+      (str/replace "&quot;" "\"")
+      (str/replace "&#39;" "'")
+      (str/replace "&lt;" "<")
+      (str/replace "&gt;" ">")
+      (str/replace "&amp;" "&")))
+
+(defn- globe-points
+  [html]
+  (some-> (re-find #" data-points=\"([^\"]*)\"" html)
+          second
+          unescape-html
+          charred/read-json
+          (->> (map #(update-keys % keyword)))))
 
 (deftest connect-page-returns-ok
   (is (= 200 (:status (call (stub-deps) (mock/request :get "/connect"))))))
@@ -173,11 +198,14 @@
     (is (not (str/includes? html ">Event • Live<")))))
 
 (deftest connect-row-without-a-picture-shows-a-neutral-type-icon
-  (let [html (body (stub-deps) (mock/request :get "/connect"))]
-    (is (str/includes? html ">person<"))
-    (is (str/includes? html ">groups<"))
-    (is (str/includes? html ">event<"))
-    (is (not (str/includes? html "<img")))))
+  (let [html (body (stub-deps) (mock/request :get "/connect"))
+        start (str/index-of html "id=\"connect-hits\"")
+        end (str/index-of html "id=\"connect-globe-view\"")
+        rows (when (and start end) (subs html start end))]
+    (is (str/includes? rows ">person<"))
+    (is (str/includes? rows ">groups<"))
+    (is (str/includes? rows ">event<"))
+    (is (not (str/includes? rows "<img")))))
 
 (deftest connect-page-shows-the-exact-total-and-type-counts
   (let [html (body (stub-deps) (mock/request :get "/connect"))]
@@ -240,11 +268,124 @@
     (doseq [gone ["Date range" "Near me" "IP Geolocation by DB-IP" "period" "geo" "radius"]]
       (is (not (str/includes? html gone)) gone))))
 
-(deftest connect-page-ships-the-filters-and-sorts-but-not-the-globe
+(deftest connect-page-ships-the-filters-sorts-and-globe-toggle
   (let [html (body (stub-deps) (mock/request :get "/connect"))]
     (doseq [present ["Event Format" "All Locations" "Sort:" "Relevance"]]
       (is (str/includes? html present) present))
-    (is (not (str/includes? html "3D Globe")))))
+    (is (str/includes? html "aria-label=\"Visualization mode\""))
+    (is (str/includes? html ">List<"))
+    (is (str/includes? html ">3D Globe<"))
+    (let [globe-button (re-find #"<button[^>]*data-globe-option=\"true\"[^>]*>" html)
+          sort-wrapper (re-find #"<div[^>]*id=\"connect-sort-wrapper\"[^>]*>" html)]
+      (is (some? globe-button))
+      (is (str/includes? globe-button "hidden"))
+      (is (str/includes? sort-wrapper "data-class:hidden=\"$viewMode === &apos;globe&apos;\"")))
+    (is (str/includes? html "id=\"connect-globe-view\""))
+    (is (str/includes? html "3D Network Globe • Click pin to inspect"))
+    (is (str/includes? html "id=\"connect-globe-canvas\""))
+    (is (str/includes? html "window.GaltMaps.initConnectGlobe(el)"))
+    (is (str/includes? html "window.GaltMaps.setConnectPoints(el)"))))
+
+(deftest connect-page-adds-the-globe-scripts-to-the-head
+  (let [model (atom nil)
+        deps (stub-deps :layout (fn [m] (reset! model m) (:content m)))]
+    (body deps (mock/request :get "/connect"))
+    (let [sources (map second (filter #(= :script (first %)) (:head-tags @model)))]
+      (is (= ["/assets/js/galt-globe-cluster.js" "/assets/js/galt-maps.js"]
+             (map #(get % :src) sources))))))
+
+(deftest connect-globe-script-gates-the-option-on-webgl
+  (let [script (slurp "resources/public/js/galt-maps.js")]
+    (is (str/includes? script "data-globe-option"))
+    (is (str/includes? script "hasWebGL"))
+    (is (str/includes? script "setConnectPoints"))
+    (is (str/includes? script "GaltGlobeCluster"))
+    (is (str/includes? script "htmlElementsData"))
+    (is (str/includes? script "htmlElement"))
+    (is (str/includes? script "createElement(\"button\")"))
+    (is (str/includes? script "sr-only"))
+    (is (str/includes? script "MutationObserver"))))
+
+(deftest connect-globe-receives-every-located-hit-from-every-page
+  (let [hits (mapv #(user-hit % (str "Mapped " %)) (range 1 16))
+        deps (stub-deps :search-repo (memory/new-memory-search-repository hits))
+        html (body deps (mock/request :get "/connect"))
+        points (globe-points html)]
+    (is (= 10 (count (re-seq #"<h2" html))) "the list still pages")
+    (is (= 15 (count points)))
+    (is (= (set (map #(str "user-" %) (range 1 16)))
+           (set (map :id points))))
+    (is (str/includes? html "15 Mapped • 0 Online / Unpinned"))))
+
+(deftest connect-globe-header-counts-located-and-unlocated-hits
+  (let [deps (stub-deps :search-repo
+                        (memory/new-memory-search-repository
+                         [(user-hit 1 "Ada")
+                          (user-hit 2 "No Place" :location-label nil
+                           :location-latitude nil :location-longitude nil)]))
+        html (body deps (mock/request :get "/connect"))]
+    (is (str/includes? html "1 Mapped • 1 Online / Unpinned"))
+    (is (= ["user-1"] (map :id (globe-points html))))))
+
+(deftest connect-globe-point-carries-the-row-details
+  (let [deps (stub-deps :search-repo
+                        (memory/new-memory-search-repository
+                         [(user-hit 1 "Ada" :image-key "public/ada.png")
+                          (group-hit 2 "Builders" :image-key "public/builders.png")
+                          (event-hit 3 "Bitcoin Meetup" :image-key "public/meetup.png")]))
+        points (globe-points (body deps (mock/request :get "/connect")))
+        by-id (into {} (map (juxt :id identity) points))]
+    (is (= {:id "user-1" :type "user" :lat 47.3769 :lng 8.5417
+            :title "Ada" :location "Zurich, CH" :badge "User" :date "Joined Jan 2024"
+            :size "" :href "/users/1"
+            :image "https://assets.test/public/ada.png"}
+           (get by-id "user-1")))
+    (is (= "Group" (get-in by-id ["group-2" :badge])))
+    (is (= "3 members" (get-in by-id ["group-2" :size])))
+    (is (= "Event • Live" (get-in by-id ["event-3" :badge])))
+    (is (= "Dec 14, 2026 • 19:00" (get-in by-id ["event-3" :date])))
+    (is (= "4 going" (get-in by-id ["event-3" :size])))
+    (is (= "/events/3" (get-in by-id ["event-3" :href])))))
+
+(deftest connect-datastar-refreshes-the-globe-points
+  (let [deps (stub-deps
+              :search-repo
+              (memory/new-memory-search-repository
+               [(user-hit 1 "Ada")
+                (event-hit 2 "Remote Clinic" :format "online"
+                           :location-label "Zurich, CH")
+                (event-hit 3 "Bitcoin Meetup")]))]
+    (with-redefs [sse/with-sse capture-sse]
+      (let [resp (call deps (datastar-req {:eventFormat "online"}))
+            points (globe-points (patch resp "#connect-globe-data"))]
+        (is (= #{"user-1" "event-2"} (set (map :id points))))
+        (is (= "2 Mapped • 0 Online / Unpinned"
+               (patch resp "#connect-globe-count")))))))
+
+(deftest connect-datastar-globe-follows-the-filters
+  (let [deps (stub-deps
+              :search-repo
+              (memory/new-memory-search-repository
+               [(user-hit 1 "Ada" :location-label "Zurich, CH")
+                (group-hit 2 "Builders" :location-label "Austin, TX")
+                (event-hit 3 "Zurich Live" :location-label "Zurich, CH")
+                (event-hit 4 "Zurich Online" :format "online"
+                           :location-label "Zurich, CH")]))]
+    (with-redefs [sse/with-sse capture-sse]
+      (let [resp (call deps (datastar-req {:locationLabel "Zurich, CH"
+                                           :eventFormat "online"}))
+            points (globe-points (patch resp "#connect-globe-data"))]
+        (is (= #{"user-1" "event-4"} (set (map :id points))))
+        (is (= "2 Mapped • 0 Online / Unpinned"
+               (patch resp "#connect-globe-count"))))
+      (let [resp (call deps (datastar-req {:user false :group false :event true}))
+            points (globe-points (patch resp "#connect-globe-data"))]
+        (is (= #{"event-3" "event-4"} (set (map :id points))))
+        (is (= "2 Mapped • 0 Online / Unpinned"
+               (patch resp "#connect-globe-count"))))
+      (let [resp (call deps (datastar-req {:query "Builders"}))
+            points (globe-points (patch resp "#connect-globe-data"))]
+        (is (= ["group-2"] (map :id points)))))))
 
 (deftest connect-page-has-event-format-segments
   (let [html (body (stub-deps) (mock/request :get "/connect"))]
