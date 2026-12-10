@@ -1,6 +1,6 @@
 (ns galt.core.views.components.dropdown-search
   (:require
-    [galt.core.views.datastar-helpers :refer [d*-backend-action]]))
+    [galt.core.views.datastar-helpers :refer [d*-backend-action js-regex]]))
 
 (defn dropdown-search-menu-item
   [name endpoint {:keys [value id extra]}]
@@ -52,6 +52,6 @@
                                       :get
                                       {:action "search" :search-signal-name name :extra-signal-name extra-signal}
                                       {:filter-signals
-                                       {:include (str "/" name  "|" extra-signal "/")}})}]
+                                       {:include (js-regex (str "/" name  "|" extra-signal "/"))}})}]
     [:input {:type "hidden" :name (id-element-name name) :value id :data-bind (id-element-name name)}]]
    (dropdown-search-menu name endpoint (list))])

@@ -24,4 +24,4 @@
  :btcpay-url "http://btcpay.galt.test:49392"
  :galt-webhook-url "http://host.containers.internal:8081/payments/btcpay-webhook"
  :globo-mount-path "/world-map"
- :geoip-mmdb "data/geoip/dbip-city-lite.mmdb"}
+}

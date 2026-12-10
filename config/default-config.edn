@@ -22,4 +22,4 @@
  :db-host "localhost"
  :db-port 5433
  :globo-mount-path "/world-map"
- :geoip-mmdb "data/geoip/dbip-city-lite.mmdb"}
+}

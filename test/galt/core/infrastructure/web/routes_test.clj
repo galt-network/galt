@@ -90,6 +90,7 @@
     :groups/by-id (str "/groups/" (:id params))
     :posts/by-id (str "/posts/" (:id params))
     :events/by-id (str "/events/" (:id params))
+    :events/rsvp (str "/events/" (:id params) "/rsvp")
     (str "/" (name route))))
 
 (defn- shell-deps
@@ -103,15 +104,25 @@
      :with-new-layout web-helpers/with-new-layout
      :find-user-by-id find-user
      :search-repo (reify search-repo/SearchRepository
-                    (candidates [_ _] []))
+                    (candidates [_ _] [])
+                    (location-labels [_ _] []))
      :post-repo (reify pr/PostRepository
                   (list-posts [_ _] []))
-     :event-repo (reify er/EventRepository)
+     :event-repo (reify er/EventRepository
+                   (add-event [_ event] event)
+                   (get-event [_ _] nil)
+                   (update-event [_ _ _] nil)
+                   (delete-event [_ _] nil)
+                   (save-rsvp [_ _] nil)
+                   (cancel-rsvp [_ _ _] nil)
+                   (find-rsvp [_ _ _] nil)
+                   (count-going [_ _] 0)
+                   (list-events [_ _] []))
+     :clock (constantly fixed-now)
      :search-users-use-case (fn [_] [:ok {:users [] :groups {} :locations {}}])
      :list-groups-use-case (fn [_] [:ok {:groups [] :locations {}}])
      :list-events-use-case (fn [_] [:ok []])
-     :link-for-route link-for-route
-     :infer-location (fn [_] nil)}))
+     :link-for-route link-for-route}))
 
 (defn- shell-page
   [path session]
@@ -169,8 +180,15 @@
     (is (str/starts-with? body "<html class=\"dark\" lang=\"en\">"))
     (is (str/includes? body "aria-label=\"Mobile Navigation\""))
     (is (str/includes? body "id=\"connect\""))
+    (is (str/includes? body "Directory Index"))
+    (is (str/includes? body "id=\"connect-search\""))
+    (is (str/includes? body "id=\"connect-count\""))
     (is (str/includes? body "/assets/css/tailwind.css"))
-    (is (not (str/includes? body "bulma.min.css")))))
+    (is (str/includes? body "/assets/js/galt-maps.js"))
+    (is (str/includes? body "/assets/js/galt-globe-cluster.js"))
+    (is (str/includes? body "id=\"connect-globe-view\""))
+    (is (not (str/includes? body "bulma.min.css")))
+    (is (not (str/includes? body "kit.fontawesome.com")))))
 
 (deftest anonymous-avatar-links-to-login
   (let [body (:body (shell-page "/connect" nil))]
@@ -203,14 +221,28 @@
   (some-> (re-find (re-pattern (str attribute-name "=\"([^\"]*)\"")) html)
           second
           (str/replace "&quot;" "\"")
-          (str/replace "&amp;" "&")
-          (str/replace "&#39;" "'")))
+          (str/replace "&#39;" "'")
+          (str/replace "&apos;" "'")
+          (str/replace "&amp;" "&")))
 
 (defn- signals
   [html]
   (some-> (attribute html "data-signals")
           charred/read-json
           clojure.walk/keywordize-keys))
+
+(deftest connect-query-cannot-break-out-of-the-signals-attribute
+  (let [payload "');alert(1);//"
+        {:keys [status body]} (shell-page
+                               (str "/connect?query="
+                                    (java.net.URLEncoder/encode payload "UTF-8"))
+                               nil)
+        signals-attribute (attribute body "data-signals")]
+    (is (= 200 status))
+    (is (some? signals-attribute))
+    (is (not (str/includes? signals-attribute "');alert")))
+    (is (even? (count (filter #{\'} signals-attribute))))
+    (is (= payload (:query (signals body))))))
 
 (defn- landing
   ([]
@@ -298,13 +330,13 @@
     (is (= 200 status))
     (is (= [{:id "city-1" :kind "city" :lat 58.38 :lng 26.72 :label "Tartu"
              :count 3
-             :href "/connect?lat=58.38&lng=26.72&label=Tartu"}
+             :href "/connect?query=Tartu"}
             {:id "city-2" :kind "city" :lat 59.44 :lng 24.75 :label "Tallinn"
              :count 1
-             :href "/connect?lat=59.44&lng=24.75&label=Tallinn"}
+             :href "/connect?query=Tallinn"}
             {:id "country-EE" :kind "city" :lat 58.6 :lng 25.0 :label "Estonia"
              :count 2
-             :href "/connect?lat=58.6&lng=25.0&label=Estonia"}
+             :href "/connect?query=Estonia"}
             {:id (str "event-" event-id) :kind "event"
              :lat 58.37 :lng 26.73 :label "Tartu Salon"
              :href (str "/events/" event-id)}]
@@ -370,7 +402,7 @@
 (def ^:private discovery-map-copy
   {:eyebrow "Connect"
    :headline "Discover allies by place, group, or event"
-   :paragraph "Locations stay strictly at city-level or pseudonymous precision—never exact street addresses. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
+   :paragraph "You choose how precise your location is: a city, a country, or an exact point. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
    :cta "Be the first in your area"
    :card-label "Discovery Map Preview"})
 

@@ -1,22 +1,45 @@
 (ns galt.core.views.datastar-helpers
   (:require
+    [charred.api :as charred]
     [clojure.string :as str]
     [camel-snake-kebab.core :as csk]))
 
+(defrecord JsRegex [pattern])
+
+(defn js-regex
+  "Marks a string to be emitted as a JavaScript regex literal."
+  [pattern]
+  (->JsRegex pattern))
+
+(defn- js-string
+  "JSON-encodes a string for a JavaScript expression. The extra escapes keep the
+  value inert in HTML attributes and safe when a browser evaluates an older
+  JavaScript engine that treats U+2028 and U+2029 as line breaks."
+  [value]
+  (-> (charred/write-json-str value)
+      (str/replace "'" "\\u0027")
+      (str/replace "<" "\\u003c")
+      (str/replace ">" "\\u003e")
+      (str/replace "\u2028" "\\u2028")
+      (str/replace "\u2029" "\\u2029")))
+
 (defn js-literal
-  "Recursively converts clojure map into JavaScript object string with camelCase keys
-  Has special handling for regex expressions within map values
+  "Recursively converts a clojure map into a JavaScript object string with camelCase keys.
+  Strings are JSON-encoded; wrap a regex pattern with js-regex to emit a regex literal.
 
   Example:
-    (js-literal {:filter-signals {:excludeThings \"/files/\"}})
-     ; => \"{filterSignals: {excludeThings: /files/}}\""
+    (js-literal {:filter-signals {:excludeThings (js-regex \"/files/\")}})
+     ; => \"{\\\"filterSignals\\\": {\\\"excludeThings\\\": /files/}}\""
   [x]
   (cond
+    (instance? JsRegex x) (:pattern x)
+
     (map? x)
     (str "{"
          (clojure.string/join ", "
            (for [[k v] x]
-             (str (if (keyword? k) (csk/->camelCase (name k)) (str k)) ": " (js-literal v))))
+             (str (js-string (if (keyword? k) (csk/->camelCase (name k)) (str k)))
+                  ": " (js-literal v))))
          "}")
 
     (sequential? x)
@@ -27,11 +50,7 @@
     (nil? x) "null"
     (number? x) (str x)
     (boolean? x) (if x "true" "false")
-    (string? x)
-    (if (and (.startsWith x "/") (.endsWith x "/"))
-      x  ; Output as regex literal without quotes
-      (str "'" x "'")) ; Single-quote normal strings, for double-quotes use: (pr-str x)
-
+    (string? x) (js-string x)
     :else (pr-str x)))
 
 (defn map->query-params
@@ -63,5 +82,5 @@
 
 (comment
   (d*-backend-action "/end/of/the-world" :post {:windows 95 :name "unknown thing"})
-    (js-literal {:filter-signals {:exclude-things "/files/"}})
-  (d*-backend-action "/geocoding/search-cities" :get {:id "el.value"} {:filter-signals {:exclude "/files/"}}))
+  (js-literal {:filter-signals {:exclude-things (js-regex "/files/")}})
+  (d*-backend-action "/geocoding/search-cities" :get {:id "el.value"} {:filter-signals {:exclude (js-regex "/files/")}}))

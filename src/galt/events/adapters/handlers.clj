@@ -1,34 +1,48 @@
 (ns galt.events.adapters.handlers
   (:require
+   [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.events.adapters.presentation.list-events :as presentation.list-events]
    [galt.events.adapters.presentation.new-event :as presentation.new-event]
    [galt.events.adapters.presentation.show-event :as presentation.show-event]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
+   [galt.events.domain.event :as event-domain]
    [galt.events.domain.event-repository :as er]
+   [galt.groups.adapters.handlers :refer [head-tags-for-maps]]
+   [galt.locations.domain.location-repository :as lr]
    [ring.util.http-status :as http-status]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 
 (defn new-event
-  [{:keys [render layout]} _req]
-  {:status http-status/ok :body (-> {} presentation.new-event/present layout render)})
+  [{:keys [render layout location-repo]} _req]
+  (let [model {:countries (lr/all-countries location-repo)}]
+    {:status http-status/ok
+     :body (-> {:content (presentation.new-event/present model)
+                :head-tags head-tags-for-maps}
+               layout
+               render)}))
 
 (defn create
-  [{:keys [render gen-uuid add-event-use-case event-repo layout]} req]
+  [{:keys [render gen-uuid add-event-use-case event-repo layout asset-key]} req]
   (let [params (get req :params)
         publish-at (th/parse-form-datetime (:publish-at params))
+        location {:name (:location-name params)
+                  :latitude (some-> (:latitude params) parse-double)
+                  :longitude (some-> (:longitude params) parse-double)
+                  :country-code (:country-code params)
+                  :city-id (->int (:city-id params))}
         event (cond-> {:id (gen-uuid)
                        :name (:name params)
                        :description (:description params)
                        :author-id (get-in req [:session :user-id])
                        :start-time (th/parse-form-datetime (:start-time params))
                        :end-time (th/parse-form-datetime (:end-time params))
-                       :location-id (when (seq (:location-id params)) (:location-id params))
+                       :picture (asset-key (:uploaded-url params))
                        :type (:type params)}
                 publish-at (assoc :publish-at publish-at))
-        [_status _result] (add-event-use-case {:event event})
+        [_status _result] (add-event-use-case {:event event :location location})
         events (er/list-events event-repo {})]
     {:status http-status/created :body (-> {:events events} presentation.list-events/present layout render)}))
 
@@ -72,11 +86,92 @@
       {:status http-status/ok
        :body (-> model presentation.list-events/present layout render)})))
 
-(defn show-event
-  [{:keys [layout event-repo render link-for-route]} req]
-  (let [event-id (parse-uuid (get-in req [:path-params :id]))
-        event (er/get-event event-repo event-id)
+(defn- event-page
+  [{:keys [event-repo clock link-for-route layout render]} req event error]
+  (let [event-id (:id event)
+        user-id (get-in req [:session :user-id])
         comments-url (link-for-route :comments {:entity-id event-id :entity-type "events"})
         model {:event event
-               :comment-action (d*-backend-action comments-url :get)}]
-    {:status http-status/ok :body (-> model presentation.show-event/present layout render)}))
+               :comment-action (d*-backend-action comments-url :get)
+               :going-count (er/count-going event-repo event-id)
+               :rsvp (when user-id (er/find-rsvp event-repo event-id user-id))
+               :signed-in? (some? user-id)
+               :ended? (event-domain/ended? event (clock))
+               :rsvp-action (link-for-route :events/rsvp {:id event-id})
+               :error error}]
+    (-> model presentation.show-event/present layout render)))
+
+(defn- error-page
+  [{:keys [content layout render]} message]
+  (-> [:div.notification.is-danger message] content layout render))
+
+(defn- valid-companions
+  [value]
+  (when (or (string? value) (integer? value))
+    (let [companions (->int value)]
+      (when (and (integer? companions)
+                 (<= 0 companions 9))
+        companions))))
+
+(defn- rsvp-event
+  "Finds the Event in the request. Returns [:ok event] or the error response to send."
+  [{:keys [event-repo clock] :as deps} req]
+  (let [event-id (parse-uuid (get-in req [:path-params :id]))
+        event (when event-id (er/get-event event-repo event-id))]
+    (cond
+      (nil? event)
+      [:error {:status http-status/not-found :body (error-page deps "Event not found.")}]
+
+      (event-domain/ended? event (clock))
+      [:error {:status http-status/bad-request
+               :body (event-page deps req event "This Event has ended.")}]
+
+      :else [:ok event])))
+
+(defn- rsvp-redirect
+  [link-for-route event-id]
+  {:status http-status/see-other
+   :headers {"Location" (link-for-route :events/by-id {:id event-id})}})
+
+(defn show-event
+  [{:keys [event-repo] :as deps} req]
+  (let [event-id (parse-uuid (get-in req [:path-params :id]))
+        event (when event-id (er/get-event event-repo event-id))]
+    (if event
+      {:status http-status/ok :body (event-page deps req event nil)}
+      {:status http-status/not-found :body (error-page deps "Event not found.")})))
+
+(defn set-rsvp
+  [{:keys [event-repo link-for-route] :as deps} req]
+  (let [user-id (get-in req [:session :user-id])
+        [status result] (rsvp-event deps req)]
+    (if (= :error status)
+      result
+      (let [event result
+            companions (valid-companions (get-in req [:params :companions]))]
+        (cond
+          (nil? companions)
+          {:status http-status/bad-request
+           :body (event-page deps req event "Companions must be a whole number from 0 to 9.")}
+
+          (= companions (:companions (er/find-rsvp event-repo (:id event) user-id)))
+          (do
+            (er/cancel-rsvp event-repo (:id event) user-id)
+            (rsvp-redirect link-for-route (:id event)))
+
+          :else
+          (do
+            (er/save-rsvp event-repo {:event-id (:id event)
+                                      :user-id user-id
+                                      :companions companions})
+            (rsvp-redirect link-for-route (:id event))))))))
+
+(defn cancel-rsvp
+  [{:keys [event-repo link-for-route] :as deps} req]
+  (let [user-id (get-in req [:session :user-id])
+        [status result] (rsvp-event deps req)]
+    (if (= :error status)
+      result
+      (do
+        (er/cancel-rsvp event-repo (:id result) user-id)
+        (rsvp-redirect link-for-route (:id result))))))
