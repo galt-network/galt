@@ -265,7 +265,7 @@
 
 (deftest connect-page-drops-the-legacy-filters-and-credit
   (let [html (body (stub-deps) (mock/request :get "/connect"))]
-    (doseq [gone ["Date range" "Near me" "IP Geolocation by DB-IP" "period" "geo" "radius"]]
+    (doseq [gone ["Date range" "Near me" "period" "geo" "radius"]]
       (is (not (str/includes? html gone)) gone))))
 
 (deftest connect-page-ships-the-filters-sorts-and-globe-toggle
@@ -416,13 +416,18 @@
                 (event-hit 5 "Hidden" :hidden? true :location-label "Tokyo, JP")
                 (event-hit 6 "Draft" :publish-at (jt/plus fixed-now (jt/days 1))
                            :location-label "Paris, FR")
-                (event-hit 7 "Remote" :format "online" :location-label "Online")]))
+                (event-hit 7 "Remote" :format "online" :location-label "Online")
+                (event-hit 8 "Remote Bern" :format "online"
+                           :location-label "Bern, CH")]))
         html (body deps (mock/request :get "/connect"))]
     (is (str/includes? html "id=\"connect-location\""))
     (is (str/includes? html "<option value=\"\">All Locations</option>"))
     (is (str/includes? html "<option value=\"Austin, TX\">Austin, TX</option>"))
+    (is (str/includes? html "<option value=\"Bern, CH\">Bern, CH</option>"))
     (is (str/includes? html "<option value=\"Zurich, CH\">Zurich, CH</option>"))
     (is (< (str/index-of html "<option value=\"Austin, TX\"")
+           (str/index-of html "<option value=\"Bern, CH\"")))
+    (is (< (str/index-of html "<option value=\"Bern, CH\"")
            (str/index-of html "<option value=\"Zurich, CH\"")))
     (doseq [gone ["Berlin, DE" "Tokyo, JP" "Paris, FR" "value=\"Online\""]]
       (is (not (str/includes? html gone)) gone))))

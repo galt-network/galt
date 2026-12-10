@@ -102,9 +102,9 @@
     (location-labels [_ {:keys [now]}]
       (->> hits
            (filter #(listable? % (or now (jt/local-date-time))))
-           (remove #(and (= :event (:type %)) (= "online" (:format %))))
            (keep :location-label)
            (remove str/blank?)
+           (remove #(= "Online" %))
            distinct
            (sort-by (juxt str/lower-case identity))
            vec))))

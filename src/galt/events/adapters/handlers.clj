@@ -3,7 +3,6 @@
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
-   [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.events.adapters.presentation.list-events :as presentation.list-events]
    [galt.events.adapters.presentation.new-event :as presentation.new-event]
    [galt.events.adapters.presentation.show-event :as presentation.show-event]
@@ -106,11 +105,6 @@
   [{:keys [content layout render]} message]
   (-> [:div.notification.is-danger message] content layout render))
 
-(defn- login-redirect
-  [req]
-  {:status http-status/found
-   :headers {"Location" (add-query-params "/login" {:return_to (or (:uri req) "/")})}})
-
 (defn- valid-companions
   [value]
   (when (or (string? value) (integer? value))
@@ -118,6 +112,26 @@
       (when (and (integer? companions)
                  (<= 0 companions 9))
         companions))))
+
+(defn- rsvp-event
+  "Finds the Event in the request. Returns [:ok event] or the error response to send."
+  [{:keys [event-repo clock] :as deps} req]
+  (let [event-id (parse-uuid (get-in req [:path-params :id]))
+        event (when event-id (er/get-event event-repo event-id))]
+    (cond
+      (nil? event)
+      [:error {:status http-status/not-found :body (error-page deps "Event not found.")}]
+
+      (event-domain/ended? event (clock))
+      [:error {:status http-status/bad-request
+               :body (event-page deps req event "This Event has ended.")}]
+
+      :else [:ok event])))
+
+(defn- rsvp-redirect
+  [link-for-route event-id]
+  {:status http-status/see-other
+   :headers {"Location" (link-for-route :events/by-id {:id event-id})}})
 
 (defn show-event
   [{:keys [event-repo] :as deps} req]
@@ -128,48 +142,36 @@
       {:status http-status/not-found :body (error-page deps "Event not found.")})))
 
 (defn set-rsvp
-  [{:keys [event-repo clock link-for-route] :as deps} req]
-  (if-let [user-id (get-in req [:session :user-id])]
-    (let [event-id (parse-uuid (get-in req [:path-params :id]))
-          event (when event-id (er/get-event event-repo event-id))
-          companions (valid-companions (get-in req [:params :companions]))]
-      (cond
-        (nil? event)
-        {:status http-status/not-found :body (error-page deps "Event not found.")}
+  [{:keys [event-repo link-for-route] :as deps} req]
+  (let [user-id (get-in req [:session :user-id])
+        [status result] (rsvp-event deps req)]
+    (if (= :error status)
+      result
+      (let [event result
+            companions (valid-companions (get-in req [:params :companions]))]
+        (cond
+          (nil? companions)
+          {:status http-status/bad-request
+           :body (event-page deps req event "Companions must be a whole number from 0 to 9.")}
 
-        (event-domain/ended? event (clock))
-        {:status http-status/bad-request
-         :body (event-page deps req event "This Event has ended.")}
+          (= companions (:companions (er/find-rsvp event-repo (:id event) user-id)))
+          (do
+            (er/cancel-rsvp event-repo (:id event) user-id)
+            (rsvp-redirect link-for-route (:id event)))
 
-        (nil? companions)
-        {:status http-status/bad-request
-         :body (event-page deps req event "Companions must be a whole number from 0 to 9.")}
-
-        :else
-        (do
-          (er/save-rsvp event-repo {:event-id event-id
-                                    :user-id user-id
-                                    :companions companions})
-          {:status http-status/see-other
-           :headers {"Location" (link-for-route :events/by-id {:id event-id})}})))
-    (login-redirect req)))
+          :else
+          (do
+            (er/save-rsvp event-repo {:event-id (:id event)
+                                      :user-id user-id
+                                      :companions companions})
+            (rsvp-redirect link-for-route (:id event))))))))
 
 (defn cancel-rsvp
-  [{:keys [event-repo clock link-for-route] :as deps} req]
-  (if-let [user-id (get-in req [:session :user-id])]
-    (let [event-id (parse-uuid (get-in req [:path-params :id]))
-          event (when event-id (er/get-event event-repo event-id))]
-      (cond
-        (nil? event)
-        {:status http-status/not-found :body (error-page deps "Event not found.")}
-
-        (event-domain/ended? event (clock))
-        {:status http-status/bad-request
-         :body (event-page deps req event "This Event has ended.")}
-
-        :else
-        (do
-          (er/cancel-rsvp event-repo event-id user-id)
-          {:status http-status/see-other
-           :headers {"Location" (link-for-route :events/by-id {:id event-id})}})))
-    (login-redirect req)))
+  [{:keys [event-repo link-for-route] :as deps} req]
+  (let [user-id (get-in req [:session :user-id])
+        [status result] (rsvp-event deps req)]
+    (if (= :error status)
+      result
+      (do
+        (er/cancel-rsvp event-repo (:id result) user-id)
+        (rsvp-redirect link-for-route (:id result))))))

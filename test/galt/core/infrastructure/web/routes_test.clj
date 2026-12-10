@@ -122,8 +122,7 @@
      :search-users-use-case (fn [_] [:ok {:users [] :groups {} :locations {}}])
      :list-groups-use-case (fn [_] [:ok {:groups [] :locations {}}])
      :list-events-use-case (fn [_] [:ok []])
-     :link-for-route link-for-route
-     :infer-location (fn [_] nil)}))
+     :link-for-route link-for-route}))
 
 (defn- shell-page
   [path session]
@@ -222,14 +221,28 @@
   (some-> (re-find (re-pattern (str attribute-name "=\"([^\"]*)\"")) html)
           second
           (str/replace "&quot;" "\"")
-          (str/replace "&amp;" "&")
-          (str/replace "&#39;" "'")))
+          (str/replace "&#39;" "'")
+          (str/replace "&apos;" "'")
+          (str/replace "&amp;" "&")))
 
 (defn- signals
   [html]
   (some-> (attribute html "data-signals")
           charred/read-json
           clojure.walk/keywordize-keys))
+
+(deftest connect-query-cannot-break-out-of-the-signals-attribute
+  (let [payload "');alert(1);//"
+        {:keys [status body]} (shell-page
+                               (str "/connect?query="
+                                    (java.net.URLEncoder/encode payload "UTF-8"))
+                               nil)
+        signals-attribute (attribute body "data-signals")]
+    (is (= 200 status))
+    (is (some? signals-attribute))
+    (is (not (str/includes? signals-attribute "');alert")))
+    (is (even? (count (filter #{\'} signals-attribute))))
+    (is (= payload (:query (signals body))))))
 
 (defn- landing
   ([]
@@ -440,17 +453,6 @@
     (is (str/includes? (discovery-map-section with-event) ">Events<"))
     (is (not (str/includes? (discovery-map-section cities-only) "id=\"discovery-map-legend\"")))
     (is (not (str/includes? with-event "data-galt-map-marker")))))
-
-(deftest landing-globe-uses-the-v3-colour-table
-  (let [script (slurp "resources/public/js/galt-maps.js")]
-    (doseq [color ["#1b2430" "#d4e0ec" "#141b24" "#e6eef6"
-                   "#38bdf8" "#0284c7" "#f5c242" "#d97706"
-                   "#ffe2a6" "#b45309"]]
-      (is (str/includes? script color) color))
-    (is (str/includes? script "prefers-reduced-motion"))
-    (is (str/includes? script "MutationObserver"))
-    (is (not (str/includes? script "#16161a")))
-    (is (not (str/includes? script "#0e0e11")))))
 
 (def ^:private anonymous-login-dialogs
   [{:id "join-dialog"

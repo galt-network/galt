@@ -24,12 +24,6 @@
     [:div.control
      [:button.button.is-primary "I'm going"]]]])
 
-(defn- cancel-form
-  [model]
-  [:form {:method "POST" :action (:rsvp-action model)}
-   [:input {:type "hidden" :name "_method" :value "DELETE"}]
-   [:button.button.is-danger "Cancel RSVP"]])
-
 (defn- rsvp
   [model]
   [:div.box
@@ -37,10 +31,7 @@
    (when (:error model)
      [:div.notification.is-danger (:error model)])
    (when (and (:signed-in? model) (not (:ended? model)))
-     [:div
-      (rsvp-form model)
-      (when (:rsvp model)
-        (cancel-form model))])])
+     (rsvp-form model))])
 
 (defn present
   [{:keys [event comment-action] :as model}]

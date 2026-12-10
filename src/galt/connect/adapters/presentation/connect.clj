@@ -104,6 +104,8 @@
   (charred/write-json-str points))
 
 (defn globe-count
+  "The spec fixes this copy (\"N Mapped • M Online / Unpinned\"); \"Online\" here
+  is deliberate spec wording, not the glossary's User-only term."
   [mapped unmapped]
   (str mapped " Mapped • " unmapped " Online / Unpinned"))
 
@@ -200,7 +202,7 @@
     [:span {:id "connect-globe-count"
             :class ["font-label" "text-label-sm" "text-secondary"]}
      (globe-count mapped unmapped)]]
-   [:div {:class ["relative" "w-full" "h-[360px]" "sm:h-[460px]"
+   [:div {:class ["relative" "w-full" "h-90" "sm:h-[460px]"
                   "bg-surface-container-lowest" "overflow-hidden"]}
     [:div {:id "connect-globe-canvas"
            :class ["w-full" "h-full"]
@@ -237,12 +239,11 @@
   (let [size (size-label hit)
         date (date-label hit)]
     [:a {:href href
-         :class ["group" "relative" "flex" "items-stretch" "rounded-xl"
-                 "bg-surface-container-low" "border" "border-border"
-                 "hover:border-primary/50" "overflow-hidden" "transition-all"
-                 "cursor-pointer" "min-h-[104px]"]}
+         :class ["group" "relative" "flex" "items-stretch" "min-h-26" "overflow-hidden"
+                 "rounded-xl" "bg-surface-container-low" "border" "border-border"
+                 "transition-all" "cursor-pointer" "hover:border-primary/50"]}
      (picture hit)
-     [:div {:class ["relative" "z-10" "flex-1" "min-w-0" "pl-[76px]" "sm:pl-[100px]"
+     [:div {:class ["relative" "z-10" "flex-1" "min-w-0" "pl-19" "sm:pl-25"
                     "pr-3" "sm:pr-4" "py-3" "sm:py-3.5" "flex" "flex-col"
                     "justify-between" "gap-1.5"]}
       [:div {:class ["flex" "items-center" "justify-between" "gap-2" "min-h-[22px]"]}

@@ -4,6 +4,7 @@
    [galt.connect.domain.search-repository :as repo]
    [galt.core.adapters.db-access :as db]
    [galt.core.adapters.db-result-transformations :refer [->local-date-time without-namespace]]
+   [galt.events.adapters.rsvp-sql :as rsvp-sql]
    [honey.sql :as sql]))
 
 (def ^:private ts-match (keyword "@@"))
@@ -111,7 +112,7 @@
 
 (defn- event-going-count
   []
-  {:select [[[:coalesce [:sum [:+ [:inline 1] :rs.companions]] [:inline 0]] :going]]
+  {:select [[(rsvp-sql/going-count-expression :rs.companions) :going]]
    :from [[:event_rsvps :rs]]
    :where [:= :rs.event_id :events.id]})
 
@@ -299,10 +300,11 @@
                              [:and
                               [:is-not :events.hidden true]
                               [:<= :events.publish_at now]
-                              [:> [:coalesce :events.end_time :events.start_time] now]
-                              [:is-distinct-from :events.type [:inline "online"]]])]}
+                              [:> [:coalesce :events.end_time :events.start_time] now]])]}
              :labels]]
-     :where [:<> :label [:inline ""]]
+     :where [:and
+             [:<> :label [:inline ""]]
+             [:<> :label [:inline "Online"]]]
      :group-by [:label]
      :order-by [[[:lower :label] :asc] [:label :asc]]}))
 
