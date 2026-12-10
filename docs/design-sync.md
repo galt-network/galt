@@ -16,6 +16,7 @@ design system moves to a new version.
 | Screen | Page | Stitch id | Device |
 | --- | --- | --- | --- |
 | GALT - Landing Page | `/` | `node_12787908339564535889` | Desktop |
+| Connect | `/connect` | `node_187577244846381506` | Desktop, responsive |
 | Learn - View Lesson | `/learn/:lesson-slug` | `node_43e71c8d6cb541868b24e995322dc0fb` | Desktop |
 | Learn - Curriculum & Modules | `/learn` | `node_fc489483c966449ebe70eb05d6d75b3d` | Desktop |
 | Learn - Curriculum & Modules | `/learn` | `node_95feef5c15ca480d87f11fb161f09b54` | Mobile |
@@ -29,9 +30,9 @@ design system moves to a new version.
 | Settings - Linked Identities | `/users/me/identities` | `node_16262397092023956718` | Desktop |
 
 Every page on the new layout builds on the same design system, so a token change
-applies everywhere the tokens are used. The Connect hub (`/connect`) has no
-screen yet. Some v3.0.0 screens still contain obsidian and parchment hex values
-from the previous version; use the tokens, not those values.
+applies everywhere the tokens are used. Some v3.0.0 screens still contain
+obsidian and parchment hex values from the previous version; use the tokens, not
+those values.
 
 ## Export
 
@@ -56,8 +57,9 @@ them out, and they go into the `html.light` block from `colors.light` in the
 `DESIGN.md` front matter. The v3.0.0 tokens are the four font aliases `display`
 and `headline` (Playfair Display), `body` (Plus Jakarta Sans) and `label`
 (JetBrains Mono), dark secondary `#38bdf8`, on-background `#eef2f7`,
-on-primary-fixed `#251a00`, on-secondary `#002b3d`, and light primary `#d97706`,
-on-surface-variant `#334155`, on-primary `#2A2A2A`.
+on-primary-fixed `#251a00`, on-secondary `#002b3d`, light primary `#d97706`,
+on-surface-variant `#334155`, on-primary `#2A2A2A`, and the `label-xs` type
+style (12px/16px, weight 600, letter spacing 0.06em).
 
 ## Diff
 

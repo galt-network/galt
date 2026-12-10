@@ -60,7 +60,17 @@
     (is (= "24px" (token-value dark-theme "--text-headline-md")))
     (is (= "32px" (token-value dark-theme "--text-headline-md--line-height")))
     (is (= "20px" (token-value dark-theme "--text-headline-sm")))
-    (is (= "28px" (token-value dark-theme "--text-headline-sm--line-height")))))
+    (is (= "28px" (token-value dark-theme "--text-headline-sm--line-height"))))
+  (testing "label-xs is the v3.0.0 12/16 600 0.06em addition"
+    (is (= "12px" (token-value dark-theme "--text-label-xs")))
+    (is (= "16px" (token-value dark-theme "--text-label-xs--line-height")))
+    (is (= "600" (token-value dark-theme "--text-label-xs--font-weight")))
+    (is (= "0.06em" (token-value dark-theme "--text-label-xs--letter-spacing"))))
+  (testing "the fading-thumbnail row helpers ship with the theme"
+    (is (str/includes? theme-source "@utility img-fade-right"))
+    (is (str/includes? theme-source "mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 28%"))
+    (is (str/includes? theme-source "@utility title-clamp-2"))
+    (is (str/includes? theme-source "-webkit-line-clamp: 2"))))
 
 (deftest dark-colors-match-stitch-3-0-0
   (is (= "#eef2f7" (token-value dark-theme "--color-on-background")))
@@ -76,6 +86,23 @@
   (is (= "#131313" (token-value light-theme "--color-on-secondary")))
   (is (= "#d97706" (token-value light-theme "--color-primary")))
   (is (= "#2A2A2A" (token-value light-theme "--color-on-primary"))))
+
+(def ^:private v3-roles
+  ["accent" "background" "border" "border-gold" "border-subtle" "canvas-base"
+   "on-background" "on-primary" "on-primary-container" "on-primary-fixed" "on-secondary"
+   "on-surface" "on-surface-variant" "outline" "primary" "primary-container" "primary-fixed"
+   "primary-fixed-dim" "secondary" "secondary-container" "secondary-fixed"
+   "secondary-fixed-dim" "status-error" "surface" "surface-bright" "surface-container"
+   "surface-container-high" "surface-container-highest" "surface-container-low"
+   "surface-container-lowest" "surface-dim" "surface-high" "surface-variant" "text-muted"
+   "text-primary" "text-secondary"])
+
+(deftest every-v3-role-is-in-the-theme
+  (doseq [role v3-roles]
+    (is (some? (token-value dark-theme (str "--color-" role)))
+        (str "v3.0.0 role missing from the theme: " role))
+    (is (not (contains? (set removed-roles) role))
+        (str "v3.0.0 role listed as removed: " role))))
 
 (deftest removed-roles-are-absent-from-the-theme
   (doseq [role removed-roles]

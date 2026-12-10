@@ -180,8 +180,12 @@
     (is (str/starts-with? body "<html class=\"dark\" lang=\"en\">"))
     (is (str/includes? body "aria-label=\"Mobile Navigation\""))
     (is (str/includes? body "id=\"connect\""))
+    (is (str/includes? body "Directory Index"))
+    (is (str/includes? body "id=\"connect-search\""))
+    (is (str/includes? body "id=\"connect-count\""))
     (is (str/includes? body "/assets/css/tailwind.css"))
-    (is (not (str/includes? body "bulma.min.css")))))
+    (is (not (str/includes? body "bulma.min.css")))
+    (is (not (str/includes? body "kit.fontawesome.com")))))
 
 (deftest anonymous-avatar-links-to-login
   (let [body (:body (shell-page "/connect" nil))]
@@ -309,13 +313,13 @@
     (is (= 200 status))
     (is (= [{:id "city-1" :kind "city" :lat 58.38 :lng 26.72 :label "Tartu"
              :count 3
-             :href "/connect?lat=58.38&lng=26.72&label=Tartu"}
+             :href "/connect?query=Tartu"}
             {:id "city-2" :kind "city" :lat 59.44 :lng 24.75 :label "Tallinn"
              :count 1
-             :href "/connect?lat=59.44&lng=24.75&label=Tallinn"}
+             :href "/connect?query=Tallinn"}
             {:id "country-EE" :kind "city" :lat 58.6 :lng 25.0 :label "Estonia"
              :count 2
-             :href "/connect?lat=58.6&lng=25.0&label=Estonia"}
+             :href "/connect?query=Estonia"}
             {:id (str "event-" event-id) :kind "event"
              :lat 58.37 :lng 26.73 :label "Tartu Salon"
              :href (str "/events/" event-id)}]

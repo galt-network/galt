@@ -1,30 +1,86 @@
 (ns galt.connect.adapters.handlers-test
   (:require
-   [clojure.string :as str]
-   [clojure.test :refer [deftest is]]
-   [galt.connect.adapters.handlers :as handlers]
-   [galt.connect.adapters.memory-search-repository :as memory]
-   [galt.connect.domain.use-cases.search :as search]
-   [galt.core.adapters.sse-helpers :as sse]
-   [galt.core.adapters.time-helpers :as th]
-   [galt.core.infrastructure.web.helpers :refer [->json]]
-   [java-time.api :as jt]
-   [ring.middleware.params :refer [wrap-params]]
-   [ring.mock.request :as mock]))
+    [clojure.string :as str]
+    [clojure.test :refer [deftest is]]
+    [galt.connect.adapters.handlers :as handlers]
+    [galt.connect.adapters.memory-search-repository :as memory]
+    [galt.core.adapters.sse-helpers :as sse]
+    [galt.core.infrastructure.web.helpers :as web-helpers :refer [->json]]
+    [java-time.api :as jt]
+    [ring.middleware.params :refer [wrap-params]]
+    [ring.mock.request :as mock]))
 
-(defn- stub-deps [& {:as extra}]
-  (merge {:render identity
-          :layout (fn [model] model)
-          :link-for-route (fn [route & _] (str "/" (subs (str route) 1)))
-          :search-repo (memory/new-memory-search-repository
-                        [{:type :user :id 1 :title "Ada" :description "Engineer" :activity-at 1}])
-          :infer-location (constantly nil)}
+(def ^:private fixed-now
+  (jt/local-date-time 2026 12 8 12 0))
+
+(defn- user-hit
+  [id title & {:as extra}]
+  (merge {:type :user
+          :id id
+          :title title
+          :description "Engineer"
+          :activity-at id
+          :location-label "Zurich, CH"
+          :created-at (jt/local-date-time 2024 1 5 9 0)}
          extra))
 
-(defn- call [deps req]
+(defn- group-hit
+  [id title & {:as extra}]
+  (merge {:type :group
+          :id id
+          :title title
+          :description "A local circle"
+          :activity-at id
+          :location-label "Austin, TX"
+          :created-at (jt/local-date-time 2024 2 10 9 0)
+          :members 3}
+         extra))
+
+(defn- event-hit
+  [id title & {:as extra}]
+  (merge {:type :event
+          :id id
+          :title title
+          :description "Monthly gathering"
+          :activity-at id
+          :location-label "Austin, TX"
+          :publish-at (jt/minus fixed-now (jt/days 2))
+          :start-time (jt/local-date-time 2026 12 14 19 0)
+          :end-time nil
+          :format "live"
+          :going 4}
+         extra))
+
+(def ^:private mixed-hits
+  [(user-hit 1 "Ada")
+   (group-hit 2 "Builders")
+   (event-hit 3 "Bitcoin Meetup")
+   (event-hit 4 "Remote Clinic" :format "online" :location-label "Online")])
+
+(defn- stub-deps
+  [& {:as extra}]
+  (merge {:render web-helpers/render-html
+          :layout identity
+          :link-for-route (fn [route {:keys [id]}]
+                            (case route
+                              :users/by-id (str "/users/" id)
+                              :groups/by-id (str "/groups/" id)
+                              :events/by-id (str "/events/" id)))
+          :asset-url (fn [key] (str "https://assets.test/" key))
+          :clock (constantly fixed-now)
+          :search-repo (memory/new-memory-search-repository mixed-hits)}
+         extra))
+
+(defn- call
+  [deps req]
   ((wrap-params (fn [r] (handlers/show-connect deps r))) req))
 
-(defn- capture-sse [_req send-cb]
+(defn- body
+  [deps req]
+  (:body (call deps req)))
+
+(defn- capture-sse
+  [_req send-cb]
   (let [sent (atom [])]
     (send-cb (fn [& args] (swap! sent conj (vec args))))
     {:status 200 :body @sent}))
@@ -37,198 +93,251 @@
        (mock/query-string {"datastar" (->json signals)
                            "patch-mode" patch-mode}))))
 
-(defn- sent-html [resp]
+(defn- sent-html
+  [resp]
   (->> (:body resp)
        (filter #(= :html (first %)))
-       (map (fn [[_ html opts]] {:html (pr-str html) :opts opts}))))
+       (map (fn [[_ html opts]] {:html (web-helpers/render-html html) :opts opts}))))
+
+(defn- sent-signals
+  [resp]
+  (->> (:body resp)
+       (filter #(= :signals (first %)))
+       (map second)
+       last))
+
+(defn- patch
+  [resp selector]
+  (:html (first (filter #(= selector (get-in % [:opts :selector])) (sent-html resp)))))
 
 (deftest connect-page-returns-ok
   (is (= 200 (:status (call (stub-deps) (mock/request :get "/connect"))))))
 
-(deftest connect-page-has-search-box
-  (is (str/includes?
-       (str (:body (call (stub-deps) (mock/request :get "/connect"))))
-       ":name \"query\"")))
+(deftest connect-page-is-the-directory-design
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "Directory Index"))
+    (is (str/includes? html ">Connect<"))
+    (is (str/includes? html "Browse users, local groups, and events across the network."))
+    (is (str/includes? html "id=\"connect-search\""))
+    (is (str/includes? html "Name or location..."))
+    (is (str/includes? html ">Search<"))
+    (is (str/includes? html ">Entity Type<"))
+    (is (str/includes? html "id=\"connect-extra-filters\""))
+    (is (str/includes? html "id=\"connect-count\""))
+    (is (str/includes? html "id=\"connect-hits\""))))
 
-(deftest connect-page-lists-hits
-  (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
-    (is (str/includes? body "Ada"))
-    (is (str/includes? body "/users"))))
+(deftest connect-page-has-a-working-filters-disclosure
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (re-find #"<button[^>]*aria-expanded=\"false\"" html))
+    (is (re-find #"<button[^>]*aria-controls=\"connect-extra-filters\"" html))
+    (is (str/includes? html "data-on:click=\"$filtersOpen = !$filtersOpen\""))
+    (is (str/includes? html "aria-label=\"Filters\""))))
 
-(deftest connect-page-shows-snippet-on-a-hit
+(deftest connect-page-lists-users-groups-and-events
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (doseq [[href title] [["/users/1" "Ada"]
+                          ["/groups/2" "Builders"]
+                          ["/events/3" "Bitcoin Meetup"]]]
+      (is (str/includes? html (str "href=\"" href "\"")) href)
+      (is (str/includes? html (str ">" title "<")) title))
+    (is (= 4 (count (re-seq #"<h2" html))))
+    (is (not (str/includes? html ">Post<")))))
+
+(deftest connect-row-shows-picture-badge-location-date-and-size
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :user :id 1 :title "Ada" :description "Engineer"
-                           :snippet "Ada the engineer" :activity-at 1}]))
-        body (str (:body (call deps (mock/request :get "/connect"))))]
-    (is (str/includes? body "Ada the engineer"))))
+                         [(user-hit 1 "Ada" :image-key "public/ada.png")
+                          (group-hit 2 "Builders" :image-key "public/builders.png")
+                          (event-hit 3 "Bitcoin Meetup" :image-key "public/meetup.png")]))
+        html (body deps (mock/request :get "/connect"))]
+    (is (str/includes? html "https://assets.test/public/ada.png"))
+    (is (str/includes? html "https://assets.test/public/builders.png"))
+    (is (str/includes? html "https://assets.test/public/meetup.png"))
+    (is (str/includes? html "Zurich, CH"))
+    (is (str/includes? html "Austin, TX"))
+    (is (str/includes? html ">User<"))
+    (is (str/includes? html ">Group<"))
+    (is (str/includes? html ">Event • Live<"))
+    (is (str/includes? html "Joined Jan 2024"))
+    (is (str/includes? html "Created Feb 2024"))
+    (is (str/includes? html ">3 members<"))
+    (is (str/includes? html "Dec 14, 2026 • 19:00"))
+    (is (str/includes? html ">4 going<"))))
 
-(deftest connect-page-says-near-me-was-dropped
-  (with-redefs [search/search (fn [_ _] [:ok {:hits [] :near-me-dropped? true}])]
-    (is (str/includes?
-         (str (:body (call (stub-deps) (mock/request :get "/connect"))))
-         "Near me was dropped"))))
+(deftest connect-online-event-shows-its-badge
+  (let [html (body (stub-deps :search-repo
+                              (memory/new-memory-search-repository
+                               [(event-hit 4 "Remote Clinic" :format "online")]))
+                   (mock/request :get "/connect"))]
+    (is (str/includes? html ">Event • Online<"))
+    (is (not (str/includes? html ">Event • Live<")))))
 
-(deftest connect-page-does-not-say-near-me-was-dropped
-  (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
-    (is (not (str/includes? body "Near me was dropped")))
-    (is (str/includes? body "Search"))
-    (is (str/includes? body "Date range"))
-    (is (str/includes? body "Near me"))))
+(deftest connect-row-without-a-picture-shows-a-neutral-type-icon
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html ">person<"))
+    (is (str/includes? html ">groups<"))
+    (is (str/includes? html ">event<"))
+    (is (not (str/includes? html "<img")))))
 
-(deftest connect-page-filters-by-query
+(deftest connect-page-shows-the-exact-total-and-type-counts
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html ">4 Hits<"))
+    (is (re-find #"id=\"connect-count-user\"[^>]*>1<" html))
+    (is (re-find #"id=\"connect-count-group\"[^>]*>1<" html))
+    (is (re-find #"id=\"connect-count-event\"[^>]*>2<" html))))
+
+(deftest connect-page-says-one-hit-in-the-singular
+  (let [html (body (stub-deps :search-repo
+                              (memory/new-memory-search-repository [(user-hit 1 "Ada")]))
+                   (mock/request :get "/connect"))]
+    (is (str/includes? html ">1 Hit<"))
+    (is (not (str/includes? html ">1 Hits<")))))
+
+(deftest connect-page-shows-no-matches
+  (let [html (body (stub-deps :search-repo (memory/new-memory-search-repository []))
+                   (mock/request :get "/connect"))]
+    (is (str/includes? html "No matches"))
+    (is (str/includes? html ">0 Hits<"))))
+
+(deftest connect-page-prefills-the-query-from-the-url
+  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect") {:query "Ada"}))]
+    (is (str/includes? html "value=\"Ada\""))
+    (is (str/includes? html ">Ada<"))
+    (is (not (str/includes? html ">Builders<")))))
+
+(deftest connect-url-only-prefills-the-query
+  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect") {:types "event"}))]
+    (is (str/includes? html ">Ada<"))
+    (is (str/includes? html ">Builders<"))
+    (is (str/includes? html ">Bitcoin Meetup<"))))
+
+(deftest connect-url-ignores-the-removed-filters
+  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect")
+                                                  {:lat "58.38" :lng "26.72" :label "Tartu"
+                                                   :radius "100" :period "this-week" :geo "off"}))]
+    (is (str/includes? html ">Ada<"))
+    (is (str/includes? html ">Builders<"))
+    (is (str/includes? html ">Bitcoin Meetup<"))))
+
+(deftest connect-page-leaves-out-invisible-hits
   (let [deps (stub-deps :search-repo
                         (memory/new-memory-search-repository
-                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
-                          {:type :group :id 2 :title "Bob's Club" :description "y" :activity-at 1}]))
-        body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:query "Ada"}))))]
-    (is (str/includes? body "Ada"))
-    (is (not (str/includes? body "Bob's Club")))))
+                         [(user-hit 1 "Visible Ada")
+                          (user-hit 2 "Deleted Ada" :deleted? true)
+                          (event-hit 3 "Visible Meetup")
+                          (event-hit 4 "Hidden Meetup" :hidden? true)
+                          (event-hit 5 "Draft Meetup" :publish-at (jt/plus fixed-now (jt/days 1)))
+                          (event-hit 6 "Ended Meetup" :start-time (jt/minus fixed-now (jt/days 2))
+                           :end-time (jt/minus fixed-now (jt/days 1)))]))
+        html (body deps (mock/request :get "/connect"))]
+    (is (str/includes? html "Visible Ada"))
+    (is (str/includes? html "Visible Meetup"))
+    (doseq [hidden ["Deleted Ada" "Hidden Meetup" "Draft Meetup" "Ended Meetup"]]
+      (is (not (str/includes? html hidden)) hidden))))
 
-(deftest connect-page-filters-by-types
-  (let [deps (stub-deps :search-repo
-                        (memory/new-memory-search-repository
-                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
-                          {:type :event :id 3 :title "Meetup" :description "y" :activity-at 1}]))
-        body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:types "event"}))))]
-    (is (str/includes? body "Meetup"))
-    (is (not (str/includes? body "Ada")))))
+(deftest connect-page-drops-the-legacy-filters-and-credit
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (doseq [gone ["Date range" "Near me" "IP Geolocation by DB-IP" "period" "geo" "radius"]]
+      (is (not (str/includes? html gone)) gone))))
 
-(deftest connect-page-filters-by-period
-  (let [[from to] (th/period-range :this-week)
-        later (jt/plus to (jt/days 10))
-        deps (stub-deps :search-repo
-                        (memory/new-memory-search-repository
-                         [{:type :event :id 1 :title "This week" :description "x"
-                           :start-time from :activity-at 2}
-                          {:type :event :id 2 :title "Later" :description "y"
-                           :start-time later :activity-at 1}]))
-        body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:period "this-week"}))))]
-    (is (str/includes? body "This week"))
-    (is (not (str/includes? body "Later")))))
+(deftest connect-page-does-not-ship-the-filter-and-globe-tickets
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (doseq [gone ["Event Format" "All Locations" "3D Globe" "Sort:" "Relevance"]]
+      (is (not (str/includes? html gone)) gone))))
 
-(deftest connect-page-shows-inferred-location-chip
-  (let [deps (stub-deps
-              :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100})
-              :search-repo (memory/new-memory-search-repository
-                            [{:type :user :id 1 :title "Nearby Ada" :description "x"
-                              :lat 59.44 :lng 24.75 :activity-at 2}
-                             {:type :user :id 2 :title "Far Bob" :description "y"
-                              :lat 40.7 :lng -74.0 :activity-at 1}]))
-        body (str (:body (call deps (mock/request :get "/connect"))))]
-    (is (str/includes? body "Tallinn"))
-    (is (str/includes? body "Nearby Ada"))
-    (is (not (str/includes? body "Far Bob")))))
+(deftest connect-page-has-infinite-scroll-that-appends
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "data-on-intersect"))
+    (is (str/includes? html "patch-mode=append"))))
 
-(deftest connect-page-dismisses-inferred-location
-  (let [deps (stub-deps
-              :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100})
-              :search-repo (memory/new-memory-search-repository
-                            [{:type :user :id 1 :title "Nearby Ada" :description "x"
-                              :lat 59.44 :lng 24.75 :activity-at 2}
-                             {:type :user :id 2 :title "Far Bob" :description "y"
-                              :lat 40.7 :lng -74.0 :activity-at 1}]))
-        body (str (:body (call deps (mock/query-string (mock/request :get "/connect") {:geo "off"}))))]
-    (is (not (str/includes? body "Tallinn")))
-    (is (str/includes? body "Far Bob"))))
-
-(deftest connect-page-uses-explicit-location
-  (let [called? (atom false)
-        deps (stub-deps
-              :infer-location (fn [_] (reset! called? true) nil)
-              :search-repo (memory/new-memory-search-repository
-                            [{:type :user :id 1 :title "Tartu Ada" :description "x"
-                              :lat 58.38 :lng 26.72 :activity-at 2}
-                             {:type :user :id 2 :title "NYC Bob" :description "y"
-                              :lat 40.7 :lng -74.0 :activity-at 1}]))
-        body (str (:body (call deps (mock/query-string (mock/request :get "/connect")
-                                                       {:lat "58.38" :lng "26.72" :label "Tartu"}))))]
-    (is (str/includes? body "Tartu"))
-    (is (str/includes? body "Tartu Ada"))
-    (is (not (str/includes? body "NYC Bob")))
-    (is (false? @called?))))
-
-(deftest connect-page-shows-near-me-when-geo-off
-  (let [body (str (:body (call (stub-deps) (mock/query-string (mock/request :get "/connect") {:geo "off"}))))]
-    (is (str/includes? body "Near me"))))
-
-(deftest connect-page-credits-db-ip
-  (is (str/includes?
-       (str (:body (call (stub-deps) (mock/request :get "/connect"))))
-       "IP Geolocation by DB-IP")))
-
-(deftest connect-page-has-infinite-scroll
-  (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
-    (is (str/includes? body "data-on-intersect"))
-    (is (str/includes? body "patch-mode=append"))))
+(deftest connect-search-is-debounced-and-refetches
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "data-on:input__debounce.300ms"))
+    (is (str/includes? html "patch-mode=inner"))
+    (is (str/includes? html "$offset = 0"))))
 
 (deftest connect-checkboxes-refetch-on-change
-  (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
-    (is (str/includes? body ":data-bind \"user\""))
-    (is (str/includes? body "data-on:change"))
-    (is (str/includes? body "patch-mode=inner"))))
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "data-bind=\"user\""))
+    (is (str/includes? html "data-bind=\"group\""))
+    (is (str/includes? html "data-bind=\"event\""))
+    (is (str/includes? html "data-on:change"))
+    (is (not (str/includes? html "data-bind=\"post\"")))))
 
-(deftest connect-location-chip-refetch-on-click
-  (let [deps (stub-deps :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100}))
-        body (str (:body (call deps (mock/request :get "/connect"))))]
-    (is (str/includes? body "data-on:click"))
-    (is (str/includes? body "$geo = 'off'"))))
-
-(deftest connect-near-me-refetch-on-click
-  (let [body (str (:body (call (stub-deps) (mock/request :get "/connect"))))]
-    (is (str/includes? body "data-on:click"))
-    (is (str/includes? body "$geo = ''"))))
+(deftest connect-phone-segments-switch-the-type-signals
+  (let [html (body (stub-deps) (mock/request :get "/connect"))]
+    (is (str/includes? html "aria-label=\"Entity type filter\""))
+    (is (str/includes? html "$user = true; $group = true; $event = true"))
+    (is (str/includes? html "$user = true; $group = false; $event = false"))
+    (is (str/includes? html "$user = false; $group = true; $event = false"))
+    (is (str/includes? html "$user = false; $group = false; $event = true"))))
 
 (deftest connect-datastar-filters-by-types-signal
-  (let [deps (stub-deps :search-repo
-                        (memory/new-memory-search-repository
-                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
-                          {:type :group :id 2 :title "Bob's Club" :description "y" :activity-at 1}
-                          {:type :post :id 4 :title "A Post" :description "z" :activity-at 3}]))]
-    (with-redefs [sse/with-sse capture-sse]
-      (let [htmls (sent-html (call deps (datastar-req {:post true :user false :group false :event false})))
-            hits-html (:html (first (filter #(= "#connect-hits" (get-in % [:opts :selector])) htmls)))]
-        (is (str/includes? hits-html "A Post"))
-        (is (not (str/includes? hits-html "Ada")))
-        (is (not (str/includes? hits-html "Bob's Club")))))))
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:user false :group false :event true}))
+          hits-html (patch resp "#connect-hits")]
+      (is (str/includes? hits-html "Bitcoin Meetup"))
+      (is (str/includes? hits-html "Remote Clinic"))
+      (is (not (str/includes? hits-html "Ada")))
+      (is (not (str/includes? hits-html "Builders"))))))
 
-(deftest connect-datastar-no-types-shows-all
-  (let [deps (stub-deps :search-repo
-                        (memory/new-memory-search-repository
-                         [{:type :user :id 1 :title "Ada" :description "x" :activity-at 2}
-                          {:type :post :id 4 :title "A Post" :description "z" :activity-at 1}]))]
-    (with-redefs [sse/with-sse capture-sse]
-      (let [htmls (sent-html (call deps (datastar-req {:post false :user false :group false :event false})))
-            hits-html (:html (first (filter #(= "#connect-hits" (get-in % [:opts :selector])) htmls)))]
-        (is (str/includes? hits-html "Ada"))
-        (is (str/includes? hits-html "A Post"))))))
+(deftest connect-datastar-no-types-selected-shows-all
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:user false :group false :event false}))
+          hits-html (patch resp "#connect-hits")]
+      (is (str/includes? hits-html "Ada"))
+      (is (str/includes? hits-html "Builders"))
+      (is (str/includes? hits-html "Bitcoin Meetup")))))
 
-(deftest connect-datastar-geo-off-skips-infer
-  (let [deps (stub-deps
-              :infer-location (constantly {:lat 59.44 :lng 24.75 :label "Tallinn" :radius-km 100})
-              :search-repo (memory/new-memory-search-repository
-                            [{:type :user :id 1 :title "Nearby Ada" :description "x"
-                              :lat 59.44 :lng 24.75 :activity-at 2}
-                             {:type :user :id 2 :title "Far Bob" :description "y"
-                              :lat 40.7 :lng -74.0 :activity-at 1}]))]
-    (with-redefs [sse/with-sse capture-sse]
-      (let [htmls (sent-html (call deps (datastar-req {:geo "off"})))
-            hits-html (:html (first (filter #(= "#connect-hits" (get-in % [:opts :selector])) htmls)))
-            loc-html (:html (first (filter #(= "#connect-location" (get-in % [:opts :selector])) htmls)))]
-        (is (str/includes? hits-html "Far Bob"))
-        (is (str/includes? loc-html "Near me"))))))
+(deftest connect-datastar-type-counts-ignore-the-type-selection
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:user false :group false :event true}))]
+      (is (= "2 Hits" (patch resp "#connect-count")))
+      (is (= "1" (patch resp "#connect-count-user")))
+      (is (= "1" (patch resp "#connect-count-group")))
+      (is (= "2" (patch resp "#connect-count-event"))))))
 
-(deftest connect-datastar-says-near-me-was-dropped
-  (with-redefs [sse/with-sse capture-sse
-                search/search (fn [_ _] [:ok {:hits [] :near-me-dropped? true}])]
-    (doseq [patch-mode ["inner" "append"]]
-      (let [htmls (sent-html (call (stub-deps) (datastar-req {} patch-mode)))
-            notice (:html (first (filter #(= "#connect-notice" (get-in % [:opts :selector])) htmls)))]
-        (is (str/includes? (str notice) "Near me was dropped"))))))
+(deftest connect-datastar-inner-replaces-the-rows
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:offset 20 :limit 10} "inner"))
+          hits-html (patch resp "#connect-hits")]
+      (is (str/includes? hits-html "Ada"))
+      (is (str/includes? hits-html "Bitcoin Meetup"))
+      (is (= 10 (:offset (sent-signals resp)))))))
 
-(deftest connect-datastar-inner-resets-offset
-  (let [deps (stub-deps)]
+(deftest connect-datastar-append-continues-after-the-current-offset
+  (let [hits (mapv #(user-hit % (str "User " %)) (range 1 16))
+        deps (stub-deps :search-repo (memory/new-memory-search-repository hits))]
     (with-redefs [sse/with-sse capture-sse]
-      (let [htmls (sent-html (call deps (datastar-req {:offset 20 :limit 10})))
-            hits-html (:html (first (filter #(= "#connect-hits" (get-in % [:opts :selector])) htmls)))]
-        (is (str/includes? hits-html "Ada"))))))
+      (let [resp (call deps (datastar-req {:offset 10 :limit 10} "append"))
+            hits-html (patch resp "#connect-hits")]
+        (is (str/includes? hits-html "User 5"))
+        (is (str/includes? hits-html "User 1"))
+        (is (not (str/includes? hits-html "User 15")))
+        (is (not (str/includes? hits-html "User 10")))
+        (is (= 20 (:offset (sent-signals resp))))))))
+
+(deftest connect-datastar-inner-resets-the-offset
+  (let [hits (mapv #(user-hit % (str "User " %)) (range 1 16))
+        deps (stub-deps :search-repo (memory/new-memory-search-repository hits))]
+    (with-redefs [sse/with-sse capture-sse]
+      (let [resp (call deps (datastar-req {:offset 20 :limit 10} "inner"))
+            hits-html (patch resp "#connect-hits")]
+        (is (str/includes? hits-html "User 15"))
+        (is (str/includes? hits-html "User 6"))
+        (is (not (str/includes? hits-html "User 5")))
+        (is (= 10 (:offset (sent-signals resp))))))))
+
+(deftest connect-datastar-empty-results-replace-the-rows
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps :search-repo (memory/new-memory-search-repository []))
+                     (datastar-req {} "inner"))]
+      (is (str/includes? (patch resp "#connect-hits") "No matches"))
+      (is (= "0 Hits" (patch resp "#connect-count"))))))
+
+(deftest connect-datastar-filters-by-query
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps) (datastar-req {:query "Ada"}))
+          hits-html (patch resp "#connect-hits")]
+      (is (str/includes? hits-html "Ada"))
+      (is (not (str/includes? hits-html "Builders"))))))
