@@ -696,6 +696,7 @@
                :galt-url (config :galt-url)
                :btcpay-webhook-secret (config :btcpay-webhook-secret)
                :gen-uuid clj-uuid/v7
+               :clock (fn [] (java.time.LocalDateTime/now))
                :globo-mount-path (config :globo-mount-path)
                :globo (config :globo-sse)
                :live-connections (config :live-connections)

@@ -90,6 +90,7 @@
     :groups/by-id (str "/groups/" (:id params))
     :posts/by-id (str "/posts/" (:id params))
     :events/by-id (str "/events/" (:id params))
+    :events/rsvp (str "/events/" (:id params) "/rsvp")
     (str "/" (name route))))
 
 (defn- shell-deps
@@ -106,7 +107,17 @@
                     (candidates [_ _] []))
      :post-repo (reify pr/PostRepository
                   (list-posts [_ _] []))
-     :event-repo (reify er/EventRepository)
+     :event-repo (reify er/EventRepository
+                   (add-event [_ event] event)
+                   (get-event [_ _] nil)
+                   (update-event [_ _ _] nil)
+                   (delete-event [_ _] nil)
+                   (save-rsvp [_ _] nil)
+                   (cancel-rsvp [_ _ _] nil)
+                   (find-rsvp [_ _ _] nil)
+                   (count-going [_ _] 0)
+                   (list-events [_ _] []))
+     :clock (constantly fixed-now)
      :search-users-use-case (fn [_] [:ok {:users [] :groups {} :locations {}}])
      :list-groups-use-case (fn [_] [:ok {:groups [] :locations {}}])
      :list-events-use-case (fn [_] [:ok []])
