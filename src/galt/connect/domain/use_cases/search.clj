@@ -20,10 +20,16 @@
                     (update :query text-query)
                     (assoc :now ((or clock jt/local-date-time)))
                     (dissoc :types))
-        all (rank/rank (repo/candidates search-repo command) command)
+        all (rank/sort-hits (repo/candidates search-repo command) command)
         selected (if (seq types)
                    (filter #(contains? types (:type %)) all)
                    all)]
     [:ok {:hits (->> selected (drop offset) (take limit) vec)
           :total (count selected)
           :counts (type-counts all)}]))
+
+(defn location-labels
+  [{:keys [search-repo clock]}]
+  [:ok {:labels (repo/location-labels search-repo
+                                      {:now ((or clock jt/local-date-time))})}
+   nil])

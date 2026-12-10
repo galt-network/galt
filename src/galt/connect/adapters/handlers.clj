@@ -1,5 +1,6 @@
 (ns galt.connect.adapters.handlers
   (:require
+   [clojure.string :as str]
    [galt.connect.adapters.presentation.connect :as presentation]
    [galt.connect.domain.use-cases.search :as search]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
@@ -27,13 +28,17 @@
                  0
                  (or (some-> (or (get qp "offset") (get params :offset) (:offset signals)) str parse-long) 0))
         types (types-from-signals signals)
-        event-format (or (:event-format signals) (:eventFormat signals) (:format signals))
-        location-label (or (:location-label signals) (:locationLabel signals) (:location signals))]
+        event-format (some-> (or (:event-format signals) (:eventFormat signals) (:format signals))
+                             keyword)
+        event-format (when (contains? #{:live :online} event-format) event-format)
+        location-label (or (:location-label signals) (:locationLabel signals) (:location signals))
+        location-label (when-not (str/blank? location-label) location-label)]
     (cond-> {:query (or (get qp "query") (get params :query) (:query signals) "")
              :limit limit
-             :offset offset}
+             :offset offset
+             :sort (keyword (or (:sort signals) "relevance"))}
       types (assoc :types types)
-      event-format (assoc :event-format (keyword event-format))
+      event-format (assoc :event-format event-format)
       location-label (assoc :location-label location-label))))
 
 (defn- hit-href
@@ -76,7 +81,9 @@
                        "append")
         [_status presentation-data] (search/search deps command)
         presentation-data (update presentation-data :hits
-                                  #(mapv (partial with-links deps) %))]
+                                  #(mapv (partial with-links deps) %))
+        labels (when-not (datastar-request? req)
+                 (:labels (second (search/location-labels deps))))]
     (if (datastar-request? req)
       (with-sse req
         (fn [send!]
@@ -87,6 +94,10 @@
        :body (-> (assoc presentation-data
                         :query (:query command)
                         :types (:types command)
+                        :event-format (:event-format command)
+                        :location-label (:location-label command)
+                        :sort (:sort command)
+                        :labels labels
                         :limit (:limit command)
                         :next-offset (+ (:offset command) (:limit command)))
                  presentation/present

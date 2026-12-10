@@ -104,7 +104,8 @@
      :with-new-layout web-helpers/with-new-layout
      :find-user-by-id find-user
      :search-repo (reify search-repo/SearchRepository
-                    (candidates [_ _] []))
+                    (candidates [_ _] [])
+                    (location-labels [_ _] []))
      :post-repo (reify pr/PostRepository
                   (list-posts [_ _] []))
      :event-repo (reify er/EventRepository
