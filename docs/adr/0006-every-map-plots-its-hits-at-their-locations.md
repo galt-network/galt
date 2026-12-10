@@ -4,7 +4,7 @@
 
 ## Context
 
-A Location can be a city, a country, or an exact point, and a User chooses how precise theirs is. The earlier decision (ADR 0004, now replaced) treated an exact User point as something no map may show, so every map drew Users only as unnamed per-city counts. Connect now lists a User's Location on the same row as the User and tells them in the profile form that the location is shown with their name on the Connect map. Hiding every User pin no longer matches the page or the promise made to the User.
+A Location can be a city, a country, or an exact point, and a User chooses how precise theirs is. The earlier decision, now replaced, treated an exact User point as something no map may show, so every map drew Users only as unnamed per-city counts. Connect now lists a User's Location on the same row as the User and tells them in the profile form that the location is shown with their name on the Connect map. Hiding every User pin no longer matches the page or the promise made to the User.
 
 ## Decision
 

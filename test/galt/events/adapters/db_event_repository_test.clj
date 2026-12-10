@@ -89,7 +89,7 @@
         repository (db-repo/new-db-event-repository (fake-db queries [{:going 12}]))]
     (is (= 12 (repo/count-going repository event-id)))
     (let [statement (recorded-sql queries)]
-      (is (re-find #"(?i)coalesce\(sum\(\? \+ companions\), \?\)" statement))
+      (is (re-find #"(?i)coalesce\(sum\(1 \+ companions\), 0\)" statement))
       (is (re-find #"(?i)from event_rsvps" statement))
       (is (re-find #"(?i)event_id = \?" statement)))))
 

@@ -267,16 +267,16 @@
     (doseq [n (range 10)]
       (is (str/includes? body (str "value=\"" n "\"")) (str "companions option " n)))))
 
-(deftest a-going-user-sees-their-companions-and-a-cancel-control
+(deftest a-going-user-sees-their-companions-and-the-single-going-control
   (let [{:keys [body]} (show (rsvp-repo {:event future-event
                                          :going-count 4
                                          :rsvp (stored-rsvp 3)})
                              {:user-id user-id})]
     (is (shows-going? body 4))
     (is (re-find #"(?s)<option[^>]*selected[^>]*value=\"3\"" body))
-    (is (str/includes? body "Cancel"))
-    (is (str/includes? body "_method"))
-    (is (str/includes? body "DELETE"))))
+    (is (str/includes? (text body) "I'm going"))
+    (is (not (str/includes? body "Cancel RSVP")))
+    (is (not (str/includes? body "_method")))))
 
 (deftest the-rsvp-control-is-hidden-once-the-event-ended
   (let [{:keys [body]} (show (rsvp-repo {:event ended-event
@@ -325,6 +325,22 @@
     (is (= 303 (:status response)))
     (is (= 5 (:companions @saved)))))
 
+(deftest pressing-going-again-with-the-same-companions-cancels-the-rsvp
+  (let [saved (atom nil)
+        canceled (atom nil)
+        response (rsvp-request (rsvp-repo {:event future-event
+                                           :rsvp (stored-rsvp 3)
+                                           :saved saved
+                                           :canceled canceled})
+                               :post
+                               {"companions" "3"}
+                               {:user-id user-id})]
+    (is (= 303 (:status response)))
+    (is (= (str "/events/" event-id)
+           (get-in response [:headers "Location"])))
+    (is (= [event-id user-id] @canceled))
+    (is (nil? @saved))))
+
 (deftest canceling-the-rsvp-deletes-it
   (let [canceled (atom nil)
         response (rsvp-request (rsvp-repo {:event future-event
@@ -352,26 +368,6 @@
                              (assoc :session {:user-id user-id})))]
     (is (= 303 (:status response)))
     (is (= [event-id user-id] @canceled))))
-
-(deftest anonymous-users-cannot-set-or-cancel-an-rsvp
-  (let [saved (atom nil)
-        canceled (atom nil)
-        set-response (rsvp-request (rsvp-repo {:event future-event
-                                               :saved saved})
-                                   :post
-                                   {"companions" "2"}
-                                   nil)
-        cancel-response (rsvp-request (rsvp-repo {:event future-event
-                                                  :canceled canceled})
-                                      :delete
-                                      {}
-                                      nil)]
-    (is (= 302 (:status set-response)))
-    (is (= 302 (:status cancel-response)))
-    (is (str/starts-with? (get-in set-response [:headers "Location"]) "/login"))
-    (is (str/starts-with? (get-in cancel-response [:headers "Location"]) "/login"))
-    (is (nil? @saved))
-    (is (nil? @canceled))))
 
 (deftest invalid-companions-are-rejected-and-nothing-is-stored
   (doseq [companions ["" "-1" "10" "1.5" "abc" nil]]

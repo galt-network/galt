@@ -832,10 +832,7 @@
       showConnectCard(cluster.points[0]);
       return;
     }
-    var fit = window.GaltGlobeCluster
-      ? window.GaltGlobeCluster.fitAltitude(cluster.points)
-      : 0.2;
-    if (sameLocation(cluster.points) || closestZoom() || fit <= CONNECT_MIN_ALTITUDE) {
+    if (sameLocation(cluster.points) || closestZoom()) {
       showConnectCardList(cluster);
       return;
     }

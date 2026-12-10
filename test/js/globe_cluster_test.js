@@ -42,10 +42,3 @@ test("a larger cell merges more markers", () => {
   assert.equal(wide.length, 1);
   assert.equal(wide[0].count, 3);
 });
-
-test("fit altitude grows with the spread of the members", () => {
-  const near = clusterer.fitAltitude([point("a", 10, 20), point("b", 10.1, 20.1)]);
-  const far = clusterer.fitAltitude([point("a", 10, 20), point("b", 30, 50)]);
-  assert.ok(far > near);
-  assert.equal(clusterer.fitAltitude([point("a", 10, 20)]), 0.08);
-});

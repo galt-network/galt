@@ -3,6 +3,7 @@
     [galt.core.adapters.db-access :refer [query query-one]]
     [honey.sql.helpers :refer [where]]
     [galt.core.adapters.db-result-transformations :as db-transform :refer [transform-row defaults plain-row]]
+    [galt.events.adapters.rsvp-sql :as rsvp-sql]
     [galt.events.domain.event-repository :as er :refer [EventRepository]]))
 
 (def event-spec
@@ -66,7 +67,7 @@
 
 (defn going-count-sql
   [event-id]
-  {:select [[[:coalesce [:sum [:+ 1 :companions]] 0] :going]]
+  {:select [[(rsvp-sql/going-count-expression :companions) :going]]
    :from [:event_rsvps]
    :where [:= :event-id event-id]})
 

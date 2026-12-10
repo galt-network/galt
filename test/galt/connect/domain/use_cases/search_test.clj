@@ -286,8 +286,9 @@
                          :end-time (jt/minus now (jt/days 1))
                          :location-label "Rome, IT")
               (event-hit 8 "Remote" :format "online" :location-label "Online")
-              {:type :user :id 9 :title "No Place" :location-label ""}]]
-    (is (= ["Austin, TX" "Zurich, CH"] (:labels (second (run-labels hits)))))))
+              (event-hit 9 "Online Talk" :format "online" :location-label "Bern, CH")
+              {:type :user :id 10 :title "No Place" :location-label ""}]]
+    (is (= ["Austin, TX" "Bern, CH" "Zurich, CH"] (:labels (second (run-labels hits)))))))
 
 (deftest relevance-is-the-default-sort
   (is (= [4 3 2 1] (map :activity-at (search-hits (reverse mixed-hits) {}))))

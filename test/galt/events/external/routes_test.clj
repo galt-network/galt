@@ -25,7 +25,7 @@
    :start-time (jt/local-date-time 2026 12 11 18 0)})
 
 (defn- event-repo
-  [{:keys [saved canceled]}]
+  [{:keys [rsvp saved canceled]}]
   (reify EventRepository
     (add-event [_ event] event)
     (get-event [_ id] (when (= id event-id) event))
@@ -36,7 +36,11 @@
       rsvp)
     (cancel-rsvp [_ event-id user-id]
       (when canceled (reset! canceled [event-id user-id])))
-    (find-rsvp [_ _ _] nil)
+    (find-rsvp [_ event-id user-id]
+      (when (and rsvp
+                 (= event-id (:event-id rsvp))
+                 (= user-id (:user-id rsvp)))
+        rsvp))
     (count-going [_ _] 0)
     (list-events [_ _] [])))
 
@@ -85,13 +89,31 @@
     (is (= 303 (:status response)))
     (is (= [event-id user-id] @canceled))))
 
+(deftest posting-the-same-companions-again-cancels-the-rsvp
+  (let [saved (atom nil)
+        canceled (atom nil)
+        response (signed-in-request (event-repo {:rsvp {:event-id event-id
+                                                        :user-id user-id
+                                                        :companions 2}
+                                                 :saved saved
+                                                 :canceled canceled})
+                                    :post
+                                    {"companions" "2"})]
+    (is (= 303 (:status response)))
+    (is (= [event-id user-id] @canceled))
+    (is (nil? @saved))))
+
 (deftest anonymous-requests-to-the-rsvp-route-are-rejected
   (let [saved (atom nil)
-        response (request (event-repo {:saved saved})
-                          :post
-                          (str "/events/" event-id "/rsvp")
-                          {"companions" "2"}
-                          nil)]
-    (is (= 302 (:status response)))
-    (is (re-find #"^/login" (get-in response [:headers "Location"])))
-    (is (nil? @saved))))
+        canceled (atom nil)]
+    (doseq [[method params] [[:post {"companions" "2"}]
+                             [:delete {}]]]
+      (let [response (request (event-repo {:saved saved :canceled canceled})
+                              method
+                              (str "/events/" event-id "/rsvp")
+                              params
+                              nil)]
+        (is (= 302 (:status response)))
+        (is (re-find #"^/login" (get-in response [:headers "Location"])))))
+    (is (nil? @saved))
+    (is (nil? @canceled))))

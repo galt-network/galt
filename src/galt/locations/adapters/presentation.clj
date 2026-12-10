@@ -1,6 +1,6 @@
 (ns galt.locations.adapters.presentation
   (:require
-    [galt.core.views.datastar-helpers :refer [d*-backend-action]]))
+    [galt.core.views.datastar-helpers :refer [d*-backend-action js-regex]]))
 
 (def ^:private field-classes
   ["w-full" "px-3.5" "py-2.5" "rounded" "bg-surface-container-lowest" "border"
@@ -31,7 +31,7 @@
               :data-on:change (d*-backend-action "/locations/coordinates"
                                                  :get
                                                  {:type "country"}
-                                                 {:filter-signals {:exclude "/files/"}})}
+                                                 {:filter-signals {:exclude (js-regex "/files/")}})}
      [:option {:value ""} "Choose a country"]
      (map (fn [c] (country-option c (= (:code c) (:country-code location)))) countries)]
     [:button {:type "button"
@@ -57,7 +57,7 @@
              (d*-backend-action "/locations/search-cities"
                                 :get
                                 {}
-                                {:filter-signals {:include "/search|country-code/"}})
+                                {:filter-signals {:include (js-regex "/search|country-code/")}})
              :data-on:focus "$show-results = true; $final-value = null"
              :data-on:click__outside "$show-results = false"}]
     [:div {:id "dropdown-menu"
@@ -91,7 +91,7 @@
               (d*-backend-action "/locations/coordinates"
                                  :get
                                  {:type "city" :id value}
-                                 {:filter-signals {:exclude "/files/"}}))}
+                                 {:filter-signals {:exclude (js-regex "/files/")}}))}
    name
    [:span {:class ["text-text-muted"]} extra]])
 
