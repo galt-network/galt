@@ -52,9 +52,6 @@
   is.mad/globo {:git/url "https://github.com/galt-network/globo.git"
                 :git/sha "46778c8b393e9c40154b9cc4888684f69526ad3b"}
 
-  ; GeoIP (DB-IP MMDB is MaxMind-compatible)
-  com.maxmind.geoip2/geoip2 {:mvn/version "5.2.0"}
-
   ; AWS API (S3-compatible object storage: R2, B2, MinIO)
   com.cognitect.aws/api {:mvn/version "0.8.847"}
   com.cognitect.aws/endpoints {:mvn/version "871.2.57.0"}
