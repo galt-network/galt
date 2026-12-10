@@ -2,7 +2,7 @@
   (:require
     [galt.core.adapters.db-access :refer [query query-one]]
     [honey.sql.helpers :refer [where]]
-    [galt.core.adapters.db-result-transformations :as db-transform :refer [transform-row defaults]]
+    [galt.core.adapters.db-result-transformations :as db-transform :refer [transform-row defaults plain-row]]
     [galt.events.domain.event-repository :as er :refer [EventRepository]]))
 
 (def event-spec
@@ -23,6 +23,53 @@
    :events/publish_at db-transform/default-datetime
    :events/created_at db-transform/default-datetime})
 
+(def rsvp-spec
+  {:id defaults
+   :event-id defaults
+   :user-id defaults
+   :companions defaults
+   :created-at db-transform/default-datetime
+   :updated-at db-transform/default-datetime})
+
+(defn- row->rsvp
+  [row]
+  (some->> row
+           plain-row
+           (transform-row rsvp-spec ,,,)))
+
+(defn save-rsvp-sql
+  [{:keys [event-id user-id companions]}]
+  {:insert-into [:event_rsvps]
+   :values [{:event-id event-id
+             :user-id user-id
+             :companions companions}]
+   :on-conflict [:event-id :user-id]
+   :do-update-set {:companions companions
+                   :updated-at [:raw "current_timestamp"]}
+   :returning [:*]})
+
+(defn cancel-rsvp-sql
+  [event-id user-id]
+  {:delete-from [:event_rsvps]
+   :where [:and
+           [:= :event-id event-id]
+           [:= :user-id user-id]]})
+
+(defn find-rsvp-sql
+  [event-id user-id]
+  {:select [:*]
+   :from [:event_rsvps]
+   :where [:and
+           [:= :event-id event-id]
+           [:= :user-id user-id]]
+   :limit 1})
+
+(defn going-count-sql
+  [event-id]
+  {:select [[[:coalesce [:sum [:+ 1 :companions]] 0] :going]]
+   :from [:event_rsvps]
+   :where [:= :event-id event-id]})
+
 (defrecord DbEventRepository [db-access]
   EventRepository
 
@@ -39,7 +86,24 @@
 
   (delete-event [_ _event-id])
 
-  (rsvp-event [_ _event-id _user-id])
+  (save-rsvp [_ rsvp]
+    (->> (save-rsvp-sql rsvp)
+         (query-one db-access ,,,)
+         row->rsvp))
+
+  (cancel-rsvp [_ event-id user-id]
+    (query-one db-access (cancel-rsvp-sql event-id user-id)))
+
+  (find-rsvp [_ event-id user-id]
+    (->> (find-rsvp-sql event-id user-id)
+         (query-one db-access ,,,)
+         row->rsvp))
+
+  (count-going [_ event-id]
+    (long (or (some-> (query-one db-access (going-count-sql event-id))
+                      plain-row
+                      :going)
+              0)))
 
   (list-events [_ {:keys [group-id author-id from-date to-date offset limit type]
                       :or {limit 10 offset 0}}]
