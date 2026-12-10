@@ -11,7 +11,7 @@ Needs git and docker or podman as well. Nothing else has to be set up on the mac
 1. `./scripts/dev.sh up` starts a Postgres container on host port 5433, creates the database and runs the migrations.
    - 5433 keeps a Postgres server already running on 5432 usable. Set `GALT_DEV_DB_PORT` to publish a different port; the script exports `DB_PORT`, so the app and migrations connect there too.
    - To point the app at another database, set `:db-host` / `:db-port` in the config EDN, or `DB_HOST` / `DB_PORT` in the environment or `.env`.
-   - The first run imports the bundled geodata sample (`resources/geodata/`). `./scripts/dev.sh geodata` downloads the full dataset and starts over; `./scripts/dev.sh geoip` downloads the GeoIP database (optional).
+   - The first run imports the bundled geodata sample (`resources/geodata/`). `./scripts/dev.sh geodata` downloads the full dataset and starts over.
 2. `./scripts/dev.sh run` starts the app at http://localhost:8081.
    - With `GALT_ENV` unset it runs the `:local` system: `config/default-config.edn`, files stored under `resources/uploads`.
 3. `clojure -M:test` runs every test. GitHub Actions runs it, and `./scripts/dev.sh up` followed by a health check, on every pull request (`.github/workflows/test.yml`).
@@ -35,6 +35,6 @@ Tailwind CSS v4 compiles `resources/css/tailwind.css` to `resources/public/css/t
 
 ## Release & deployment
 
-A push to `production`, or a merge to `master` whose `Test` workflow passes, runs the deploy workflow: it builds the Docker image from that commit (`Dockerfile`: uberjar, the pinned `world.sql` and a GeoIP database), pushes it to GHCR and tells Coolify to deploy it. A failing test on `master` does not deploy. `docker-entrypoint.sh` waits for Postgres, runs the migrations and starts the server. Set `GALT_ENV` (`staging` or `prod`) and `GALT_CITIES_COUNTRIES_SQL_PATH` (the full `world.sql`); it refuses to start without them. `MIGRATUS_*` and `DB_HOST` point it at the database.
+A push to `production`, or a merge to `master` whose `Test` workflow passes, runs the deploy workflow: it builds the Docker image from that commit (`Dockerfile`: uberjar and the pinned `world.sql`), pushes it to GHCR and tells Coolify to deploy it. A failing test on `master` does not deploy. `docker-entrypoint.sh` waits for Postgres, runs the migrations and starts the server. Set `GALT_ENV` (`staging` or `prod`) and `GALT_CITIES_COUNTRIES_SQL_PATH` (the full `world.sql`); it refuses to start without them. `MIGRATUS_*` and `DB_HOST` point it at the database.
 
 To run a release by hand: `clj -T:build uber`, then `java -jar target/galt-*-standalone.jar migrate` and `java -jar target/galt-*-standalone.jar` with the same variables set.

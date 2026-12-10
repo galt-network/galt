@@ -6,8 +6,6 @@ Session.vim
 target
 resources/uploads
 .clojure-mcp
-*.mmdb
-data/geoip/
 data/countries-states-cities-database/
 .btcpay/
 node_modules

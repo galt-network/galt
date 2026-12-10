@@ -7,7 +7,7 @@ Read `GLOSSARY.md` before naming domain things: say User, not member (marketing 
 ## From a clean checkout
 Needs only a JDK, the Clojure CLI, git and docker or podman on the machine. No `.env` and no other setup.
 
-- `./scripts/dev.sh up` starts a Postgres container and runs the migrations. The first run imports the bundled geodata sample; `./scripts/dev.sh geodata` switches to the full dataset, `./scripts/dev.sh geoip` downloads the GeoIP database.
+- `./scripts/dev.sh up` starts a Postgres container and runs the migrations. The first run imports the bundled geodata sample; `./scripts/dev.sh geodata` switches to the full dataset.
 - `./scripts/dev.sh run-repl` serves http://localhost:8081. With `GALT_ENV` unset it runs the `:local` system (`config/default-config.edn`, files stored on disk).
 - `clojure -M:nrepl` starts a REPL, `clojure -M:test` runs every test.
 - `./scripts/dev.sh down` stops Postgres and keeps the data, `./scripts/dev.sh reset` drops the data and starts again.

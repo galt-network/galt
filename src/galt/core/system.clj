@@ -51,7 +51,6 @@
    [galt.invitations.external.routes]
    [galt.posts.external.routes]
    [galt.locations.adapters.db-location-repository :refer [new-db-location-repository]]
-   [galt.locations.adapters.geoip :as geoip]
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.external.routes]
    [galt.design.routes]
@@ -680,12 +679,6 @@
                :event-repo (config :event-repo)
                :comment-repo (config :comment-repo)
                :search-repo (config :search-repo)
-               :infer-location (geoip/make-infer-location
-                                {:mmdb-path (or (System/getenv "GALT_GEOIP_MMDB")
-                                                (:geoip-mmdb config)
-                                                "data/geoip/dbip-city-lite.mmdb")
-                                 :find-user (partial ur/find-user-by-id (config :user-repo))
-                                 :find-location (partial lr/find-location-by-id (config :location-repo))})
                :db-access (config :db-access)
                :generate-name name-generator/generate
                :file-storage (config :file-storage)
@@ -722,7 +715,6 @@
             :file-storage (ds/ref [:storage :file-storage])
             :galt-url (ds/ref [:env :galt-root-url])
             :btcpay-webhook-secret (ds/ref [:env :btcpay-webhook-secret])
-            :geoip-mmdb (ds/ref [:env :geoip-mmdb])
              :login-challenge (ds/ref [:storage :login-challenge])
              :galt-root-url (ds/ref [:env :galt-root-url])
              :nostr-relays (ds/ref [:env :nostr-relays])
