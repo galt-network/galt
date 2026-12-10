@@ -8,7 +8,6 @@
 #   down     stop Postgres (the data volume is kept)
 #   reset    drop the data, then up
 #   geodata  download the full world.sql, then reset
-#   geoip    download the GeoIP database (scripts/download-geoip.sh)
 #
 # Postgres is published on 5433 so a local server can keep 5432. DB_PORT is
 # exported for every command, so the app and migrations follow GALT_DEV_DB_PORT.
@@ -85,7 +84,6 @@ case "${1:-}" in
     [ -f "$world_sql" ] || curl -fsSL "$world_sql_url" -o "$world_sql"
     reset
     ;;
-  geoip) exec scripts/download-geoip.sh ;;
   *)
     sed -n '2,/^$/p' "$0" | cut -c3-
     exit 1

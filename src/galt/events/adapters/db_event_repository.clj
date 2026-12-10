@@ -14,6 +14,7 @@
    :users/author_avatar defaults
    :events/group_id defaults
    :events/location_id defaults
+   :events/picture defaults
    :events/comment_policy defaults
    :events/type defaults
    :events/hidden defaults
