@@ -21,15 +21,11 @@ RUN clojure -T:build uber
 # Geodata is expensive to fetch, so it gets its own cached layer.
 FROM eclipse-temurin:21-jre-noble AS geodata
 ARG WORLD_SQL_URL=https://raw.githubusercontent.com/dr5hn/countries-states-cities-database/3f1f31dda8d758704b0ed900aaeb64268514cfce/psql/world.sql
-ARG GEOIP_YM=2026-10
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /data/geoip \
- && curl -fsSL "$WORLD_SQL_URL" -o /data/world.sql \
- && curl -fsSL "https://download.db-ip.com/free/dbip-city-lite-${GEOIP_YM}.mmdb.gz" -o /tmp/geoip.mmdb.gz \
- && gunzip -c /tmp/geoip.mmdb.gz > /data/geoip/dbip-city-lite.mmdb \
- && rm /tmp/geoip.mmdb.gz
+RUN mkdir -p /data \
+ && curl -fsSL "$WORLD_SQL_URL" -o /data/world.sql
 
 FROM eclipse-temurin:21-jdk-noble
 RUN apt-get update \
@@ -53,7 +49,6 @@ USER galt
 
 ENV APP_PORT=8081 \
     GALT_CITIES_COUNTRIES_SQL_PATH=/app/data/world.sql \
-    GALT_GEOIP_MMDB=/app/data/geoip/dbip-city-lite.mmdb \
     JAVA_OPTS="-XX:MaxRAMPercentage=75"
 
 EXPOSE 8081
