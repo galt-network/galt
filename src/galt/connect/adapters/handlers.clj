@@ -10,6 +10,8 @@
 
 (def ^:private type-flags [:user :group :event])
 
+(def ^:private default-event-picture "/assets/images/default-event-picture.png")
+
 (def ^:private head-tags
   [[:script {:src "/assets/js/galt-globe-cluster.js"}]
    [:script {:src "/assets/js/galt-maps.js"}]])
@@ -58,9 +60,12 @@
 
 (defn- with-links
   [deps hit]
-  (let [image-key (:image-key hit)]
+  (let [image-key (:image-key hit)
+        image (cond
+                (and image-key (:asset-url deps)) ((:asset-url deps) image-key)
+                (= :event (:type hit)) default-event-picture)]
     (cond-> (assoc hit :href (hit-href (:link-for-route deps) hit))
-      (and image-key (:asset-url deps)) (assoc :image ((:asset-url deps) image-key)))))
+      image (assoc :image image))))
 
 (defn- send-results!
   [send! presentation-data patch-mode]

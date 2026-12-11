@@ -16,6 +16,7 @@
    :events/group_id defaults
    :events/location_id defaults
    :events/picture defaults
+   :events/join_url defaults
    :events/comment_policy defaults
    :events/type defaults
    :events/hidden defaults
@@ -71,19 +72,36 @@
    :from [:event_rsvps]
    :where [:= :event-id event-id]})
 
+(defn add-event-sql
+  [event]
+  {:insert-into [:events]
+   :values [event]
+   :returning [:*]})
+
+(defn update-event-sql
+  [event-id attrs]
+  {:update [:events]
+   :set attrs
+   :where [:= :id event-id]
+   :returning [:*]})
+
 (defrecord DbEventRepository [db-access]
   EventRepository
 
   (add-event [_ event]
-    (->> {:insert-into [:events] :values [event]}
-         (query-one db-access)))
+    (some->> (add-event-sql event)
+             (query-one db-access ,,,)
+             (transform-row event-spec ,,,)))
 
   (get-event [_ event-id]
     (some->> {:select [:*] :from [:events] :where [:= :id event-id]}
              (query-one db-access ,,,)
              (transform-row event-spec ,,,)))
 
-  (update-event [_ _event-id _attrs])
+  (update-event [_ event-id attrs]
+    (some->> (update-event-sql event-id attrs)
+             (query-one db-access ,,,)
+             (transform-row event-spec ,,,)))
 
   (delete-event [_ _event-id])
 

@@ -4,7 +4,7 @@
 #
 #   up       start Postgres on host port 5433 (GALT_DEV_DB_PORT), create the database, run the migrations
 #   run      start the app at http://localhost:8081 (system :local when GALT_ENV is unset)
-#   dev      start the nREPL server (system :local when GALT_ENV is unset). (user/start-system!) to start the app
+#   run-repl start the nREPL server (system :local when GALT_ENV is unset). (user/start-system!) to start the app
 #   down     stop Postgres (the data volume is kept)
 #   reset    drop the data, then up
 #   geodata  download the full world.sql, then reset

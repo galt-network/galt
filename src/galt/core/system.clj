@@ -87,6 +87,7 @@
    [galt.payments.domain.use-cases.membership-payment :refer [membership-payment-use-case]]
    [galt.payments.domain.use-cases.update-invoice :refer [update-invoice-use-case]]
    [galt.events.domain.use-cases.add-event :refer [add-event-use-case]]
+   [galt.events.domain.use-cases.update-event :refer [update-event-use-case]]
    [galt.events.domain.use-cases.list-events :refer [list-events-use-case]]
    [galt.payments.external.routes]
    [galt.comments.external.routes]
@@ -500,11 +501,16 @@
 
      :update-group-use-case
      #::ds{:start
-           (fn [{{:keys [group-repo]} ::ds/config}]
+           (fn [{{:keys [group-repo location-repo]} ::ds/config}]
              (partial update-group-use-case
-                      {:find-group-by-id (partial gr/find-group-by-id group-repo)}))
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :update-group (partial gr/update-group group-repo)
+                       :add-location (partial lr/add-location location-repo)
+                       :update-location (partial lr/update-location location-repo)}))
            :config
-           {:group-repo (ds/ref [:storage :group])}}
+           {:group-repo (ds/ref [:storage :group])
+            :location-repo (ds/ref [:storage :location])}}
 
      :show-group-use-case
      #::ds{:start
@@ -602,6 +608,18 @@
              (partial add-event-use-case
                       {:add-event (partial er/add-event event-repo)
                        :add-location (partial lr/add-location location-repo)}))
+           :config
+           {:event-repo (ds/ref [:storage :event])
+            :location-repo (ds/ref [:storage :location])}}
+
+     :update-event-use-case
+     #::ds{:start
+           (fn [{{:keys [event-repo location-repo]} ::ds/config}]
+             (partial update-event-use-case
+                      {:get-event (partial er/get-event event-repo)
+                       :update-event (partial er/update-event event-repo)
+                       :add-location (partial lr/add-location location-repo)
+                       :update-location (partial lr/update-location location-repo)}))
            :config
            {:event-repo (ds/ref [:storage :event])
             :location-repo (ds/ref [:storage :location])}}

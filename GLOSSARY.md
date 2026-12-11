@@ -107,7 +107,7 @@ A message published by a **User** inside a **Group**.
 _Avoid_: message, comment, thread
 
 **Event**:
-A gathering with a start time, announced by a **User**, in person or online. It may belong to a **Group** and have a location.
+A gathering with a start time and optional end time, hosted by a **Group** or directly by the **User** who created it. A live **Event** may have a **Location**, while an online **Event** carries a join link visible only to logged-in **Users**; it is published immediately unless scheduled for a future time.
 _Avoid_: meetup, meeting, salon
 
 **Event format**:

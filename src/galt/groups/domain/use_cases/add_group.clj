@@ -33,6 +33,11 @@
 (s/def ::location map?)
 (s/def ::command (s/keys :req-un [::founder-id ::name ::description ::location]))
 
+(defn- saveable-location?
+  [{:keys [latitude longitude]}]
+  (and (number? latitude)
+       (number? longitude)))
+
 (defn create-group
   [{:keys [gen-uuid add-location add-group]} command]
   (let [founder-id (:founder-id command)
@@ -40,9 +45,9 @@
         group-fields (-> command
                          (select-keys ,,, [:name :description :avatar])
                          (assoc ,,, :id (gen-uuid)))
-        created-location (add-location location-params)
-        group (assoc group-fields :location-id (:id created-location))]
-    (add-group founder-id group)))
+        created-location (when (saveable-location? location-params)
+                           (add-location location-params))]
+    (add-group founder-id (assoc group-fields :location-id (:id created-location)))))
 
 (defn add-group-use-case
   [deps command]

@@ -1,7 +1,19 @@
 (ns galt.groups.adapters.views
   (:require
+    [cheshire.core :as json]
     [clojure.string :as str]
     [galt.locations.adapters.presentation :as location-views]))
+
+(defn- initial-signals
+  [{:keys [avatar]} {:keys [latitude longitude country-code city-id name]}]
+  (json/generate-string
+    {"files" []
+     "uploaded-url" (or avatar "")
+     "latitude" (if latitude (str latitude) "")
+     "longitude" (if longitude (str longitude) "")
+     "country-code" (or country-code "")
+     "city-id" (if city-id (str city-id) "")
+     "search" (or name "")}))
 
 (defn hidden-form-method
   [method]
@@ -18,7 +30,7 @@
     :enctype "multipart/form-data",
     :action (:action-target form),
     :method "POST",
-    :data-signals:files "[]"
+    :data-signals (initial-signals group location)
     :onkeydown "if (event.keyCode === 13 && event.target.type !== 'textarea') { event.preventDefault(); }"}
    (hidden-form-method (:action-method form))
    [:input
@@ -50,8 +62,7 @@
        [:img#group-avatar
         {:src (or (:avatar group) "/assets/images/avatar-128x128.png")
          :data-attr:src "$uploaded-url"
-         :data-show "$uploaded-url"
-         :data-init__delay.500ms (str "$uploaded-url = '" (:avatar group) "'")}]]]]
+         :data-show "$uploaded-url"}]]]]
     [:div.column (when location
                    {:data-init__delay.500ms
                     (str "if (window.galtMoveMarker) { galtMoveMarker(" (:latitude location)  "," (:longitude location) ") }")})

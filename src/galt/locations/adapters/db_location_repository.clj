@@ -121,7 +121,8 @@
 
   (update-location [_ location-id attributes]
     (->> {:update [:locations]
-          :set (map-without-nils attributes)
+          :set (merge (select-keys attributes [:city-id :country-code])
+                      (map-without-nils attributes))
           :where [:= :id location-id]
           :returning [:*]}
          (query db-access )
