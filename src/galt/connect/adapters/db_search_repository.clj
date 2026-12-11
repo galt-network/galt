@@ -275,7 +275,7 @@
          [:= :event_comment_activity.key :events.id]])
       (with-where
         [:is-not :events.hidden true]
-        [:<= :events.publish_at now]
+        [:or [:<= :events.publish_at now] [:is :events.publish_at nil]]
         [:> [:coalesce :events.end_time :events.start_time] now]
         (text-where :events.name [:events.name :events.description (location-label-expr)] query)
         (event-format-where event-format)
@@ -299,7 +299,7 @@
                (label-branch :events
                              [:and
                               [:is-not :events.hidden true]
-                              [:<= :events.publish_at now]
+                              [:or [:<= :events.publish_at now] [:is :events.publish_at nil]]
                               [:> [:coalesce :events.end_time :events.start_time] now]])]}
              :labels]]
      :where [:and
@@ -336,3 +336,12 @@
 (defn new-db-search-repository
   [db-access]
   (DbSearchRepository. db-access))
+
+(comment
+  ; Output database connection parameters for the running system
+  (require 'galt.main)
+  (let [ds (get-in @galt.main/running-system
+                   [:donut.system/instances :storage :db])]
+    {:url      (.getJdbcUrl ds)
+     :user     (.getUsername ds)
+     :password (.getPassword ds)}))
