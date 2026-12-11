@@ -197,15 +197,15 @@
     (is (str/includes? html ">Event • Online<"))
     (is (not (str/includes? html ">Event • Live<")))))
 
-(deftest connect-row-without-a-picture-shows-a-neutral-type-icon
+(deftest connect-rows-without-a-picture-use-icons-except-events
   (let [html (body (stub-deps) (mock/request :get "/connect"))
         start (str/index-of html "id=\"connect-hits\"")
         end (str/index-of html "id=\"connect-globe-view\"")
         rows (when (and start end) (subs html start end))]
     (is (str/includes? rows ">person<"))
     (is (str/includes? rows ">groups<"))
-    (is (str/includes? rows ">event<"))
-    (is (not (str/includes? rows "<img")))))
+    (is (not (str/includes? rows ">event<")))
+    (is (str/includes? rows "src=\"/assets/images/default-event-picture.png\""))))
 
 (deftest connect-page-shows-the-exact-total-and-type-counts
   (let [html (body (stub-deps) (mock/request :get "/connect"))]

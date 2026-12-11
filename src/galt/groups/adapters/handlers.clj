@@ -1,5 +1,6 @@
 (ns galt.groups.adapters.handlers
   (:require
+    [clojure.string :as str]
     [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
    [galt.core.adapters.time-helpers :as time-helpers]
@@ -37,6 +38,19 @@
                                               :head-tags head-tags-for-maps}))}
       :error {:status 403 :body (-> (views/error-messages [result]) content layout render)})))
 
+(defn- ->double
+  [s]
+  (when-not (str/blank? s) (parse-double s)))
+
+(defn- location-params
+  [params]
+  (let [city-name (:location-name params)]
+    {:latitude (->double (:latitude params))
+     :longitude (->double (:longitude params))
+     :name (if (str/blank? city-name) (:country-code params) city-name)
+     :country-code (:country-code params)
+     :city-id (->int (:city-id params))}))
+
 ; TODO add spec for deps (to have repo key with correct type)
 (defn create-group
   [{:keys [render layout content add-group-use-case asset-key] :as deps} req]
@@ -45,12 +59,7 @@
                         :name (:group-name params)
                         :avatar (asset-key (:uploaded-url params))
                         :description (:group-description params)
-                        :location
-                        {:latitude (parse-double (:latitude params))
-                         :longitude (parse-double (:longitude params))
-                         :name (:location-name params)
-                         :country-code (:country-code params)
-                         :city-id (->int (:city-id params))}}
+                        :location (location-params params)}
         [status group errors] (add-group-use-case group-creation)]
     (case status
       :ok {:status 303 :headers {"Location" ((:link-for-route deps) :groups/by-id {:id (:id group)})}}
@@ -82,13 +91,18 @@
       {:status 401 :body (render (layout (content (views/error-messages [(:message result)]))))})))
 
 (defn update-group
-  [{:keys [update-group-use-case link-for-route]} req]
-  (let [group-id (get-in req [:path-params :id])
-        command {:group {:id (parse-uuid group-id)} :location {}}
+  [{:keys [update-group-use-case link-for-route asset-key render layout content] :as deps} req]
+  (let [params (get req :params)
+        command {:editor-id (get-in req [:session :user-id])
+                 :group {:id (parse-uuid (get-in req [:path-params :id]))
+                         :name (:group-name params)
+                         :description (:group-description params)
+                         :avatar (asset-key (:uploaded-url params))}
+                 :location (location-params params)}
         [status result] (update-group-use-case command)]
     (if (= :ok status)
       {:status 303 :headers {"Location" (link-for-route :groups/by-id {:id (:id result)})}}
-      {:status 401 :body result})))
+      {:status 403 :body (-> (views/error-messages [(:message result)]) content layout render)})))
 
 (defn delete-group
   [{:keys [delete-group-use-case]} req]

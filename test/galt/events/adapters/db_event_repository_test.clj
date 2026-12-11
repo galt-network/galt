@@ -96,3 +96,38 @@
 (deftest the-going-count-is-zero-without-any-rsvp
   (let [repository (db-repo/new-db-event-repository (fake-db (atom []) []))]
     (is (= 0 (repo/count-going repository event-id)))))
+
+(deftest adding-and-reading-an-event-preserves-join-url
+  (let [queries (atom [])
+        row {:events/id event-id
+             :events/name "Online Salon"
+             :events/description "Notes"
+             :events/type "online"
+             :events/join_url "https://meet.galt.network/room/1"
+             :events/author_id user-id}
+        repository (db-repo/new-db-event-repository (fake-db queries [row]))
+        created (repo/add-event repository {:id event-id
+                                            :name "Online Salon"
+                                            :type "online"
+                                            :join-url "https://meet.galt.network/room/1"})]
+    (is (= "https://meet.galt.network/room/1" (:join-url created)))
+    (is (re-find #"(?i)returning \*" (recorded-sql queries)))
+    (is (= "https://meet.galt.network/room/1" (:join-url (repo/get-event repository event-id))))))
+
+(deftest updating-an-event-keeps-explicit-nulls-for-cleared-fields
+  (let [queries (atom [])
+        repository (db-repo/new-db-event-repository (fake-db queries []))
+        attrs {:name "Updated"
+               :end-time nil
+               :publish-at nil
+               :group-id nil
+               :location-id nil
+               :join-url nil}]
+    (repo/update-event repository event-id attrs)
+    (let [[statement & params] (sql/format (last @queries))]
+      (is (re-find #"(?i)update events set" statement))
+      (is (re-find #"(?i)publish_at = null" statement))
+      (is (re-find #"(?i)location_id = null" statement))
+      (is (re-find #"(?i)join_url = null" statement))
+      (is (re-find #"(?i)returning \*" statement))
+      (is (= ["Updated" event-id] params)))))
