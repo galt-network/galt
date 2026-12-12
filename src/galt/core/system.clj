@@ -63,6 +63,7 @@
    [galt.payments.domain.payment-repository :as pr]
    [galt.users.domain.use-cases.search-users :refer [search-users-use-case]]
    [galt.users.domain.use-cases.show-profile :refer [show-profile-use-case]]
+   [galt.users.domain.use-cases.complete-profile :refer [complete-profile-use-case]]
    [galt.users.domain.use-cases.update-user :refer [update-user-use-case]]
    [galt.posts.domain.use-cases.create-post :refer [create-post-use-case]]
    [galt.posts.domain.use-cases.update-post :refer [update-post-use-case]]
@@ -500,6 +501,14 @@
            :config
            {:user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])}}
+
+     :complete-profile-use-case
+     #::ds{:start
+           (fn [{{:keys [user-repo]} ::ds/config}]
+             (partial complete-profile-use-case
+                      {:update-user (partial ur/update-user user-repo)}))
+           :config
+           {:user-repo (ds/ref [:storage :user])}}
 
      :update-group-use-case
      #::ds{:start
