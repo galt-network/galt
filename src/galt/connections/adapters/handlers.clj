@@ -166,9 +166,9 @@
              {:selector "#connections-people-summary"
               :patch-mode "inner"}))
     (do
-      (send! :html (presentation/people-tab model)
-             {:selector "#connections-people-tab"
-              :patch-mode "outer"})
+      (send! :html (str (:total model))
+             {:selector "#connections-people-count"
+              :patch-mode "inner"})
       (send! :html (presentation/people-results model)
              {:selector "#connections-people-results"
               :patch-mode "outer"})

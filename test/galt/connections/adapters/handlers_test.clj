@@ -117,6 +117,10 @@
   [html]
   (some-> (re-find #"connections-people-count[^>]*>(\d+)<" html) second parse-long))
 
+(defn- patch-count
+  [response]
+  (some-> (patch-html response "#connections-people-count") str/trim parse-long))
+
 (deftest connect-creates-a-pending-request-and-patches-the-banner
   (let [repository (repository)
         response (with-redefs [sse/with-sse capture-sse]
@@ -141,7 +145,7 @@
       (is (str/includes? (patch-html response "#profile-connection-action") "Connected"))
       (testing "the owner's People list and count are refreshed"
         (is (str/includes? (patch-html response "#connections-people-results") "Alice Adams"))
-        (is (= 1 (people-count (patch-html response "#connections-people-tab"))))))))
+        (is (= 1 (patch-count response)))))))
 
 (deftest accepting-a-request-connects-the-pair-and-refreshes-people
   (let [repository (repository)]
@@ -154,7 +158,7 @@
       (is (= :accepted (:status (repo/find-connection repository alice bob))))
       (is (str/includes? (patch-html response "#profile-connection-action") "Connected"))
       (is (str/includes? (patch-html response "#connections-people-results") "Bob Brown"))
-      (is (= 1 (people-count (patch-html response "#connections-people-tab"))))
+      (is (= 1 (patch-count response)))
       (is (some? (patch-html response "#common-connections-switch"))))))
 
 (deftest accepting-a-request-you-did-not-receive-is-rejected
@@ -262,7 +266,7 @@
                         (datastar-request :get "/users/x/connections/people" alice {}
                                           {"connectionsQuery" "@BOB"
                                            "connectionsOffset" 0})))]
-        (is (= 1 (people-count (patch-html response "#connections-people-tab"))))
+        (is (= 1 (patch-count response)))
         (is (str/includes? (patch-html response "#connections-people-results") "Bob Brown"))
         (is (not (str/includes? (patch-html response "#connections-people-results") "Carol Clark")))))
     (testing "a display name matches"
@@ -306,7 +310,7 @@
                                           {:user-id bob}
                                           {"connectionsCommonOnly" true
                                            "connectionsOffset" 0})))]
-        (is (= 1 (people-count (patch-html response "#connections-people-tab"))))
+        (is (= 1 (patch-count response)))
         (is (str/includes? (patch-html response "#connections-people-results") "Carol Clark"))
         (is (not (str/includes? (patch-html response "#connections-people-results") "Bob Brown")))))
     (testing "the owner sees no handshakes or switch"
