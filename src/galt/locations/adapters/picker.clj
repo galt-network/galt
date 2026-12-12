@@ -88,15 +88,14 @@
 
 (defn- hidden-fields
   [values]
-  (into [:<>]
-        [[:input {:type "hidden" :id "city-id" :name "city-id"
-                  :value (:city-id values) :data-attr:value "$city-id"}]
-         [:input {:type "hidden" :id "location-name" :name "location-name"
-                  :value (:location-name values) :data-attr:value "$search"}]
-         [:input {:type "hidden" :id "latitude" :name "latitude"
-                  :value (:latitude values) :data-attr:value "$latitude"}]
-         [:input {:type "hidden" :id "longitude" :name "longitude"
-                  :value (:longitude values) :data-attr:value "$longitude"}]]))
+  (list [:input {:type "hidden" :id "city-id" :name "city-id"
+                 :value (:city-id values) :data-attr:value "$city-id"}]
+        [:input {:type "hidden" :id "location-name" :name "location-name"
+                 :value (:location-name values) :data-attr:value "$search"}]
+        [:input {:type "hidden" :id "latitude" :name "latitude"
+                 :value (:latitude values) :data-attr:value "$latitude"}]
+        [:input {:type "hidden" :id "longitude" :name "longitude"
+                 :value (:longitude values) :data-attr:value "$longitude"}]))
 
 (defn- pin-editor
   [values map-id map-height-classes]

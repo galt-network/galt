@@ -43,7 +43,8 @@
       (is (str/includes? html "name=\"city-id\""))
       (is (str/includes? html "name=\"location-name\""))
       (is (str/includes? html "name=\"latitude\""))
-      (is (str/includes? html "name=\"longitude\"")))
+      (is (str/includes? html "name=\"longitude\""))
+      (is (not (re-find #"</?<>" html))))
 
     (testing "live coordinate readout and clear action"
       (is (str/includes? html "58.3776, 26.7290"))
