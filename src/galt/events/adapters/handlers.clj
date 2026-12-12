@@ -14,7 +14,9 @@
    [galt.events.domain.event :as event-domain]
    [galt.events.domain.event-repository :as er]
    [galt.groups.domain.group-repository :as gr]
+   [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
+   [galt.locations.domain.resolve-location :as resolve-location]
    [galt.users.domain.user-repository :as ur]
    [java-time.api :as jt]
    [ring.util.http-status :as http-status]
@@ -24,27 +26,11 @@
 (def ^:private default-avatar "/assets/images/profile-user-account.svg")
 (def ^:private default-user-name "Galt User")
 
-(def ^:private event-map-head-tags
-  [[:link {:rel "stylesheet"
-           :href "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"}]
-   [:script {:src "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"}]
-   [:script {:src "/assets/js/event-map.js"}]])
-
 (defn- safe-parse-uuid
   [v]
   (cond
     (uuid? v) v
     (and (string? v) (not (str/blank? v))) (parse-uuid (str/trim v))
-    :else nil))
-
-(defn- safe-parse-double
-  [v]
-  (cond
-    (number? v) (double v)
-    (and (string? v) (not (str/blank? v)))
-    (try
-      (parse-double (str/trim v))
-      (catch Exception _ nil))
     :else nil))
 
 (defn- safe-parse-datetime
@@ -153,40 +139,12 @@
               :latitude (or (:latitude params) "")
               :longitude (or (:longitude params) "")}}))
 
-(defn- resolve-location
-  [location-repo params]
-  (let [country-code (not-empty (some-> (:country-code params) str/trim))
-        city-id (->int (:city-id params))
-        raw-name (not-empty (some-> (:location-name params) str/trim))
-        lat (safe-parse-double (:latitude params))
-        lng (safe-parse-double (:longitude params))
-        country (when (and location-repo country-code)
-                  (let [c (lr/find-country-by-code location-repo country-code)]
-                    (when (:code c) c)))
-        city (when (and location-repo city-id)
-               (let [c (lr/find-city-by-id location-repo city-id)]
-                 (when (:id c) c)))
-        final-lat (or lat (:latitude city) (:latitude country))
-        final-lng (or lng (:longitude city) (:longitude country))
-        final-country-code (or country-code (:country-code city))
-        final-name (or raw-name
-                       (:name city)
-                       (:name country)
-                       (when (and (number? final-lat) (number? final-lng))
-                         (format "%.4f, %.4f" final-lat final-lng)))]
-    (when (and final-name (number? final-lat) (number? final-lng))
-      {:name final-name
-       :latitude final-lat
-       :longitude final-lng
-       :country-code final-country-code
-       :city-id city-id})))
-
 (defn- render-event-form
   [{:keys [render layout]} status model]
   {:status status
    :body (-> {:page-title (:page-title model)
               :content (presentation.event-form/present model)
-              :head-tags event-map-head-tags}
+              :head-tags (location-picker/head-tags)}
              layout
              render)})
 
@@ -260,7 +218,7 @@
                          (create-form-model deps user-id values errors))
       (let [event-id (gen-uuid)
             live? (= "live" (:type parsed))
-            location (when live? (resolve-location location-repo params))
+            location (when live? (resolve-location/resolve-location location-repo params))
             event {:id event-id
                    :name (:name parsed)
                    :description (:description parsed)
@@ -323,7 +281,7 @@
                              http-status/bad-request
                              (edit-form-model deps user-id existing values errors))
           (let [live? (= "live" (:type parsed))
-                location (when live? (resolve-location location-repo params))
+                location (when live? (resolve-location/resolve-location location-repo params))
                 event-attrs {:name (:name parsed)
                              :description (:description parsed)
                              :group-id (:group-id parsed)
@@ -448,7 +406,7 @@
                :error error}]
     (-> {:page-title (:name event)
          :content (presentation.show-event/present model)
-         :head-tags (if has-map? event-map-head-tags [])}
+         :head-tags (if has-map? (location-picker/head-tags) [])}
         layout
         render)))
 

@@ -136,7 +136,7 @@
               :data-lng (str longitude)
               :data-title (:name event)
               :data-subtitle (or primary-line "")
-              :data-effect "window.GaltEventMap && window.GaltEventMap.initView(el)"}])]))
+              :data-effect "window.GaltLocationMap && window.GaltLocationMap.initView(el)"}])]))
 
 (defn- online-join-block
   [{:keys [event signed-in? login-url]}]
