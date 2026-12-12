@@ -68,7 +68,7 @@
     (add-user [_ user]
       (swap! attempts conj (:handle user))
       (if (= 1 (count @attempts))
-        (throw (ex-info "duplicate key value violates unique constraint" {:sql-state "23505"}))
+        users/handle-conflict
         (users/add-user users user)))
     (update-user [_ user-id attributes] (users/update-user users user-id attributes))
     (find-user-by-id [_ id] (users/find-user-by-id users id))

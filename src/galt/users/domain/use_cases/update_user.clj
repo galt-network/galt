@@ -7,21 +7,14 @@
   creating an empty Location row."
   (:require
    [clojure.string :as str]
-   [galt.users.domain.profile :as profile]))
-
-(defn- conflict?
-  [exception]
-  (boolean
-   (re-find #"users_handle_lower_key|duplicate key"
-            (str (ex-message exception)))))
+   [galt.users.domain.profile :as profile]
+   [galt.users.domain.user-repository :as users]))
 
 (defn- update! [update-user user-id attributes]
-  (try
-    (update-user user-id attributes)
-    (catch Exception exception
-      (if (conflict? exception)
-        ::handle-taken
-        (throw exception)))))
+  (let [result (update-user user-id attributes)]
+    (if (= users/handle-conflict result)
+      ::handle-taken
+      result)))
 
 (defn- validate [{:keys [name handle]}]
   (let [name (some-> name str/trim)
