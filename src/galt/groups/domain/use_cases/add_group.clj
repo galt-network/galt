@@ -1,12 +1,13 @@
 (ns galt.groups.domain.use-cases.add-group
   (:require
-    [clojure.spec.alpha :as s]))
+    [clojure.spec.alpha :as s]
+    [galt.groups.domain.entities.group :as group]))
 
 (def max-groups-per-user 100)
 
 (defn within-group-creation-limits?
   [{:keys [list-groups]} {:keys [founder-id]}]
-  (>= max-groups-per-user (count (list-groups {:founder-id founder-id}))))
+  (< (count (list-groups {:founder-id founder-id})) max-groups-per-user))
 
 (defn active-membership?
   [{:keys [find-user-by-id]} {:keys [founder-id]}]
@@ -22,16 +23,19 @@
    [unique-name? "There already is a group with that name"]])
 
 (defn validate-all
+  "The dependency-backed validation messages for a Group creation command."
   [deps requirements group-creation]
   (vec (keep (fn [[pred message]]
                (when-not (pred deps group-creation) message))
              requirements)))
 
 (s/def ::founder-id uuid?)
-(s/def ::name string?)
-(s/def ::description string?)
-(s/def ::location map?)
-(s/def ::command (s/keys :req-un [::founder-id ::name ::description ::location]))
+(s/def ::name (s/nilable string?))
+(s/def ::description (s/nilable string?))
+(s/def ::avatar (s/nilable string?))
+(s/def ::location (s/nilable map?))
+(s/def ::command (s/keys :req-un [::founder-id]
+                         :opt-un [::name ::description ::avatar ::location]))
 
 (defn- saveable-location?
   [{:keys [latitude longitude]}]
@@ -40,20 +44,22 @@
 
 (defn create-group
   [{:keys [gen-uuid add-location add-group]} command]
-  (let [founder-id (:founder-id command)
-        location-params (:location command)
-        group-fields (-> command
+  (let [{:keys [founder-id location] :as normalized} (group/normalize-group command)
+        group-fields (-> normalized
                          (select-keys ,,, [:name :description :avatar])
                          (assoc ,,, :id (gen-uuid)))
-        created-location (when (saveable-location? location-params)
-                           (add-location location-params))]
+        created-location (when (saveable-location? location)
+                           (add-location location))]
     (add-group founder-id (assoc group-fields :location-id (:id created-location)))))
 
 (defn add-group-use-case
   [deps command]
   (s/assert ::command command)
-  (let [group-params (dissoc command :location)
-        validation-errors (validate-all deps requirements group-params)]
+  (let [group-params (-> command
+                         group/normalize-group
+                         (dissoc :location))
+        validation-errors (into (group/validation-errors group-params)
+                                (validate-all deps requirements group-params))]
     (if (empty? validation-errors)
       [:ok (create-group deps command) nil]
       [:error nil validation-errors])))
