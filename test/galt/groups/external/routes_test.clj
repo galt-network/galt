@@ -690,3 +690,28 @@
       (let [response (post deps founder-id path)]
         (is (= 404 (:status response)) path)
         (is (str/includes? (:body response) "Group not found") path)))))
+
+(deftest a-submitted-request-turns-into-request-sent
+  (let [fixture (fixture)
+        deps (page-deps fixture)]
+    (post deps non-member-id (action-path "join-request"))
+    (let [body (:body (get-group deps non-member-id))]
+      (is (str/includes? body "Request sent"))
+      (is (not (str/includes? body "<span>Request to join</span>"))))))
+
+(deftest an-approved-requester-becomes-a-member-on-the-page
+  (let [fixture (pending-request! (fixture) non-member-id)
+        deps (page-deps fixture)]
+    (post deps founder-id (action-path "join-requests" non-member-id "approve"))
+    (let [body (:body (get-group deps founder-id))]
+      (is (str/includes? body "No pending join requests."))
+      (is (str/includes? body "Kurt Godel"))
+      (is (str/includes? body (str "/groups/" group-id "/members/" non-member-id "/remove"))))))
+
+(deftest a-departed-member-disappears-from-the-page
+  (let [fixture (fixture)
+        deps (page-deps fixture)]
+    (post deps member-id (action-path "leave"))
+    (let [body (:body (get-group deps member-id))]
+      (is (not (str/includes? body (str "/users/" member-id))))
+      (is (str/includes? body "Request to join")))))
