@@ -84,6 +84,7 @@
    [galt.connections.domain.use-cases.connect :refer [connect-use-case]]
    [galt.connections.domain.use-cases.deny :refer [deny-connection-use-case]]
    [galt.connections.domain.use-cases.people :refer [people-use-case]]
+   [galt.connections.domain.use-cases.requests :refer [incoming-requests-use-case]]
    [galt.connections.domain.use-cases.show-connection :refer [show-connection-use-case]]
    [galt.connections.external.routes]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
@@ -480,6 +481,19 @@
                                              connection-repo)
                        :count-people (partial galt.connections.domain.connection-repository/count-people
                                               connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :incoming-requests-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial incoming-requests-use-case
+                      {:list-incoming-requests
+                       (partial galt.connections.domain.connection-repository/list-incoming-requests
+                                connection-repo)
+                       :count-incoming-requests
+                       (partial galt.connections.domain.connection-repository/count-incoming-requests
+                                connection-repo)}))
            :config
            {:connection-repo (ds/ref [:storage :connection])}}
 
