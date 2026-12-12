@@ -1,6 +1,7 @@
 (ns galt.auth.domain.use-cases.verify-login-test
   (:require
    [clojure.test :refer [deftest is]]
+   [galt.auth.domain.login-challenge-repository :as challenge-repo]
    [galt.auth.domain.use-cases.issue-challenge :as issue-challenge]
    [galt.auth.domain.use-cases.verify-login :as verify-login]
    [galt.auth.support :as support :refer [alice]]
@@ -35,6 +36,35 @@
 (defn- created-users
   [stores]
   (vals @(:rows (:users stores))))
+
+(defn- fk-enforcing-challenges
+  "The production login_challenges.user_id foreign key, for the in-memory stores."
+  [users challenges]
+  (reify challenge-repo/LoginChallengeRepository
+    (find-challenge [_ challenge] (challenge-repo/find-challenge challenges challenge))
+    (add-challenge! [_ challenge] (challenge-repo/add-challenge! challenges challenge))
+    (consume-challenge! [_ challenge-id claimed]
+      (when-let [user-id (:user-id claimed)]
+        (is (users/find-user-by-id users user-id)
+            "Challenge user_id must reference an existing User"))
+      (challenge-repo/consume-challenge! challenges challenge-id claimed))
+    (set-challenge-user! [_ challenge-id user-id]
+      (is (users/find-user-by-id users user-id)
+          "Challenge user_id must reference an existing User")
+      (challenge-repo/set-challenge-user! challenges challenge-id user-id))
+    (claim-challenge! [_ session-key now-ms]
+      (challenge-repo/claim-challenge! challenges session-key now-ms))))
+
+(deftest a-new-user-exists-before-the-challenge-references-them
+  (let [stores (support/stores)
+        deps (use-cases (assoc stores :challenges
+                               (fk-enforcing-challenges (:users stores) (:challenges stores))))
+        [status] (login! deps)
+        created (created-users stores)
+        challenge (-> stores :challenges :rows deref vals first)]
+    (is (= :ok status))
+    (is (= 1 (count created)))
+    (is (= (:id (first created)) (:user-id challenge)))))
 
 (deftest lightning-login-does-not-need-an-injected-clock
   (let [stores (support/stores)

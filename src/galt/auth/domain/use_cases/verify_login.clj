@@ -69,10 +69,12 @@
           (if (= :error status)
             [:error outcome]
             (let [created? (= :new (:kind outcome))]
-              (if (challenges/consume-challenge! challenges (:id record) {:user-id (:user-id outcome)
-                                                                          :used-at now-ms
-                                                                          :created-user created?})
+              (if (challenges/consume-challenge! challenges (:id record)
+                                                   (cond-> {:used-at now-ms :created-user created?}
+                                                     (not created?) (assoc :user-id (:user-id outcome))))
                 (do (apply-outcome! deps (assoc outcome :method (:method record)))
+                    (when created?
+                      (challenges/set-challenge-user! challenges (:id record) (:user-id outcome)))
                     (identities/touch-identity! identities (:method record) (:key outcome) now-ms)
                     [:ok record])
                 [:error "Challenge already used"]))))))
