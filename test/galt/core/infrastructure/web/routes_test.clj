@@ -711,6 +711,13 @@
     (is (= 200 (:status response)))
     (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))))
 
+(deftest default-user-avatar-is-served-from-the-assets-route
+  (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
+        response (handler (mock/request :get "/assets/images/default-user-avatar.png"))]
+    (is (= 200 (:status response)))
+    (is (= "image/png" (get-in response [:headers "Content-Type"])))
+    (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))))
+
 (deftest maps-helper-pins-globe-gl-and-can-fall-back
   (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
         response (handler (mock/request :get "/assets/js/galt-maps.js"))
