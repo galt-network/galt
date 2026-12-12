@@ -5,6 +5,7 @@
    [galt.comments.domain.comment-repository :as cr]
    [galt.comments.domain.entities.comment :refer [nest-comments]]
    [galt.core.adapters.number-helpers :refer [->int]]
+   [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
@@ -12,14 +13,7 @@
    [galt.users.domain.user-repository :as ur]
    [ring.util.http-status :as http-status]))
 
-(def ^:private default-avatar "/assets/images/profile-user-account.svg")
 (def ^:private default-author-name "Galt User")
-
-(defn- resolve-avatar
-  [asset-url avatar]
-  (if (str/blank? avatar)
-    default-avatar
-    (or (asset-url avatar) default-avatar)))
 
 (defn- entity-route-name
   [entity-type]
@@ -58,7 +52,8 @@
              :author-name (if (str/blank? (:author-name comment))
                             default-author-name
                             (:author-name comment))
-             :author-avatar (resolve-avatar asset-url (:author-avatar comment)))
+             :author-avatar (presentation-helpers/user-avatar-url
+                             asset-url (:author-avatar comment)))
       (->> (add-datastar-action comment-base-url))))
 
 (defn show-comments
@@ -84,7 +79,8 @@
                :return-to entity-url
                :login-url (url-helpers/add-query-params "/login" {:return_to entity-url})
                :signed-in? signed-in?
-               :current-user-avatar (resolve-avatar asset-url (:avatar current-user))
+               :current-user-avatar (presentation-helpers/user-avatar-url
+                                     asset-url (:avatar current-user))
                :current-user-name (or (not-empty (:name current-user)) default-author-name)
                :total-count (count comments)
                :parent-id nil

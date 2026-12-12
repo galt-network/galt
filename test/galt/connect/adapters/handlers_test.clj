@@ -197,15 +197,35 @@
     (is (str/includes? html ">Event • Online<"))
     (is (not (str/includes? html ">Event • Live<")))))
 
-(deftest connect-rows-without-a-picture-use-icons-except-events
+(deftest connect-rows-without-a-picture-use-the-default-user-avatar-and-icons
   (let [html (body (stub-deps) (mock/request :get "/connect"))
         start (str/index-of html "id=\"connect-hits\"")
         end (str/index-of html "id=\"connect-globe-view\"")
         rows (when (and start end) (subs html start end))]
-    (is (str/includes? rows ">person<"))
+    (is (str/includes? rows "src=\"/assets/images/default-user-avatar.png\""))
+    (is (not (str/includes? rows ">person<")))
     (is (str/includes? rows ">groups<"))
     (is (not (str/includes? rows ">event<")))
     (is (str/includes? rows "src=\"/assets/images/default-event-picture.png\""))))
+
+(deftest connect-user-hits-without-an-avatar-use-the-default-in-globe-cards
+  (let [deps (stub-deps :search-repo
+                        (memory/new-memory-search-repository
+                         [(user-hit 1 "Ada" :image-key "public/ada.png")
+                          (user-hit 2 "No Avatar")]))
+        html (body deps (mock/request :get "/connect"))
+        points (into {} (map (juxt :id identity) (globe-points html)))]
+    (is (= "https://assets.test/public/ada.png" (get-in points ["user-1" :image])))
+    (is (= "/assets/images/default-user-avatar.png" (get-in points ["user-2" :image])))))
+
+(deftest connect-datastar-globe-cards-use-the-default-user-avatar
+  (with-redefs [sse/with-sse capture-sse]
+    (let [resp (call (stub-deps :search-repo
+                                (memory/new-memory-search-repository
+                                 [(user-hit 1 "No Avatar")]))
+                     (datastar-req {}))
+          points (globe-points (patch resp "#connect-globe-data"))]
+      (is (= "/assets/images/default-user-avatar.png" (:image (first points)))))))
 
 (deftest connect-page-shows-the-exact-total-and-type-counts
   (let [html (body (stub-deps) (mock/request :get "/connect"))]
