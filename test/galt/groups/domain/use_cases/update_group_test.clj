@@ -1,6 +1,6 @@
 (ns galt.groups.domain.use-cases.update-group-test
   (:require
-    [clojure.test :refer [deftest is]]
+    [clojure.test :refer [deftest is testing]]
     [galt.groups.domain.entities.group :as group]
     [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]))
 
@@ -160,3 +160,31 @@
                           (command :group {:id group-id :name "New" :description "Updated"}))]
     (is (= :ok status))
     (is (= "groups/saved.png" (:avatar result)))))
+
+(deftest a-group-name-is-globally-unique-on-update
+  (let [called? (atom false)
+        other-id #uuid "01a20000-0000-7000-8000-000000000009"]
+    (testing "another Group already uses the name"
+      (let [[status result] (update-group-use-case
+                              (stub-deps
+                                :list-groups (fn [{:keys [name]}]
+                                               (when (= "Taken" name)
+                                                 [{:id other-id :name "Taken"}]))
+                                :update-group (fn [g] (reset! called? true) g))
+                              (command :group {:id group-id
+                                               :name "  Taken  "
+                                               :description "Updated"}))]
+        (is (= :error status))
+        (is (= group/duplicate-name-error (:message result)))
+        (is (= [group/duplicate-name-error] (:errors result)))
+        (is (false? @called?))))
+    (testing "the Group itself does not count as a duplicate"
+      (let [[status _] (update-group-use-case
+                         (stub-deps
+                           :list-groups (fn [{:keys [name]}]
+                                          (when (= "Old" name)
+                                            [{:id group-id :name "Old"}])))
+                         (command :group {:id group-id
+                                          :name "Old"
+                                          :description "Updated"}))]
+        (is (= :ok status))))))
