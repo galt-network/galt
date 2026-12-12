@@ -7,6 +7,7 @@
    [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
+   [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.adapters.presentation.list-groups :as presentation.list-groups]
    [galt.groups.adapters.presentation.show-group :as presentation.show-group]
    [galt.groups.adapters.views :as views]
@@ -74,7 +75,9 @@
   (let [group-id (parse-uuid (get-in req [:path-params :id]))
         logged-in-user-id (get-in req [:session :user-id])
         [status result] (edit-group-use-case {:group-id group-id :editor-id logged-in-user-id})
-        result (if result (update result :avatar asset-url) result)
+        result (if result
+                 (update result :avatar #(group-presentation/group-avatar-url asset-url %))
+                 result)
         location (lr/find-location-by-id location-repo (:location-id result))
         delete-url (link-for-route :groups/by-id {:id group-id})
         model {:group result
@@ -91,7 +94,7 @@
       {:status 401 :body (render (layout (content (views/error-messages [(:message result)]))))})))
 
 (defn update-group
-  [{:keys [update-group-use-case link-for-route asset-key render layout content] :as deps} req]
+  [{:keys [update-group-use-case link-for-route asset-key render layout content]} req]
   (let [params (get req :params)
         command {:editor-id (get-in req [:session :user-id])
                  :group {:id (parse-uuid (get-in req [:path-params :id]))
@@ -171,7 +174,7 @@
         {:keys [group location users]} result
         model {:name (:name group)
                :description (:description group)
-               :avatar ((:asset-url deps) (:avatar group))
+               :avatar (group-presentation/group-avatar-url (:asset-url deps) (:avatar group))
                :languages ["Spanish" "English"]
                :location-name (:name location)
                :latitude (:latitude location)

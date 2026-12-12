@@ -1,5 +1,6 @@
 (ns galt.groups.domain.use-cases.update-group
   (:require
+    [clojure.string :as str]
     [galt.groups.domain.entities.group :as group]
     [galt.groups.domain.entities.group-membership :refer [allowed-action?]]))
 
@@ -22,7 +23,9 @@
     {:id (:id existing)
      :name (:name normalized)
      :description (:description normalized)
-     :avatar (or (not-empty (:avatar group)) (:avatar existing))
+     :avatar (if (str/blank? (:avatar group))
+               (:avatar existing)
+               (:avatar group))
      :location-id location-id}))
 
 (defn update-group-use-case

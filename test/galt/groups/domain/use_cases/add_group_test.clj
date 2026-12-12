@@ -61,7 +61,7 @@
     (let [called? (atom false)
           [status result errors] (add-group-use-case
                                    (validation-deps
-                                     :add-group (fn [_ g] (reset! called? true)))
+                                     :add-group (fn [_ _] (reset! called? true)))
                                    (group-command :name name))]
       (is (= :error status) (pr-str name))
       (is (nil? result))
@@ -89,7 +89,7 @@
                               :list-groups (fn [{:keys [name]}]
                                              (reset! queried-name name)
                                              (if name [{:id #uuid "01a20000-0000-7000-8000-000000000009"}] []))
-                              :add-group (fn [_ g] (reset! called? true)))
+                              :add-group (fn [_ _] (reset! called? true)))
                             (group-command :name "  Circle  "))]
     (is (= :error status))
     (is (some #{"There already is a group with that name"} errors))
@@ -110,7 +110,7 @@
                               (validation-deps
                                 :list-groups (fn [{:keys [name]}]
                                                (if name [] (vec (repeat 100 {:id (random-uuid)}))))
-                                :add-group (fn [_ g] (reset! called? true)))
+                                :add-group (fn [_ _] (reset! called? true)))
                               (group-command))]
       (is (= :error status))
       (is (some #{"Maximum number of groups per user reached"} errors))

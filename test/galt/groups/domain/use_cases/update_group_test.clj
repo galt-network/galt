@@ -1,6 +1,6 @@
 (ns galt.groups.domain.use-cases.update-group-test
   (:require
-    [clojure.test :refer [deftest is testing]]
+    [clojure.test :refer [deftest is]]
     [galt.groups.domain.entities.group :as group]
     [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]))
 
@@ -87,7 +87,7 @@
   (doseq [name ["ab" "  ab  " "" nil (apply str (repeat 65 "a"))]]
     (let [called? (atom false)
           [status result] (update-group-use-case
-                            (stub-deps :update-group (fn [g] (reset! called? true)))
+                            (stub-deps :update-group (fn [_] (reset! called? true)))
                             (command :group {:id group-id
                                              :name name
                                              :description "Updated"}))]
@@ -110,7 +110,7 @@
     (is (= "A short note." (:description @updated)))))
 
 (deftest updating-without-an-avatar-preserves-the-existing-one
-  (doseq [avatar [nil ""]]
+  (doseq [avatar [nil "" "   "]]
     (let [updated (atom nil)
           [status _] (update-group-use-case
                        (stub-deps :find-group-by-id (fn [_] {:id group-id
