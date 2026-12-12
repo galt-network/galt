@@ -89,6 +89,12 @@
   (is (not (str/includes? (render {:countries countries :values values})
                           "font-headline"))))
 
+(deftest mounts-with-a-generic-map-id-and-default-height
+  (let [html (render {:countries countries :values values})]
+    (is (str/includes? html "id=\"location-edit-map\""))
+    (is (str/includes? html "h-64"))
+    (is (not (str/includes? html "event-edit-map")))))
+
 (deftest initial-signals-bind-saved-location-values
   (is (= {:country-code "EE"
           :city-id "42"
