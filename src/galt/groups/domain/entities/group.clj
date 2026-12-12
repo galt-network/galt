@@ -17,6 +17,9 @@
 (def description-type-error
   "Group description must be text.")
 
+(def duplicate-name-error
+  "There already is a group with that name")
+
 (s/def ::id uuid?)
 (s/def ::name (s/and string? #(<= name-min-length (count %) name-max-length)))
 (s/def ::avatar (s/nilable string?))

@@ -9,6 +9,12 @@
   (and (number? latitude)
        (number? longitude)))
 
+(defn- unique-name?
+  [{:keys [list-groups]} {:keys [id name]}]
+  (or (nil? list-groups)
+      (not-any? #(and (not= id (:id %)) (= name (:name %)))
+                (list-groups {:name name}))))
+
 (defn- save-location
   [{:keys [add-location update-location]} location-id location]
   (when (saveable-location? location)
@@ -32,7 +38,9 @@
         normalized (-> group
                        group/normalize-group
                        (update :description #(or % "")))
-        validation-errors (group/validation-errors normalized)]
+        validation-errors (cond-> (group/validation-errors normalized)
+                            (not (unique-name? deps normalized))
+                            (conj group/duplicate-name-error))]
     (cond
       (nil? (:id existing))
       [:error {:message "Group not found"}]

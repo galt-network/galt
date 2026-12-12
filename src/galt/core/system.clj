@@ -621,6 +621,7 @@
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
                        :find-membership-by-user (partial gr/find-membership-by-user group-repo)
                        :update-group (partial gr/update-group group-repo)
+                       :list-groups (partial gr/list-groups group-repo)
                        :add-location (partial lr/add-location location-repo)
                        :update-location (partial lr/update-location location-repo)}))
            :config

@@ -7,7 +7,9 @@
 
 (defn within-group-creation-limits?
   [{:keys [list-groups]} {:keys [founder-id]}]
-  (< (count (list-groups {:founder-id founder-id})) max-groups-per-user))
+  (< (count (list-groups {:founder-id founder-id
+                          :limit (inc max-groups-per-user)}))
+     max-groups-per-user))
 
 (defn active-membership?
   [{:keys [find-user-by-id]} {:keys [founder-id]}]
@@ -20,7 +22,7 @@
 (def requirements
   [[active-membership? "User must have an active membership on GALT"]
    [within-group-creation-limits? "Maximum number of groups per user reached"]
-   [unique-name? "There already is a group with that name"]])
+   [unique-name? group/duplicate-name-error]])
 
 (defn validate-all
   "The dependency-backed validation messages for a Group creation command."
