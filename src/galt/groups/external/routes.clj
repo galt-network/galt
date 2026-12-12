@@ -44,6 +44,18 @@
                                    :conflicting true
                                    :min-role :user
                                    :post (with-deps-new-layout groups/reestablish-group)}]
+       ["/groups/:id/invitations" {:id :groups
+                                   :name :groups/invite-user
+                                   :min-role :user
+                                   :post (with-deps-new-layout groups/invite-user)}]
+       ["/groups/:id/invitation/accept" {:id :groups
+                                         :name :groups/accept-invitation
+                                         :min-role :user
+                                         :post (with-deps-new-layout groups/accept-invitation)}]
+       ["/groups/:id/invitation/decline" {:id :groups
+                                          :name :groups/decline-invitation
+                                          :min-role :user
+                                          :post (with-deps-new-layout groups/decline-invitation)}]
        ["/groups/:id/join-request" {:id :groups
                                     :name :groups/join-request
                                     :min-role :user

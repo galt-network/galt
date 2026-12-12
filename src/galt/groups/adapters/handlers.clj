@@ -381,6 +381,16 @@
    :decline-action (link-for-route :groups/decline-join-request
                                   {:id group-id :user-id (:id request)})})
 
+(defn- invite-candidate-view
+  [{:keys [asset-url link-for-route]} group-id candidate]
+  {:id (:id candidate)
+   :name (:name candidate)
+   :handle-label (handle-label (:handle candidate))
+   :avatar-url (presentation-helpers/user-avatar-url asset-url (:avatar candidate))
+   :href (link-for-route :users/by-id {:id (:id candidate)})
+   :invited? (boolean (:invited? candidate))
+   :invite-action (link-for-route :groups/invite-user {:id group-id})})
+
 (defn- event-picture-url
   [asset-url picture]
   (if (str/blank? picture)
@@ -412,6 +422,7 @@
 (defn- group-view-model
   [{:keys [asset-url link-for-route] :as deps}
    {:keys [group location country membership members events
+           invitation invite-query invite-candidates
            join-request join-requests]}
    signed-in?]
   (let [id (:id group)]
@@ -428,16 +439,24 @@
      :signed-in? signed-in?
      :request-join? (and signed-in? (nil? membership))
      :join-request? (boolean join-request)
+     :invitation? (boolean invitation)
      :manage-join-requests? (group-membership/allowed-action?
                              membership :manage-join-requests)
+     :manage-invitations? (group-membership/allowed-action? membership :invite)
      :can-leave? (group-membership/allowed-action? membership :leave)
      :edit-href (when (group-membership/allowed-action? membership :edit)
                   (link-for-route :groups/edit-group {:id id}))
+     :group-href (link-for-route :groups/by-id {:id id})
      :login-href (add-query-params "/login"
                                    {:return_to (link-for-route :groups/by-id {:id id})})
      :request-join-href (link-for-route :groups/join-request {:id id})
      :cancel-join-request-href (link-for-route :groups/join-request {:id id})
      :leave-href (link-for-route :groups/leave {:id id})
+     :accept-invitation-href (link-for-route :groups/accept-invitation {:id id})
+     :decline-invitation-href (link-for-route :groups/decline-invitation {:id id})
+     :invite-query (or invite-query "")
+     :invite-candidates (mapv #(invite-candidate-view deps id %)
+                              invite-candidates)
      :join-requests (mapv #(join-request-view deps id %) join-requests)
      :members (mapv #(member-view deps id membership %) members)
      :events (mapv #(event-view deps %) events)
@@ -451,6 +470,7 @@
                           (show-group-use-case
                            {:viewing-user-id (get-in req [:session :user-id])
                             :group-id group-id
+                            :invite-query (get-in req [:params :invite-query])
                             :now (clock)})
                           [:error nil {:not-found true}])]
     (if (= :ok status)
@@ -580,3 +600,45 @@
                         {:group-id group-id
                          :actor-id (get-in req [:session :user-id])
                          :user-id user-id}))))
+
+(defn invite-user
+  [{:keys [invite-user-use-case] :as deps} req]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        user-id (safe-parse-uuid (get-in req [:params :user-id]))
+        query (get-in req [:params :invite-query])]
+    (cond
+      (nil? group-id)
+      (group-not-found deps)
+
+      (nil? user-id)
+      {:status http-status/not-found
+       :body (group-action-error deps http-status/not-found "User not found")}
+
+      :else
+      (let [response (mutation-response
+                      deps group-id
+                      (invite-user-use-case
+                       {:group-id group-id
+                        :actor-id (get-in req [:session :user-id])
+                        :user-id user-id}))]
+        (if (and (= http-status/see-other (:status response))
+                 (not (str/blank? query)))
+          (update-in response [:headers "Location"] add-query-params
+                     {:invite-query query})
+          response)))))
+
+(defn accept-invitation
+  [{:keys [accept-invitation-use-case] :as deps} req]
+  (run-group-action deps req
+                    (fn [group-id]
+                      (accept-invitation-use-case
+                       {:group-id group-id
+                        :user-id (get-in req [:session :user-id])}))))
+
+(defn decline-invitation
+  [{:keys [decline-invitation-use-case] :as deps} req]
+  (run-group-action deps req
+                    (fn [group-id]
+                      (decline-invitation-use-case
+                       {:group-id group-id
+                        :user-id (get-in req [:session :user-id])}))))

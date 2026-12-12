@@ -659,7 +659,7 @@
      :show-group-use-case
      #::ds{:start
            (fn [{{:keys [location-repo group-repo group-join-request-repo
-                         event-repo]} ::ds/config}]
+                         group-invitation-repo user-repo event-repo]} ::ds/config}]
              (partial show-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)
@@ -669,10 +669,16 @@
                        :list-events (partial er/list-events event-repo)
                        :locations-by-id (partial lr/locations-by-id location-repo)
                        :find-join-request (partial gjrr/find-join-request group-join-request-repo)
-                       :list-join-requests (partial gjrr/list-join-requests group-join-request-repo)}))
+                       :list-join-requests (partial gjrr/list-join-requests group-join-request-repo)
+                       :find-invitation (partial gir/find-invitation group-invitation-repo)
+                       :list-invitations (partial gir/list-invitations group-invitation-repo)
+                       :search-users-for-invitation
+                       (partial ur/search-users-for-invitation user-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
             :group-join-request-repo (ds/ref [:storage :group-join-request])
+            :group-invitation-repo (ds/ref [:storage :group-invitation])
+            :user-repo (ds/ref [:storage :user])
             :event-repo (ds/ref [:storage :event])
             :location-repo (ds/ref [:storage :location])}}
 
