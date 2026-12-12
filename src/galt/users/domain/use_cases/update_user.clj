@@ -7,7 +7,7 @@
   (let [user-id (:id user)
         db-user (find-user-by-id user-id)
         location-id (:location-id db-user)
-        user-params (select-keys user [:id :name :slug :avatar :description])
+        user-params (select-keys user [:id :name :handle :avatar :description])
         location-params (select-keys location [:name :latitude :longitude :country-code :city-id])
         updated-location (if (nil? location-id)
                            (add-location location-params)

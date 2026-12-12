@@ -4,7 +4,10 @@
    [clojure.string :as str]
    [clojure.test :refer [deftest is testing]]
    [galt.auth.domain.identity :as id]
-   [galt.auth.support :as support :refer [alice bob charlie]]))
+   [galt.auth.support :as support :refer [alice bob charlie]]
+   [galt.core.infrastructure.name-generator :as name-generator]
+   [galt.users.domain.handle :as handle]
+   [galt.users.domain.profile :as profile]))
 
 (defn- with-app
   "Serves the app on in-memory stores for `f`, with alice's Lightning key as the admin bootstrap key."
@@ -124,7 +127,13 @@
         (is (str/includes? body (id/key-label (:lightning alice)))))
       (let [created (users app)]
         (is (= 1 (count created)))
-        (is (true? (:admin (first created)))))
+        (is (true? (:admin (first created))))
+        (is (= (name-generator/generate (str (:id (first created))))
+               (:name (first created))))
+        (is (profile/valid-name? (:name (first created))))
+        (is (= (handle/derive-handle (:name (first created)))
+               (:handle (first created))))
+        (is (profile/valid-handle? (:handle (first created)))))
       (is (= [[:lightning (:lightning alice)]]
              (sort (map (juxt :method :pub-key) (identities app))))
           "one Lightning Identity")
@@ -134,15 +143,19 @@
   (with-app
     (fn [app]
       (is (= 200 (:status (complete-lightning-login app alice))))
-      (let [second (browser app)
-            _ (lightning-login (assoc app :browser second) alice)
-            {:keys [status body]} (second :get "/login/success")]
-        (is (= 200 status))
-        (is (re-find #"Logged in" body))
-        (is (str/includes? body "Continue"))
-        (is (str/includes? body (id/key-label (:lightning alice)))))
-      (is (= 1 (count (users app))))
-      (is (= 1 (count (identities app)))))))
+      (let [[created] (users app)]
+        (let [second (browser app)
+              _ (lightning-login (assoc app :browser second) alice)
+              {:keys [status body]} (second :get "/login/success")]
+          (is (= 200 status))
+          (is (re-find #"Logged in" body))
+          (is (str/includes? body "Continue"))
+          (is (str/includes? body (id/key-label (:lightning alice)))))
+        (is (= 1 (count (users app))))
+        (is (= 1 (count (identities app))))
+        (is (= [(:name created) (:handle created)]
+               [(:name (first (users app))) (:handle (first (users app)))])
+            "a returning login keeps the generated Name and Handle")))))
 
 (deftest a-challenge-cannot-be-used-after-a-minute
   (with-app

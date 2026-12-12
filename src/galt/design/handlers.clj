@@ -45,8 +45,8 @@
                     la libertad y a la propiedad."
                     (str/replace ,,, #"\s+" " "))
    :activity
-   [{:author "Milton Friedman" :slug "@mfriedman" :content "Just published a book: Capitalism and Freedom"}
-    {:author "Thomas Sowell" :slug "@sowell" :content "If the socialists knew economics, they wouldn't be socialists"}]})
+   [{:author "Milton Friedman" :handle "@mfriedman" :content "Just published a book: Capitalism and Freedom"}
+    {:author "Thomas Sowell" :handle "@sowell" :content "If the socialists knew economics, they wouldn't be socialists"}]})
 
 (defn show-group
   [{:keys [layout render]} _req]
