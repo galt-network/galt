@@ -205,6 +205,8 @@
       (is (str/includes? body (str "href=\"" href "\"")))
       (is (str/includes? body (str ">" label "<"))))
     (is (re-find #"(?s)<form[^>]*action=\"/logout\"[^>]*>.*?Log out.*?</form>" body))
+    (is (str/includes? body "src=\"/assets/images/default-user-avatar.png\""))
+    (is (not (str/includes? body "profile-user-account.svg")))
     (is (str/includes? body "accountMenuOpen"))
     (is (str/includes? body "data-on:keydown__window"))
     (is (str/includes? body "Escape"))

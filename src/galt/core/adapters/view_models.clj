@@ -1,19 +1,22 @@
 (ns galt.core.adapters.view-models
   (:require
-    [galt.users.domain.user-repository :refer [find-user-by-id]]
-    [clojure.string :as str]))
+    [clojure.string :as str]
+    [galt.core.adapters.presentation-helpers :as presentation-helpers]
+    [galt.users.domain.user-repository :refer [find-user-by-id]]))
 
 (defn navbar-model
   [{:keys [user-repo asset-url]} req]
   (let [route-id (get-in req [:reitit.core/match :data :id])
         user-id (get-in req [:session :user-id])
         user (find-user-by-id user-repo user-id)
-        avatar (asset-url (get user :avatar "/assets/images/profile-user-account.svg"))
-        name (or (get user :name) "Login")
         logged-in? (not (nil? user))
+        avatar (if logged-in?
+                 (presentation-helpers/user-avatar-url asset-url (:avatar user))
+                 "/assets/images/profile-user-account.svg")
+        name (or (get user :name) "Login")
         login-user {:name name
                     :avatar avatar
-                    :placeholder? (nil? (:avatar user))
+                    :placeholder? (not logged-in?)
                     :href (if logged-in? "/users/me/identities" "/login")}
         login-item {:id :login :title "Log in" :href "/login"}
         logout-item {:id :logout :title "Log out" :data-on:click "@post('/logout')"}
