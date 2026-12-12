@@ -117,12 +117,13 @@
                                           {:requester-id requester-id}
                                           (str "/users/me/connection-requests/"
                                                requester-id "/decline"))}))
-                       requests)]
+                       requests)
+        request-rows requests]
     {:addressee-id addressee-id
      :visible? (boolean (or force-visible? (pos? (or total 0))))
      :total (or total 0)
      :shown shown
-     :requests requests
+     :requests request-rows
      :requests-url (route-url link-for-route :users.connections/requests
                               {}
                               "/users/me/connection-requests")

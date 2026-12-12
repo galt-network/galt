@@ -2,7 +2,6 @@
   (:require
    [clojure.string :as str]
    [galt.connections.adapters.presentation :as connections-presentation]
-   [galt.connections.adapters.view-models :as connection-view-models]
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]

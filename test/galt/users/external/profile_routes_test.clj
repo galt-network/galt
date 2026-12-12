@@ -34,6 +34,14 @@
    :common-only? false
    :exhausted? true})
 
+(defn- empty-requests []
+  {:requests []
+   :total 0
+   :offset 0
+   :limit 3
+   :next-offset 0
+   :exhausted? true})
+
 (defn- link-for-route
   [route & [params]]
   (case route
@@ -41,6 +49,13 @@
     :users.me/edit "/users/me/edit"
     :users/by-id (str "/users/" (:id params))
     :users.connections/directory (str "/users/" (:id params) "/connections")
+    :users.connections/requests "/users/me/connection-requests"
+    :users.connections/request-accept
+    (str "/users/me/connection-requests/" (:requester-id params) "/accept")
+    :users.connections/request-decline
+    (str "/users/me/connection-requests/" (:requester-id params) "/decline")
+    :users.connections/accept-all "/users/me/connection-requests/accept-all"
+    :users.connections/deny-all "/users/me/connection-requests/deny-all"
     :groups/new "/groups/new"
     :groups/by-id (str "/groups/" (:id params))
     "/fallback"))
@@ -64,7 +79,8 @@
             :show-connection-use-case
             (fn [_] [:ok {:connection nil :state :none} nil])
             :list-people-use-case (fn [_] [:ok (empty-people) nil])
-            :list-user-groups-use-case (fn [_] [:ok (empty-groups) nil])}
+            :list-user-groups-use-case (fn [_] [:ok (empty-groups) nil])
+            :incoming-requests-use-case (fn [_] [:ok (empty-requests) nil])}
            overrides)))
 
 (defn- handler
@@ -211,3 +227,41 @@
                       (mock/request :get (str "/users/"
                                               #uuid "01900000-0000-7000-8000-000000000999"
                                               "/connections"))))))))
+
+(defn- pending-request-result
+  [requester-id]
+  {:requests [{:id requester-id
+               :name "Bob Brown"
+               :handle "bob"
+               :avatar nil
+               :requester-id requester-id
+               :created-at (java.time.LocalDateTime/of 2026 12 10 12 0)}]
+   :total 1
+   :offset 0
+   :limit 3
+   :next-offset 1
+   :exhausted? true})
+
+(deftest the-request-queue-is-mounted-only-on-the-own-profile
+  (let [stores (support/stores)
+        viewer-id (seeded-user stores "Ada Lovelace" "AdaLovelace" false)
+        owner-id (seeded-user stores "Bob Brown" "bob" false)
+        deps-with-requests (deps stores
+                                  {:incoming-requests-use-case
+                                   (fn [_] [:ok (pending-request-result owner-id) nil])})
+        own-body (:body (call deps-with-requests viewer-id
+                                         (mock/request :get "/users/me")))
+        empty-body (:body (call (deps stores nil) viewer-id
+                                (mock/request :get "/users/me")))
+        other-body (:body (call deps-with-requests viewer-id
+                                        (mock/request :get (str "/users/" owner-id))))
+        anonymous-body (:body (call deps-with-requests nil
+                                           (mock/request :get (str "/users/" owner-id))))]
+    (is (str/includes? own-body ">Connection requests<"))
+    (is (re-find #"connection-requests-count[^>]*>1<" own-body))
+    (is (str/includes? own-body "Bob Brown"))
+    (is (str/includes? own-body "Accept all"))
+    (is (str/includes? own-body "Deny all"))
+    (is (not (str/includes? empty-body "Connection requests")))
+    (is (not (str/includes? other-body "Connection requests")))
+    (is (not (str/includes? anonymous-body "Connection requests")))))
