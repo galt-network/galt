@@ -38,6 +38,48 @@
    "text-on-primary" "font-label" "text-label-sm" "uppercase"
    "tracking-wider" "transition-colors" "whitespace-nowrap"])
 
+(def ^:private secondary-action-base-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
+   "min-h-[44px]" "rounded-lg" "bg-surface-container"
+   "hover:bg-surface-container-high" "border" "border-border-subtle"
+   "font-label" "text-label-sm" "uppercase" "tracking-wider"
+   "transition-colors" "whitespace-nowrap" "cursor-pointer"])
+
+(def ^:private secondary-action-classes
+  (into ["text-text-primary"] secondary-action-base-classes))
+
+(def ^:private leave-action-classes
+  (into ["text-status-error"] secondary-action-base-classes))
+
+(def ^:private pending-action-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
+   "min-h-[44px]" "rounded-lg" "bg-surface-container-lowest"
+   "border" "border-border-gold" "text-primary-fixed" "font-label"
+   "text-label-sm" "uppercase" "tracking-wider" "whitespace-nowrap"
+   "cursor-default"])
+
+(def ^:private approve-action-classes
+  ["inline-flex" "items-center" "justify-center" "px-3" "py-1.5"
+   "min-h-[34px]" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
+   "text-on-primary" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider" "transition-colors" "cursor-pointer"
+   "whitespace-nowrap"])
+
+(def ^:private decline-action-classes
+  ["inline-flex" "items-center" "justify-center" "px-3" "py-1.5"
+   "min-h-[34px]" "rounded-lg" "bg-surface-container-lowest"
+   "hover:bg-surface-container-high" "border" "border-border-subtle"
+   "text-text-primary" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider" "transition-colors" "cursor-pointer"
+   "whitespace-nowrap"])
+
+(def ^:private remove-action-classes
+  ["inline-flex" "items-center" "justify-center" "px-2.5" "py-1"
+   "rounded-md" "bg-surface-container-lowest" "hover:bg-surface-container-high"
+   "border" "border-border-subtle" "text-status-error" "font-label"
+   "text-label-xs" "uppercase" "tracking-wider" "transition-colors"
+   "cursor-pointer" "whitespace-nowrap"])
+
 (def ^:private about-classes
   ["rounded-xl" "bg-surface-container-low" "border" "border-border"
    "p-5" "sm:p-7" "space-y-4" "min-w-0"])
@@ -206,8 +248,50 @@
             :class role-badge-classes}
      label]))
 
+(defn- action-button
+  [icon-name label classes]
+  [:button {:type "submit" :class classes}
+   (layout/icon ["text-[16px]"] icon-name)
+   [:span label]])
+
+(defn- banner-actions
+  [{:keys [edit-href can-leave? leave-href signed-in? request-join?
+           join-request? request-join-href cancel-join-request-href
+           login-href]}]
+  [:div {:class ["flex" "flex-col" "sm:flex-row" "items-stretch"
+                 "sm:items-center" "gap-2.5" "shrink-0" "w-full" "sm:w-auto"]}
+   (when edit-href
+     [:a {:href edit-href :class edit-action-classes}
+      (layout/icon ["text-[16px]"] "edit")
+      [:span "Edit Group"]])
+   (when can-leave?
+     [:form {:method "post" :action leave-href
+             :class ["w-full" "sm:w-auto"]}
+      (action-button "logout" "Leave the group" leave-action-classes)])
+   (cond
+     (not signed-in?)
+     [:a {:href login-href :class (into ["w-full" "sm:w-auto"] edit-action-classes)}
+      (layout/icon ["text-[16px]"] "person_add")
+      [:span "Request to join"]]
+
+     (and request-join? join-request?)
+     (list
+      [:span {:class (into ["w-full" "sm:w-auto"] pending-action-classes)
+              :aria-disabled "true"}
+       (layout/icon ["text-[16px]"] "schedule")
+       [:span "Request sent"]]
+      [:form {:method "post" :action cancel-join-request-href
+              :class ["w-full" "sm:w-auto"]}
+       [:input {:type "hidden" :name "_method" :value "DELETE"}]
+       (action-button "close" "Cancel request" secondary-action-classes)])
+
+     request-join?
+     [:form {:method "post" :action request-join-href
+             :class ["w-full" "sm:w-auto"]}
+      (action-button "person_add" "Request to join" edit-action-classes)])])
+
 (defn- identity-banner
-  [{:keys [group location country-name edit-href] :as model}]
+  [{:keys [group location country-name] :as model}]
   (let [label (location-label location country-name)]
     [:section {:class banner-classes}
      [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center"
@@ -233,12 +317,7 @@
            [:span {:class ["inline-flex" "items-center" "gap-1"]}
             (layout/icon ["text-[16px]" "text-primary-fixed"] "location_on")
             [:span label]])]]]
-      [:div {:class ["flex" "flex-col" "sm:flex-row" "items-stretch"
-                     "sm:items-center" "gap-2.5" "shrink-0" "w-full" "sm:w-auto"]}
-       (when edit-href
-         [:a {:href edit-href :class edit-action-classes}
-          (layout/icon ["text-[16px]"] "edit")
-          [:span "Edit Group"]])]]]))
+      (banner-actions model)]]))
 
 (defn- about-section
   [{:keys [group has-map?]}]
@@ -340,7 +419,8 @@
   (str/lower-case (str (:name member) " " (:handle-label member))))
 
 (defn- member-card
-  [{:keys [href name handle-label avatar-url role] :as member}]
+  [{:keys [href name handle-label avatar-url role removable? remove-action]
+    :as member}]
   [:div {:class member-card-classes
          :data-member-search (member-search member)
          :data-show "$membersFilter.trim() === '' || el.dataset.memberSearch.includes($membersFilter.trim().toLowerCase())"}
@@ -357,7 +437,13 @@
         handle-label])]]
    [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
     [:span {:class (member-role-classes role)}
-     (member-role-label role)]]])
+     (member-role-label role)]
+    (when removable?
+      [:form {:method "post" :action remove-action}
+       [:button {:type "submit"
+                 :class remove-action-classes
+                 :aria-label (str "Remove " name " from the group")}
+        "Remove"]])]])
 
 (defn- no-matching-members
   [members]
@@ -394,9 +480,51 @@
                   "text-text-muted"]}
       "This group has no members yet."])])
 
+(defn- join-request-card
+  [{:keys [href name handle-label avatar-url approve-action decline-action]}]
+  [:div {:class member-card-classes}
+   [:a {:href href :class ["flex" "items-center" "gap-3" "min-w-0" "group"]}
+    [:img {:src avatar-url :alt name :class member-avatar-classes}]
+    [:div {:class ["min-w-0"]}
+     [:span {:class ["font-body" "text-body-sm" "font-semibold"
+                     "text-text-primary" "group-hover:text-primary-fixed"
+                     "transition-colors" "block" "truncate"]}
+      name]
+     (when-not (str/blank? handle-label)
+       [:span {:class ["font-label" "text-label-xs" "text-secondary"
+                       "block" "truncate"]}
+        handle-label])]]
+   [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
+    [:form {:method "post" :action approve-action}
+     [:button {:type "submit"
+               :class approve-action-classes
+               :aria-label (str "Approve " name " to join the group")}
+      "Approve"]]
+    [:form {:method "post" :action decline-action}
+     [:button {:type "submit"
+               :class decline-action-classes
+               :aria-label (str "Decline " name " from joining the group")}
+      "Decline"]]]])
+
+(defn- join-requests-section
+  [{:keys [join-requests]}]
+  [:section {:class section-classes}
+   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
+    [:div {:class ["flex" "items-center" "gap-2.5"]}
+     [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
+      "Join requests"]
+     [:span {:class member-count-badge-classes} (count join-requests)]]]
+   (if (seq join-requests)
+     [:div {:class members-grid-classes}
+      (map join-request-card join-requests)]
+     [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
+                  "text-text-muted"]}
+      "No pending join requests."])])
+
 (defn present
-  "The Group View: Identity Banner, About + Location Map, Group Events and
-  Members. Posts are deliberately absent from this page."
+  "The Group View: Identity Banner, About + Location Map, Group Events, Join
+  requests for Founders and Admins, and Members. Posts are deliberately absent
+  from this page."
   [model]
   [:div {:class page-classes
          :data-signals (json/generate-string {:membersFilter ""
@@ -405,6 +533,8 @@
    (identity-banner model)
    (middle-split model)
    (events-section model)
+   (when (:manage-join-requests? model)
+     (join-requests-section model))
    (members-section model)])
 
 (defn present-error

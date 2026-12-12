@@ -1,6 +1,7 @@
 (ns galt.groups.domain.use-cases.show-group
   (:require
-    [galt.events.domain.event :as event]))
+    [galt.events.domain.event :as event]
+    [galt.groups.domain.entities.group-membership :refer [allowed-action?]]))
 
 (def group-events-limit
   "How many Group Events the view loads before visibility filtering."
@@ -36,7 +37,8 @@
 
 (defn show-group-use-case
   [{:keys [find-group-by-id find-location-by-id find-country-by-code
-           find-membership-by-user list-members list-events locations-by-id]}
+           find-membership-by-user list-members list-events locations-by-id
+           find-join-request list-join-requests]}
    {:keys [group-id viewing-user-id now]}]
   (if-let [group (find-group-by-id group-id)]
     (let [location (when-let [location-id (:location-id group)]
@@ -45,6 +47,11 @@
                     (find-country-by-code country-code))
           membership (when viewing-user-id
                        (find-membership-by-user group-id viewing-user-id))
+          join-request (when (and viewing-user-id (nil? membership))
+                         (find-join-request group-id viewing-user-id))
+          join-requests (if (allowed-action? membership :manage-join-requests)
+                          (vec (list-join-requests group-id))
+                          [])
           members (vec (list-members group-id))
           events (->> (list-events {:group-id group-id :limit group-events-limit})
                       (visible-group-events viewing-user-id now)
@@ -55,6 +62,8 @@
             :location location
             :country country
             :membership membership
+            :join-request join-request
+            :join-requests join-requests
             :members members
             :events (with-locations locations events)
             :now now}

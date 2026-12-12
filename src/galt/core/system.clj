@@ -31,13 +31,21 @@
    [galt.core.infrastructure.web.live-connections :as live-connections]
    [galt.core.infrastructure.web.routes :as core.routes]
    [galt.core.infrastructure.web.server :as web.server]
+   [galt.groups.adapters.db-group-join-request-repository :refer [new-group-join-request-repository]]
    [galt.groups.adapters.db-group-repository :refer [new-group-repository]]
    [galt.events.adapters.db-event-repository :refer [new-db-event-repository]]
    [galt.groups.adapters.handlers]
+   [galt.groups.domain.group-join-request-repository :as gjrr]
    [galt.groups.domain.group-repository :as gr]
    [galt.groups.domain.use-cases.add-group :refer [add-group-use-case]]
    [galt.groups.domain.use-cases.delete-group :refer [delete-group-use-case]]
    [galt.groups.domain.use-cases.edit-group :refer [edit-group-use-case]]
+   [galt.groups.domain.use-cases.membership :refer [approve-join-request-use-case
+                                                    cancel-join-request-use-case
+                                                    decline-join-request-use-case
+                                                    leave-group-use-case
+                                                    remove-member-use-case
+                                                    request-to-join-use-case]]
    [galt.groups.domain.use-cases.new-group :refer [new-group-use-case]]
    [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]
    [galt.groups.domain.use-cases.show-group :refer [show-group-use-case]]
@@ -199,6 +207,13 @@
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-group-repository (config :db-access)))
 
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :group-join-request
+     #::ds{:start
+           (fn [{:keys [::ds/config]}]
+             (new-group-join-request-repository (config :db-access)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -630,7 +645,8 @@
 
      :show-group-use-case
      #::ds{:start
-           (fn [{{:keys [location-repo group-repo event-repo]} ::ds/config}]
+           (fn [{{:keys [location-repo group-repo group-join-request-repo
+                         event-repo]} ::ds/config}]
              (partial show-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)
@@ -638,11 +654,80 @@
                        :find-membership-by-user (partial gr/find-membership-by-user group-repo)
                        :list-members (partial gr/list-members group-repo)
                        :list-events (partial er/list-events event-repo)
-                       :locations-by-id (partial lr/locations-by-id location-repo)}))
+                       :locations-by-id (partial lr/locations-by-id location-repo)
+                       :find-join-request (partial gjrr/find-join-request group-join-request-repo)
+                       :list-join-requests (partial gjrr/list-join-requests group-join-request-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
+            :group-join-request-repo (ds/ref [:storage :group-join-request])
             :event-repo (ds/ref [:storage :event])
             :location-repo (ds/ref [:storage :location])}}
+
+     :request-join-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo group-join-request-repo]} ::ds/config}]
+             (partial request-to-join-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :find-join-request (partial gjrr/find-join-request group-join-request-repo)
+                       :add-join-request (partial gjrr/add-join-request group-join-request-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])
+            :group-join-request-repo (ds/ref [:storage :group-join-request])}}
+
+     :cancel-join-request-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo group-join-request-repo]} ::ds/config}]
+             (partial cancel-join-request-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :delete-join-request (partial gjrr/delete-join-request group-join-request-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])
+            :group-join-request-repo (ds/ref [:storage :group-join-request])}}
+
+     :approve-join-request-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo group-join-request-repo]} ::ds/config}]
+             (partial approve-join-request-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :find-join-request (partial gjrr/find-join-request group-join-request-repo)
+                       :add-user-to-group (partial gr/add-user-to-group group-repo)
+                       :delete-join-request (partial gjrr/delete-join-request group-join-request-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])
+            :group-join-request-repo (ds/ref [:storage :group-join-request])}}
+
+     :decline-join-request-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo group-join-request-repo]} ::ds/config}]
+             (partial decline-join-request-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :delete-join-request (partial gjrr/delete-join-request group-join-request-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])
+            :group-join-request-repo (ds/ref [:storage :group-join-request])}}
+
+     :leave-group-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo]} ::ds/config}]
+             (partial leave-group-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :remove-user-from-group (partial gr/remove-user-from-group group-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])}}
+
+     :remove-member-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo]} ::ds/config}]
+             (partial remove-member-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :remove-user-from-group (partial gr/remove-user-from-group group-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])}}
 
      :list-groups-use-case
      #::ds{:start
@@ -803,6 +888,7 @@
                :with-layout web-helpers/with-layout
                :with-new-layout web-helpers/with-new-layout
                :group-repo (config :group-repo)
+               :group-join-request-repo (config :group-join-request-repo)
                :user-repo (config :user-repo)
                :connection-repo (config :connection-repo)
                :location-repo (config :location-repo)
@@ -838,6 +924,7 @@
                (config :use-cases)))
            :config
            {:group-repo (ds/ref [:storage :group])
+            :group-join-request-repo (ds/ref [:storage :group-join-request])
             :user-repo (ds/ref [:storage :user])
             :connection-repo (ds/ref [:storage :connection])
             :location-repo (ds/ref [:storage :location])
