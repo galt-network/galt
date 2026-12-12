@@ -17,6 +17,7 @@
    :groups/description defaults
    :groups/avatar defaults
    :groups/created_at [(first defaults) ->local-date-time]
+   :groups/deleted_at [(first defaults) ->local-date-time]
    :groups/location_id defaults})
 
 (def group-membership-spec
@@ -46,7 +47,8 @@
   [{:keys [user-id viewer-id query common-only?]}]
   (let [search-pattern (when query (str "%" query "%"))
         conditions (cond-> [:and
-                            [:= :group_memberships.user_id user-id]]
+                            [:= :group_memberships.user_id user-id]
+                            [:is :groups.deleted_at nil]]
                      search-pattern
                      (conj [:or
                             [:ilike :groups.name search-pattern]
@@ -151,7 +153,9 @@
     (->> {:select [:groups.*]
           :from [:groups]
           :join [:group_memberships [:= :groups.id :group_memberships.group_id]]
-          :where [:= :group_memberships.user_id user-id]}
+          :where [:and
+                  [:= :group_memberships.user_id user-id]
+                  [:is :groups.deleted_at nil]]}
          (db-access/query db-access ,,,)
          (map #(transform-row group-spec %) ,,,)
          (map map->Group)))
@@ -195,7 +199,7 @@
     (let [base-q {:select-distinct-on [[:groups.id] :groups.*]
                   :from [:groups]
                   :join [:group_memberships [:= :group_memberships.group_id :groups.id]]
-                  :where [:and [:= 1 1]]
+                  :where [:and [:= 1 1] [:is :groups.deleted_at nil]]
                   :order-by [:groups.id :groups.created_at]
                   :limit limit
                   :offset offset}
@@ -217,9 +221,14 @@
          (transform-row group-membership-spec ,,,)
          (map->GroupMembership ,,,)))
 
-  (delete-group [_ group-id]
-    (db-access/query db-access {:delete-from [:groups]
-                      :where [:= :id group-id]})))
+  (set-group-deleted-at [_ group-id deleted-at]
+    (->> {:update [:groups]
+          :set {:deleted_at deleted-at}
+          :where [:= :id group-id]
+          :returning [:*]}
+         (db-access/query-one db-access ,,,)
+         (transform-row group-spec ,,,)
+         (map->Group ,,,))))
 
 (def last-db (atom nil))
 

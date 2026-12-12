@@ -160,7 +160,7 @@
    :errors errors})
 
 (defn- edit-form-model
-  [{:keys [link-for-route location-repo asset-url]} group values errors]
+  [{:keys [link-for-route location-repo asset-url]} group membership values errors]
   (let [group-url (or (when link-for-route
                         (link-for-route :groups/by-id {:id (:id group)}))
                       (str "/groups/" (:id group)))]
@@ -171,8 +171,17 @@
      :action-url (or (when link-for-route
                        (link-for-route :groups/edit-group {:id (:id group)}))
                      (str group-url "/edit"))
+     :delete-action-url (or (when link-for-route
+                              (link-for-route :groups/delete-group {:id (:id group)}))
+                            (str group-url "/delete"))
+     :reestablish-action-url (or (when link-for-route
+                                   (link-for-route :groups/reestablish-group {:id (:id group)}))
+                                 (str group-url "/reestablish"))
      :http-method "PUT"
      :submit-label "Edit Group"
+     :group-name (:name group)
+     :deleted? (boolean (:deleted-at group))
+     :founder? (group-membership/allowed-action? membership :reestablish)
      :values values
      :avatar-url (group-presentation/group-avatar-url asset-url (:avatar-value values))
      :countries (sorted-countries location-repo)
@@ -201,16 +210,18 @@
                          (create-form-model deps values (errors-by-field errors))))))
 
 (defn edit-group
-  [{:keys [edit-group-use-case location-repo] :as deps} req]
+  [{:keys [edit-group-use-case group-repo location-repo] :as deps} req]
   (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        editor-id (get-in req [:session :user-id])
         [status result] (edit-group-use-case {:group-id group-id
-                                              :editor-id (get-in req [:session :user-id])})]
+                                              :editor-id editor-id})]
     (if (= :ok status)
       (let [location (when (:location-id result)
                        (lr/find-location-by-id location-repo (:location-id result)))
+            membership (gr/find-membership-by-user group-repo group-id editor-id)
             values (group-form-values deps result location)]
         (render-group-form deps http-status/ok
-                           (edit-form-model deps result values {})))
+                           (edit-form-model deps result membership values {})))
       (if (= "Group not found" (:message result))
         (error-page deps http-status/not-found "Group not found" "Group not found.")
         (error-page deps http-status/forbidden "Access Denied"
@@ -248,16 +259,46 @@
 
           :else
           (render-group-form deps http-status/unprocessable-entity
-                             (edit-form-model deps existing values (result-errors result))))))))
+                             (edit-form-model
+                              deps existing
+                              (gr/find-membership-by-user
+                               group-repo group-id (get-in req [:session :user-id]))
+                              values
+                              (result-errors result))))))))
+
+(defn- group-action-error-page
+  [deps errors]
+  (if (:not-found errors)
+    (error-page deps http-status/not-found "Group not found" "Group not found.")
+    (error-page deps http-status/forbidden "Access Denied"
+                 "Only the Group's Founder can delete or reestablish it.")))
 
 (defn delete-group
-  [{:keys [delete-group-use-case]} req]
-  (let [group-id (parse-uuid (get-in req [:path-params :id]))
-        logged-in-user-id (get-in req [:session :user-id])]
-    (delete-group-use-case {:deletor-id logged-in-user-id :group-id group-id})
-    (with-sse req (fn [send!]
-                    (send! :notification "Group successfully deleted")
-                    (send! :js "window.location.href = 'https://dev.galt.is/groups'")))))
+  [{:keys [delete-group-use-case clock] :as deps} req]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        [status _ errors] (if group-id
+                            (delete-group-use-case
+                             {:deletor-id (get-in req [:session :user-id])
+                              :group-id group-id
+                              :now (clock)})
+                            [:error nil {:not-found true}])]
+    (if (= :ok status)
+      {:status http-status/see-other
+       :headers {"Location" (or ((:link-for-route deps) :connect) "/connect")}}
+      (group-action-error-page deps errors))))
+
+(defn reestablish-group
+  [{:keys [reestablish-group-use-case] :as deps} req]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        [status _ errors] (if group-id
+                            (reestablish-group-use-case
+                             {:actor-id (get-in req [:session :user-id])
+                              :group-id group-id})
+                            [:error nil {:not-found true}])]
+    (if (= :ok status)
+      {:status http-status/see-other
+       :headers {"Location" ((:link-for-route deps) :groups/by-id {:id group-id})}}
+      (group-action-error-page deps errors))))
 
 (defn add-group-links
   [deps group]
@@ -378,7 +419,8 @@
              :name (:name group)
              :description (:description group)
              :avatar-url (group-presentation/group-avatar-url asset-url (:avatar group))
-             :member-count (count members)}
+             :member-count (count members)
+             :deleted? (boolean (:deleted-at group))}
      :location location
      :country-name (:name country)
      :has-map? (has-map? location)

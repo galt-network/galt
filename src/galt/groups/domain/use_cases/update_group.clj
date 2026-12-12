@@ -35,6 +35,7 @@
   [{:keys [find-group-by-id find-membership-by-user update-group] :as deps}
    {:keys [group location editor-id]}]
   (let [existing (find-group-by-id (:id group))
+        membership (find-membership-by-user (:id group) editor-id)
         normalized (-> group
                        group/normalize-group
                        (update :description #(or % "")))
@@ -45,7 +46,11 @@
       (nil? (:id existing))
       [:error {:message "Group not found"}]
 
-      (not (allowed-action? (find-membership-by-user (:id group) editor-id) :edit))
+      (and (:deleted-at existing)
+           (not (allowed-action? membership :reestablish)))
+      [:error {:message "Group not found"}]
+
+      (not (allowed-action? membership :edit))
       [:error {:message "User is not allowed to edit this group"}]
 
       (seq validation-errors)

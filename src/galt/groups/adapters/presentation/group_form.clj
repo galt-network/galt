@@ -49,6 +49,19 @@
    "text-on-primary-container" "font-label" "text-label-xs"
    "uppercase" "tracking-wider"])
 
+(def ^:private deleted-pill-classes
+  ["inline-flex" "items-center" "gap-1.5" "px-3" "py-1" "rounded-full"
+   "bg-surface-container" "border" "border-status-error/40"
+   "text-status-error" "font-label" "text-label-xs"
+   "uppercase" "tracking-wider"])
+
+(def ^:private destructive-button-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-2.5"
+   "rounded-lg" "bg-surface-container-high" "hover:bg-surface-container-highest"
+   "border" "border-status-error/40" "text-status-error" "font-label"
+   "text-label-md" "uppercase" "tracking-wider" "transition-colors"
+   "cursor-pointer"])
+
 (def ^:private name-validation
   (str "$nameError = $name.trim().length < " group/name-min-length
        " ? " (js-literal group/name-length-error)
@@ -65,7 +78,7 @@
    [:span {:data-text (str "$" signal-name)} (or error "")]])
 
 (defn- page-head
-  [{:keys [mode page-title back-href back-label]}]
+  [{:keys [mode deleted? page-title back-href back-label]}]
   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
    [:div {:class ["space-y-1"]}
     [:a {:href back-href
@@ -76,8 +89,12 @@
      [:span back-label]]
     [:h1 {:class ["font-headline" "text-headline-md" "sm:text-headline-lg" "text-text-primary"]}
      page-title]]
-   (when (= :edit mode)
-     [:span {:class owner-pill-classes} "Owner: Founder"])])
+   [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
+    (when deleted?
+      [:span {:id "group-deleted-badge" :class deleted-pill-classes}
+       "Group deleted"])
+    (when (= :edit mode)
+      [:span {:class owner-pill-classes} "Owner: Founder"])]])
 
 (defn- form-errors
   [errors]
@@ -191,20 +208,78 @@
      :map-id "group-edit-map"
      :map-height-classes ["h-64"]})])
 
+(defn- actions-left
+  [{:keys [mode deleted? founder?]}]
+  (when (and (= :edit mode) founder?)
+    (if deleted?
+      [:button {:type "submit"
+                :form "reestablish-group-form"
+                :class primary-button-classes}
+       (layout/icon ["text-[18px]"] "restart_alt")
+       [:span "Reestablish the group"]]
+      [:button {:type "button"
+                :data-on:click "$deleteModalOpen = true"
+                :class destructive-button-classes}
+       (layout/icon ["text-[18px]"] "delete")
+       [:span "Delete Group"]])))
+
 (defn- actions
-  [{:keys [back-href submit-label actions-left]}]
+  [{:keys [back-href submit-label] :as model}]
   [:div {:class ["flex" "flex-col-reverse" "sm:flex-row" "items-stretch"
                  "sm:items-center" "justify-between" "gap-3"]}
    [:div {:class ["flex" "flex-col" "sm:flex-row" "items-stretch"
                   "sm:items-center" "gap-3" "sm:ml-auto"]
           :data-slot "group-form-actions"}
     [:div {:class ["flex" "items-center" "gap-3"] :data-slot "group-form-actions-left"}
-     actions-left]
+     (actions-left model)]
     [:a {:href back-href :class (conj secondary-button-classes "text-center")}
      "Cancel"]
     [:button {:type "submit" :class primary-button-classes}
      (layout/icon ["text-[18px]"] "save")
      [:span submit-label]]]])
+
+(defn- delete-modal
+  [{:keys [group-name delete-action-url]}]
+  [:dialog {:id "delete-group-modal"
+            :aria-labelledby "delete-group-modal-title"
+            :class ["m-auto" "w-[calc(100%-2rem)]" "max-w-md" "rounded-xl"
+                    "border" "border-border-gold/40" "bg-surface-container-low"
+                    "text-text-primary" "shadow-2xl" "p-0"
+                    "backdrop:bg-canvas-base/80" "backdrop:backdrop-blur-md"]
+            :data-effect "$deleteModalOpen ? (el.open || el.showModal()) : (el.open && el.close())"
+            :data-on:close "$deleteModalOpen = false"
+            :data-on:click "evt.target === el && ($deleteModalOpen = false)"}
+   [:div {:class ["p-5" "sm:p-6" "space-y-5"]}
+    [:div {:class ["flex" "items-center" "justify-between" "gap-3"]}
+     [:div {:class ["flex" "items-center" "gap-2"]}
+      (layout/icon ["text-[20px]" "text-status-error"] "delete")
+      [:h3 {:id "delete-group-modal-title"
+            :class ["font-headline" "text-headline-sm" "text-text-primary"]}
+       "Delete Group"]]
+     [:button {:type "button"
+               :aria-label "Close"
+               :data-on:click "$deleteModalOpen = false"
+               :class ["p-1" "rounded" "text-text-muted" "hover:text-text-primary"
+                       "hover:bg-surface-container-high" "transition-colors" "cursor-pointer"]}
+      (layout/icon ["text-[20px]"] "close")]]
+    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]}
+     (str "Are you sure you want to delete the group " group-name)]
+    [:div {:class ["flex" "flex-col-reverse" "sm:flex-row" "sm:justify-end" "gap-2.5"]}
+     [:button {:type "button"
+               :data-on:click "$deleteModalOpen = false"
+               :class (conj secondary-button-classes "text-center")}
+      "Cancel"]
+     [:form {:method "POST" :action delete-action-url}
+      [:button {:type "submit" :class destructive-button-classes}
+       (layout/icon ["text-[18px]"] "delete")
+       [:span "Delete Group"]]]]]])
+
+(defn- reestablish-form
+  [{:keys [mode deleted? founder? reestablish-action-url]}]
+  (when (and (= :edit mode) founder? deleted?)
+    [:form {:id "reestablish-group-form"
+            :method "POST"
+            :action reestablish-action-url}]))
 
 (defn- initial-signals
   [{:keys [values errors]}]
@@ -212,6 +287,7 @@
           :description (or (:description values) "")
           :groupAvatarUrl (or (:avatar-value values) "")
           :nameError (or (first (:name errors)) "")
+          :deleteModalOpen false
           :files []}
          (location-picker/initial-signals values)))
 
@@ -237,4 +313,7 @@
     (actions model)]
    [:form {:id upload-form-id
            :method "post"
-           :enctype "multipart/form-data"}]])
+           :enctype "multipart/form-data"}]
+   (when (and (= :edit (:mode model)) (:founder? model) (not (:deleted? model)))
+     (delete-modal model))
+   (reestablish-form model)])

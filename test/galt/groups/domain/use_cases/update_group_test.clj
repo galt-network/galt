@@ -72,6 +72,35 @@
     (is (= :error status))
     (is (= "Group not found" (:message result)))))
 
+(deftest the-founder-may-update-a-soft-deleted-group
+  (let [updated (atom nil)
+        [status _] (update-group-use-case
+                     (stub-deps :find-group-by-id
+                                (fn [_] {:id group-id :name "Old"
+                                         :deleted-at (java.time.LocalDateTime/of
+                                                      2026 12 12 14 0)})
+                                :update-group (fn [g] (reset! updated g) g))
+                     (command))]
+    (is (= :ok status))
+    (is (= "New" (:name @updated)))))
+
+(deftest soft-deleted-groups-are-not-found-for-non-founders
+  (doseq [role [:admin :member nil]]
+    (let [called? (atom false)
+          [status result] (update-group-use-case
+                            (stub-deps :find-group-by-id
+                                       (fn [_] {:id group-id :name "Old"
+                                                :deleted-at (java.time.LocalDateTime/of
+                                                             2026 12 12 14 0)})
+                                       :find-membership-by-user
+                                       (fn [_ _] (when role {:role role}))
+                                       :update-group
+                                       (fn [g] (reset! called? true) g))
+                            (command))]
+      (is (= :error status) (pr-str role))
+      (is (= "Group not found" (:message result)))
+      (is (false? @called?)))))
+
 (deftest a-group-name-is-trimmed-before-saving
   (let [updated (atom nil)
         [status _] (update-group-use-case

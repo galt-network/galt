@@ -32,6 +32,12 @@
    "text-on-primary-container" "font-label" "text-label-xs" "uppercase"
    "tracking-wider"])
 
+(def ^:private deleted-badge-classes
+  ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full"
+   "bg-surface-container" "border" "border-status-error/40"
+   "text-status-error" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider"])
+
 (def ^:private edit-action-classes
   ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
    "min-h-[44px]" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
@@ -248,6 +254,12 @@
             :class role-badge-classes}
      label]))
 
+(defn- deleted-badge
+  [{:keys [group]}]
+  (when (:deleted? group)
+    [:span {:id "group-deleted-badge" :class deleted-badge-classes}
+     "Group deleted"]))
+
 (defn- action-button
   [icon-name label classes]
   [:button {:type "submit" :class classes}
@@ -306,6 +318,7 @@
          [:h1 {:class ["font-headline" "text-headline-md" "sm:text-headline-lg"
                        "text-text-primary" "text-balance"]}
           (:name group)]
+         (deleted-badge model)
          (role-badge model)]
         [:div {:class ["flex" "flex-wrap" "items-center" "gap-x-4" "gap-y-1"
                        "font-label" "text-label-sm" "text-on-surface-variant"]}
