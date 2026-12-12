@@ -2,6 +2,7 @@
   (:require
    [clojure.string :as str]
    [galt.core.adapters.number-helpers :refer [->int]]
+   [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
@@ -51,7 +52,7 @@
     default-event-picture
     (or (when asset-url (asset-url picture)) picture default-event-picture)))
 
-(defn- resolve-avatar
+(defn- resolve-group-avatar
   [asset-url avatar]
   (if (str/blank? avatar)
     default-avatar
@@ -91,7 +92,7 @@
                 {:id (str (:id g))
                  :uuid (:id g)
                  :name (:name g)
-                 :avatar-url (resolve-avatar asset-url (:avatar g))}))
+                 :avatar-url (resolve-group-avatar asset-url (:avatar g))}))
          (sort-by #(str/lower-case (or (:name %) "")))
          vec)))
 
@@ -354,13 +355,13 @@
     (if group
       {:kind :group
        :name (:name group)
-       :avatar-url (resolve-avatar asset-url (:avatar group))
+       :avatar-url (resolve-group-avatar asset-url (:avatar group))
        :href (link-for-route :groups/by-id {:id (:id group)})}
       (let [author (when (and user-repo (:author-id event))
                      (ur/find-user-by-id user-repo (:author-id event)))]
         {:kind :user
          :name (or (not-empty (:name author)) default-user-name)
-         :avatar-url (resolve-avatar asset-url (:avatar author))
+         :avatar-url (presentation-helpers/user-avatar-url asset-url (:avatar author))
          :href (if (:author-id event)
                  (link-for-route :users/by-id {:id (:author-id event)})
                  "/connect")}))))
