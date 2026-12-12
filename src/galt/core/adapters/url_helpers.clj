@@ -10,6 +10,13 @@
     (str url (if (str/includes? url "?") "&" "?") (codec/form-encode params))
     url))
 
+(defn route-url
+  "Resolve a named route through the injected `link-for-route` helper, falling
+  back to the static path when the router is not available."
+  [link-for-route route-name params fallback]
+  (or (when link-for-route (link-for-route route-name params))
+      fallback))
+
 (defn safe-return-to
   "The path when it stays on this origin, else nil. Blocks protocol-relative URLs such as //evil.example."
   [target]

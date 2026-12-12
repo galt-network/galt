@@ -36,9 +36,6 @@
      {:name :users.connections/people
       :conflicting true
       :get (partial handlers/show-profile-people deps)}]
-    ["/users/:id/connection"
-     {:name :users.connections/status
-      :get (partial handlers/show-profile-connection deps)}]
     ["/users/:id/connect"
      {:name :users.connections/connect
       :post {:handler (partial handlers/connect-profile deps)
@@ -46,8 +43,4 @@
     ["/users/:id/connection/accept"
      {:name :users.connections/accept
       :post {:handler (partial handlers/accept-profile-connection deps)
-             :min-role :user}}]
-    ["/users/:id/connection/deny"
-     {:name :users.connections/deny
-      :post {:handler (partial handlers/deny-profile-connection deps)
              :min-role :user}}]]))

@@ -152,6 +152,8 @@
       (is (str/includes? body "name=\"location-name\""))
       (is (str/includes? body "Clear location"))
       (is (str/includes? body "window.GaltLocationMap")))
+    (testing "the form saves the Profile through the action URL"
+      (is (str/includes? body "action=\"/users/me\"")))
     (testing "actions"
       (is (str/includes? body "Cancel"))
       (is (str/includes? body "Save Profile")))
@@ -294,6 +296,8 @@
       (is (str/includes? body "aria-invalid=\"true\""))
       (is (str/includes? body "role=\"alert\""))
       (is (str/includes? body "Name must be 3 to 42 characters.")))
+    (testing "the resubmission form still targets the Profile action"
+      (is (str/includes? body "action=\"/users/me\"")))
     (testing "submitted values are preserved"
       (is (str/includes? body "value=\"ab\""))
       (is (str/includes? body "value=\"SpotlessSource\""))
@@ -439,6 +443,28 @@
     (testing "the derived Handle and the Location are untouched"
       (is (= "GeneratedName" (:handle saved)))
       (is (= 7 (:location-id saved))))))
+
+(deftest saving-the-profile-completion-uses-a-query-param-return-to
+  (let [stores (support/stores)
+        user-id (support/seed-user stores false)
+        user-repo (:users stores)
+        _ (ur/update-user user-repo user-id {:name "Generated Name"})]
+    (testing "a direct PUT can carry the destination in the query string"
+      (let [response (users/update-profile-completion
+                      (completion-deps user-repo)
+                      {:session {:user-id user-id}
+                       :params {:user-name "Sovereign Reader"}
+                       :query-params {"return_to" "/learn/bitcoin"}})]
+        (is (= 303 (:status response)))
+        (is (= "/learn/bitcoin" (get-in response [:headers "Location"])))))
+    (testing "the query destination is still checked for off-site redirects"
+      (let [response (users/update-profile-completion
+                      (completion-deps user-repo)
+                      {:session {:user-id user-id}
+                       :params {:user-name "Sovereign Reader"}
+                       :query-params {"return_to" "https://evil.example"}})]
+        (is (= 303 (:status response)))
+        (is (= "/" (get-in response [:headers "Location"])))))))
 
 (deftest saving-the-profile-completion-falls-back-to-the-root
   (let [stores (support/stores)

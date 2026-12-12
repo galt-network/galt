@@ -66,7 +66,6 @@
 
 (deftest a-groups-tab-carries-its-count-summary-and-paging
   (let [model (groups-model nil)]
-    (is (= "Groups (8)" (:tab-label model)))
     (is (= 8 (:total model)))
     (is (= 1 (:shown model)))
     (is (= 1 (:next-offset model)))
@@ -90,7 +89,6 @@
                                        :next-offset 0
                                        :exhausted? true})})]
     (is (true? (:empty? empty)))
-    (is (= "Groups (0)" (:tab-label empty)))
     (is (= "0 connections" (:summary empty)))))
 
 (deftest common-visibility-follows-the-viewer

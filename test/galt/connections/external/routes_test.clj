@@ -15,6 +15,7 @@
    [galt.core.adapters.sse-helpers :as sse]
    [galt.core.infrastructure.web.routes :as core-routes]
    [hiccup2.core :as h]
+   [reitit.core :as reitit]
    [ring.middleware.session.memory :as memory-session]
    [ring.middleware.session.store :as session-store]
    [ring.mock.request :as mock]))
@@ -34,7 +35,6 @@
   (case route
     :users.connections/connect (str "/users/" (:id params) "/connect")
     :users.connections/accept (str "/users/" (:id params) "/connection/accept")
-    :users.connections/deny (str "/users/" (:id params) "/connection/deny")
     :users.connections/people (str "/users/" (:id params) "/connections/people")
     :users.connections/requests "/users/me/connection-requests"
     :users.connections/request-accept
@@ -156,43 +156,10 @@
                                                       #uuid "01900000-0000-7000-8000-000000000999"
                                                       "/connections/people"))))))))
 
-(defn- banner-body
-  [repository session-user-id owner-id]
-  (let [response (call repository session-user-id
-                       (mock/request :get (str "/users/" owner-id "/connection")))]
-    [(str (h/html (:body response))) (:status response)]))
-
-(deftest the-banner-partial-covers-every-viewer-state
-  (testing "anonymous visitors see no action"
-    (let [[body status] (banner-body (repository) nil bob)]
-      (is (= 200 status))
-      (is (not (str/includes? body "Connect")))))
-  (testing "no relationship yet shows Connect"
-    (let [[body status] (banner-body (repository) alice bob)]
-      (is (= 200 status))
-      (is (str/includes? body "Connect"))
-      (is (str/includes? body "/connect"))))
-  (testing "an outgoing pending request shows Pending"
-    (let [repository (repository)]
-      (repo/request-connection repository alice bob)
-      (let [[body _] (banner-body repository alice bob)]
-        (is (str/includes? body "Pending"))
-        (is (not (str/includes? body "Accept connection"))))))
-  (testing "an incoming pending request shows Accept connection"
-    (let [repository (repository)]
-      (repo/request-connection repository bob alice)
-      (let [[body _] (banner-body repository alice bob)]
-        (is (str/includes? body "Accept connection")))))
-  (testing "an accepted Connection is read-only Connected"
-    (let [repository (repository)]
-      (repo/request-connection repository bob alice)
-      (repo/accept-connection repository bob alice)
-      (let [[body _] (banner-body repository alice bob)]
-        (is (str/includes? body "Connected"))
-        (is (not (str/includes? body "data-on:click"))))))
-  (testing "the owner viewing their own Profile has no action"
-    (let [[body _] (banner-body (repository) alice alice)]
-      (is (not (str/includes? body "Connect"))))))
+(deftest the-disconnect-and-deny-profile-routes-are-not-mounted
+  (let [router (routes/router (deps (repository)))]
+    (is (nil? (reitit/match-by-path router (str "/users/" bob "/connection"))))
+    (is (nil? (reitit/match-by-path router (str "/users/" bob "/connection/deny"))))))
 
 (deftest the-connection-requests-routes-are-addressee-only
   (let [repository (repository)]

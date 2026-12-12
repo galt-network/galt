@@ -4,6 +4,7 @@
    [galt.connections.adapters.presentation.connection-requests :as requests-presentation]
    [galt.connections.adapters.view-models :as view-models]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
+   [galt.core.adapters.url-helpers :refer [route-url]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [starfederation.datastar.clojure.api :as d*]))
 
@@ -17,52 +18,34 @@
     (string? value) (parse-long value)
     :else nil))
 
-(defn- route-url
-  [deps route-name params fallback]
-  (or (when-let [link-for-route (:link-for-route deps)]
-        (link-for-route route-name params))
-      fallback))
-
 (defn- profile-url
   [deps user-id]
-  (route-url deps :users/by-id {:id user-id} (str "/users/" user-id)))
+  (route-url (:link-for-route deps) :users/by-id
+             {:id user-id} (str "/users/" user-id)))
 
 (defn- my-profile-url
   [deps]
-  (route-url deps :users/me {} "/users/me"))
+  (route-url (:link-for-route deps) :users/me {} "/users/me"))
 
-(defn- error-message
-  [error]
-  (case error
-    :unauthenticated "Sign in to connect with Users."
-    :bad-request "That Profile address is not valid."
-    :self-connection "You cannot connect with yourself."
-    :not-found "Profile not found."
-    :not-addressee "That Connection request is not yours to accept."
-    :connection-failed "The Connection could not be saved."
-    "Something went wrong."))
-
-(defn- status-for
-  [error]
-  (case error
-    :unauthenticated 401
-    :bad-request 400
-    :self-connection 403
-    :not-found 404
-    :not-addressee 403
-    :connection-failed 409
-    400))
+(def ^:private errors
+  {:unauthenticated {:status 401 :message "Sign in to connect with Users."}
+   :bad-request {:status 400 :message "That Profile address is not valid."}
+   :self-connection {:status 403 :message "You cannot connect with yourself."}
+   :not-found {:status 404 :message "Profile not found."}
+   :not-addressee {:status 403 :message "That Connection request is not yours to accept."}
+   :connection-failed {:status 409 :message "The Connection could not be saved."}})
 
 (defn- failure
   [req error]
-  (let [message (error-message error)]
+  (let [{:keys [status message] :or {status 400 message "Something went wrong."}}
+        (get errors error)]
     (if (d*/datastar-request? req)
       (with-sse req
         (fn [send!]
           (send! :signals {:notificationVisible true
                            :notificationText message
                            :notificationIsDanger true})))
-      {:status (status-for error)
+      {:status status
        :headers {"content-type" "text/plain; charset=utf-8"}
        :body message})))
 
@@ -237,24 +220,6 @@
             (action-success deps req (assoc result :viewer-id viewer-id :owner-id owner-id))
             (failure req (:error errors))))))))
 
-(defn deny-profile-connection
-  [deps req]
-  (let [{:keys [viewer-id owner-id error]} (action-ids req)]
-    (if error
-      (failure req error)
-      (if (owner-missing? deps owner-id)
-        (failure req :not-found)
-        (let [[status result errors] ((:deny-connection-use-case deps)
-                                      {:viewer-id viewer-id
-                                       :requester-id owner-id})]
-          (if (= :ok status)
-            (action-success deps req (assoc result
-                                            :viewer-id viewer-id
-                                            :owner-id owner-id
-                                            :connection nil
-                                            :state :none))
-            (failure req (:error errors))))))))
-
 (defn- requests-offset
   [req]
   (or (->long (request-signal req :connectionRequestsOffset
@@ -311,6 +276,54 @@
            :body (or (requests-presentation/section model)
                      [:div {:id "connection-requests-section"}])})))))
 
+(defn- requests-total
+  [deps addressee-id]
+  (when-let [use-case (:incoming-requests-use-case deps)]
+    (let [[status result] (use-case {:addressee-id addressee-id
+                                     :offset 0
+                                     :limit 1})]
+      (when (= :ok status)
+        (:total result)))))
+
+(defn- loaded-requests-offset
+  [req]
+  (max 0 (dec (or (->long (request-signal req :connectionRequestsOffset
+                                           :connection-requests-offset :offset))
+                  0))))
+
+(defn- requests-summary
+  [shown total exhausted?]
+  (cond
+    (zero? total) "Showing all 0"
+    exhausted? (str "Showing all " total)
+    :else (str "Showing " shown " of " total " — scroll for more")))
+
+(defn- resolve-request!
+  "Updates the queue in place after one request was accepted or declined. The
+  acted-on row, badge and paging signals change without re-rendering the loaded
+  pages; an emptied queue falls back to the section's empty state."
+  [send! deps req viewer-id requester-id]
+  (let [total (or (requests-total deps viewer-id) 0)]
+    (if (zero? total)
+      (when-let [model (incoming-requests-model deps viewer-id 0 true)]
+        (send! :html (requests-presentation/section model)
+               {:selector "#connection-requests-section" :patch-mode "outer"})
+        (send! :signals {:connectionRequestsOffset (:next-offset model)
+                         :connectionRequestsExhausted (:exhausted? model)}))
+      (let [offset (min total (loaded-requests-offset req))
+            exhausted? (>= offset total)]
+        (send! :html "" {:selector (str "#connection-request-" requester-id)
+                         :patch-mode "remove"})
+        (send! :html (str total)
+               {:selector "#connection-requests-count" :patch-mode "inner"})
+        (send! :html (requests-summary offset total exhausted?)
+               {:selector "#connection-requests-summary" :patch-mode "inner"})
+        (send! :signals {:connectionRequestsOffset offset
+                         :connectionRequestsExhausted exhausted?})
+        (when exhausted?
+          (send! :html "" {:selector "#connection-requests-load-more"
+                           :patch-mode "remove"}))))))
+
 (defn- request-action
   [deps req use-case-key refresh-people?]
   (let [viewer-id (get-in req [:session :user-id])
@@ -330,10 +343,7 @@
           (if (d*/datastar-request? req)
             (with-sse req
               (fn [send!]
-                (when-let [model (incoming-requests-model deps viewer-id 0 true)]
-                  (send! :html (requests-presentation/section model)
-                         {:selector "#connection-requests-section"
-                          :patch-mode "outer"}))
+                (resolve-request! send! deps req viewer-id requester-id)
                 (when refresh-people?
                   (refresh-people! send! deps req viewer-id viewer-id))))
             {:status 303
@@ -424,33 +434,4 @@
            :headers {"content-type" "text/html; charset=utf-8"}
            :body (presentation/people-fragment model)})))))
 
-(defn show-profile-connection
-  "Partial endpoint for the viewer-dependent banner control. Returns the same
-  `#profile-connection-action` fragment that the action endpoints patch."
-  [deps req]
-  (let [{:keys [owner-id error]} (people-owner req)]
-    (cond
-      error
-      (failure req error)
-
-      (owner-missing? deps owner-id)
-      (failure req :not-found)
-
-      :else
-      (let [viewer-id (get-in req [:session :user-id])
-            [status result] ((:show-connection-use-case deps)
-                             {:viewer-id viewer-id
-                              :profile-user-id owner-id})
-            model (banner-model deps viewer-id owner-id (:connection result))
-            fragment (or (presentation/connection-action model)
-                         [:div {:id "profile-connection-action"}])]
-        (if (d*/datastar-request? req)
-          (with-sse req
-            (fn [send!]
-              (send! :html fragment
-                     {:selector "#profile-connection-action"
-                      :patch-mode "outer"})))
-          {:status 200
-           :headers {"content-type" "text/html; charset=utf-8"}
-           :body fragment})))))
 

@@ -52,10 +52,10 @@
    [:span {:data-text (str "$" signal-name)} (or error "")]])
 
 (defn- page-head
-  [{:keys [admin?]}]
+  [{:keys [admin? profile-url]}]
   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
    [:div {:class ["space-y-1"]}
-    [:a {:href "/users/me"
+    [:a {:href profile-url
          :class ["inline-flex" "items-center" "gap-1.5" "font-label" "text-label-xs"
                  "uppercase" "tracking-wider" "text-on-surface-variant"
                  "hover:text-primary-fixed" "transition-colors"]}
@@ -216,10 +216,10 @@
      [:p {:class ["font-body" "text-body-sm"]} message]]))
 
 (defn- actions
-  []
+  [{:keys [profile-url]}]
   [:div {:class ["flex" "flex-col-reverse" "sm:flex-row" "items-stretch" "sm:items-center"
                  "justify-between" "gap-3"]}
-   [:a {:href "/users/me"
+   [:a {:href profile-url
         :class (conj layout/secondary-button-classes "text-center")}
     "Cancel"]
    [:button {:type "submit"
@@ -255,4 +255,4 @@
     (identity-fields model)
     (description-field (:description model))
     (location-section model)
-    (actions)]])
+    (actions model)]])
