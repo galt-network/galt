@@ -6,7 +6,9 @@
 (defn router
   [deps]
   (let [with-layout (:with-layout deps)
-        with-deps-layout (partial with-layout deps)]
+        with-new-layout (:with-new-layout deps)
+        with-deps-layout (partial with-layout deps)
+        with-deps-new-layout (partial with-new-layout deps)]
     (rr/router
       [["/groups" {:id :groups
                    :name :groups
@@ -21,11 +23,11 @@
        ["/groups/:id" {:id :groups
                        :name :groups/by-id
                        :conflicting true
-                       :get {:handler (with-deps-layout groups/show-group)}
+                       :get (with-deps-new-layout groups/show-group)
                        :put {:handler (with-deps-layout groups/update-group)
-                              :min-role :user}
-                        :delete {:handler (with-deps-layout groups/delete-group)
-                                 :min-role :user}}]
+                             :min-role :user}
+                       :delete {:handler (with-deps-layout groups/delete-group)
+                                :min-role :user}}]
        ["/groups/:id/edit" {:id :groups
                             :name :groups/edit-group
                             :min-role :user
