@@ -8,6 +8,7 @@
 
 (def alice #uuid "01900000-0000-7000-8000-000000000101")
 (def bob #uuid "01900000-0000-7000-8000-000000000102")
+(def carol #uuid "01900000-0000-7000-8000-000000000103")
 (def group-id #uuid "01900000-0000-7000-8000-000000000201")
 
 (defn- fake-db
@@ -178,6 +179,28 @@
       (is (re-find #"(?i)join group_memberships" statement))
       (is (re-find #"(?i)group_memberships\.role" statement))
       (is (re-find #"(?i)group_memberships\.group_id = \?" statement)))))
+
+(deftest group-members-read-the-namespaced-membership-role
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [{:users/id alice
+                               :users/name "Alan"
+                               :users/handle "Alan"
+                               :group_memberships/role "founder"}
+                              {:users/id bob
+                               :users/name "Grace"
+                               :users/handle "Grace"
+                               :group_memberships/role "admin"}
+                              {:users/id carol
+                               :users/name "Linus"
+                               :users/handle "Linus"
+                               :group_memberships/role "member"}]
+                              queries))
+        members (repo/list-members repository group-id)]
+    (is (= [[alice :founder] [bob :admin] [carol :member]]
+           (mapv (juxt :id :role) members)))
+    (testing "the aliased membership role is selected for the Group"
+      (is (re-find #"(?i)group_memberships\.role" (formatted queries))))))
 
 (deftest user-groups-carry-role-member-count-and-mutual-flags
   (let [queries (atom [])

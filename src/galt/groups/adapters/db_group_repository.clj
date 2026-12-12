@@ -107,7 +107,8 @@
 
 (defn- row->member
   [row]
-  (assoc (row->user row) :role (some-> (:role row) keyword)))
+  (assoc (row->user row)
+         :role (some-> (or (:group_memberships/role row) (:role row)) keyword)))
 
 (defn- member-order
   [{:keys [role name]}]
