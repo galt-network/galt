@@ -3,7 +3,7 @@
     [java-time.api :as jt]
     [clojure.string :as str])
   (:import
-    [java.time ZonedDateTime]))
+    [java.time LocalDateTime ZonedDateTime]))
 
 (defn relative-time
   ([^ZonedDateTime zdt] (relative-time zdt (jt/zoned-date-time)))
@@ -31,6 +31,47 @@
           (not= 0 minutes) (direction minutes "minute")
           (not= 0 seconds) (direction seconds "second")
           :else "just now"))))
+
+(defn- ->local-date-time
+  [value]
+  (cond
+    (instance? LocalDateTime value) value
+    (instance? ZonedDateTime value) (.toLocalDateTime ^ZonedDateTime value)
+    (instance? java.time.OffsetDateTime value) (.toLocalDateTime ^java.time.OffsetDateTime value)
+    (instance? java.util.Date value)
+    (LocalDateTime/ofInstant (.toInstant ^java.util.Date value)
+                             (java.time.ZoneId/systemDefault))
+    :else nil))
+
+(defn relative-time-short
+  "A compact relative timestamp for dense lists, such as `2d ago` or `in 3h`.
+  Accepts the LocalDateTime values the database returns as well as zoned
+  timestamps and java.util.Date. Defaults `now` to the current local time."
+  ([value] (relative-time-short value (jt/local-date-time)))
+  ([value now]
+   (let [value (->local-date-time value)
+         now (->local-date-time now)]
+     (when (and value now)
+       (let [seconds (long (jt/time-between value now :seconds))
+             abs-seconds (Math/abs seconds)
+             minutes (quot abs-seconds 60)
+             hours (quot abs-seconds 3600)
+             days (quot abs-seconds 86400)
+             weeks (quot days 7)
+             months (quot days 30)
+             years (quot days 365)
+             [amount unit] (cond
+                             (< abs-seconds 60) [nil nil]
+                             (< abs-seconds 3600) [minutes "m"]
+                             (< abs-seconds 86400) [hours "h"]
+                             (< abs-seconds 604800) [days "d"]
+                             (< abs-seconds 2592000) [weeks "w"]
+                             (< abs-seconds 31536000) [months "mo"]
+                             :else [years "y"])]
+         (cond
+           (nil? unit) "now"
+           (pos? seconds) (str amount unit " ago")
+           :else (str "in " amount unit)))))))
 
 ;; Formatting strings from https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html
 (defn short-format-with-time
