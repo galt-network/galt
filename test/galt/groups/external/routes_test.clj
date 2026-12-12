@@ -841,6 +841,17 @@
     (is (str/includes? body "aria-disabled=\"true\""))
     (is (not (str/includes? body (str "action=\"/groups/" group-id "/invitations\""))))))
 
+(deftest an-invited-candidate-toggles-to-invited
+  (let [fixture (fixture)
+        deps (page-deps fixture)]
+    (post deps founder-id (action-path "invitations")
+          {"user-id" (str non-member-id)})
+    (let [body (:body (get-group-with-query deps founder-id "Kurt"))]
+      (is (str/includes? body (str "data-invite-candidate=\"" non-member-id "\"")))
+      (is (str/includes? body "Invited"))
+      (is (not (str/includes? body
+                              (str "action=\"/groups/" group-id "/invitations\"")))))))
+
 (deftest founders-and-admins-invite-a-user
   (doseq [actor-id [founder-id admin-id]]
     (let [fixture (fixture)
