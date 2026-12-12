@@ -1,5 +1,6 @@
 (ns galt.core.adapters.presentation-helpers-test
   (:require
+   [clojure.string :as str]
    [clojure.test :refer [deftest is]]
    [galt.core.adapters.presentation-helpers :as helpers]))
 
@@ -21,3 +22,10 @@
   (is (= "public/ada.png"
          (helpers/user-avatar-url nil "public/ada.png"))
       "a missing asset-url helper keeps the stored key"))
+
+(deftest safe-markdown-keeps-formatting-but-escapes-raw-html
+  (let [rendered (str (helpers/render-safe-markdown
+                       "**Sound** money\n\n<script>alert(1)</script>"))]
+    (is (str/includes? rendered "<strong>Sound</strong>"))
+    (is (not (str/includes? rendered "<script>alert(1)</script>")))
+    (is (str/includes? rendered "&lt;script>alert(1)&lt;/script>"))))

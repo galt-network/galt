@@ -6,6 +6,16 @@
   (update-group [this group])
   (add-user-to-group [this group-id user-id role])
   (find-groups-by-user [this user-id])
+  (list-user-groups
+    [this params]
+    "A page of the Groups `:user-id` is a Member of, with the User's :role,
+    SQL-computed :members and a :mutual? flag when `:viewer-id` is another
+    signed-in User. Supports :query over the Group name and role, :common-only?
+    for shared Groups and :offset/:limit.")
+  (count-user-groups
+    [this params]
+    "The number of Groups matching the same filters as list-user-groups
+    (without pagination).")
   (list-users [this group-id params])
   (list-groups [this params])
   (find-membership-by-user [this group-id user-id])

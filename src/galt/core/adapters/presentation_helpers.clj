@@ -21,3 +21,11 @@
 (defn render-markdown
   [s]
   (hiccup2.core/raw (markdown.core/md-to-html-string s)))
+
+(defn render-safe-markdown
+  "Markdown for user-entered Profile descriptions. Raw HTML is escaped before
+  parsing so a description can never inject scripts or markup. `>` is left
+  alone because Markdown uses it for blockquotes."
+  [s]
+  (hiccup2.core/raw (markdown.core/md-to-html-string
+                     (str/escape (str s) {\& "&amp;" \< "&lt;"}))))
