@@ -1,6 +1,7 @@
 (ns galt.users.adapters.handlers
   (:require
    [galt.core.adapters.number-helpers :refer [->int]]
+   [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
@@ -12,6 +13,7 @@
    [galt.locations.domain.location-repository :as lr]
    [galt.users.adapters.presentation.edit-profile :as presentation.edit-profile]
    [galt.users.adapters.presentation.profile :as presentation.profile]
+   [galt.users.adapters.presentation.profile-completion :as presentation.profile-completion]
    [galt.users.adapters.presentation.users-list :as presentation.users-list]
    [galt.users.adapters.view-models :as view-models]
    [galt.users.domain.user-repository :as ur :refer [find-user-by-id]]
@@ -107,6 +109,61 @@
                 :auth? true}
                layout
                render)}))
+
+(defn- completion-model
+  [{:keys [user-repo asset-url link-for-route]} req values errors]
+  (let [user (find-user-by-id user-repo (get-in req [:session :user-id]))
+        return-to (or (url-helpers/safe-return-to (:return_to values))
+                      (url-helpers/safe-return-to (get-in req [:query-params "return_to"])))
+        submitted-name (:user-name values)
+        submitted-description (:user-description values)
+        uploaded-url (not-empty (:uploaded-url values))]
+    {:name (or submitted-name (:name user) "")
+     :avatar (or uploaded-url
+                 (presentation-helpers/user-avatar-url asset-url (:avatar user)))
+     :avatar-value (or uploaded-url (some-> (:avatar user) asset-url))
+     :description (if (some? submitted-description)
+                    submitted-description
+                    (:description user))
+     :errors errors
+     :return-to return-to
+     :skip-url (or return-to "/")
+     :action (link-for-route :users.me/welcome)}))
+
+(defn show-profile-completion
+  "The lightweight first-login Profile Completion card."
+  [{:keys [render layout] :as deps} req]
+  {:status 200
+   :body (-> {:content (presentation.profile-completion/present
+                        (completion-model deps req {} nil))
+              :auth? true
+              :page-title "Profile Completion"
+              :document-title "Profile Completion — GALT"}
+             layout
+             render)})
+
+(defn update-profile-completion
+  "Saves only avatar, Display Name and Short Bio, then continues to the safe
+  `return_to`. An invalid Display Name re-renders the card with HTTP 422."
+  [{:keys [complete-profile-use-case asset-key render layout] :as deps} req]
+  (let [params (:params req)
+        [status _result errors]
+        (complete-profile-use-case
+         {:user-id (get-in req [:session :user-id])
+          :name (:user-name params)
+          :avatar (asset-key (:uploaded-url params))
+          :description (:user-description params)})]
+    (if (= :ok status)
+      {:status 303
+       :headers {"Location" (or (url-helpers/safe-return-to (:return_to params)) "/")}}
+      {:status 422
+       :body (-> {:content (presentation.profile-completion/present
+                            (completion-model deps req params errors))
+                  :auth? true
+                  :page-title "Profile Completion"
+                  :document-title "Profile Completion — GALT"}
+                 layout
+                 render)})))
 
 (defn- user-input-port
   [{:keys [asset-key]} req]

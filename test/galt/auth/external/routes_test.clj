@@ -120,7 +120,9 @@
         (is (re-find #"Logged in" body))
         (is (str/includes? body "data-on-interval__duration.1s"))
         (is (str/includes? body "data-init"))
-        (is (str/includes? body "href=\"/users/me/edit?return_to=%2F\""))
+        (is (str/includes? body "href=\"/users/me/welcome?return_to=%2F\""))
+        (is (= 2 (count (re-seq #"href=\"/users/me/welcome\?return_to=%2F\"" body)))
+            "both the Continue button and the profile link lead to Profile Completion")
         (is (some? cookie)))
       (let [{:keys [status body]} (browser :get "/users/me/identities")]
         (is (= 200 status))
@@ -150,7 +152,11 @@
           (is (= 200 status))
           (is (re-find #"Logged in" body))
           (is (str/includes? body "Continue"))
-          (is (str/includes? body (id/key-label (:lightning alice)))))
+          (is (str/includes? body (id/key-label (:lightning alice))))
+          (is (str/includes? body "href=\"/\""))
+          (is (str/includes? body "href=\"/users/me/edit?return_to=%2F\""))
+          (is (not (str/includes? body "/users/me/welcome"))
+              "a returning User skips Profile Completion"))
         (is (= 1 (count (users app))))
         (is (= 1 (count (identities app))))
         (is (= [(:name created) (:handle created)]
@@ -228,7 +234,7 @@
         (is (= 200 (:status (scan app alice (ask-challenge app)))))
         (let [{:keys [status body]} (b :get "/login/success")]
           (is (= 200 status))
-          (is (str/includes? body "href=\"/users/me/edit?return_to=%2Fgroups%3Fx%3D1\"")))))))
+          (is (str/includes? body "href=\"/users/me/welcome?return_to=%2Fgroups%3Fx%3D1\"")))))))
 
 (deftest off-site-return-to-is-ignored
   (with-app
@@ -238,7 +244,7 @@
         (is (= 200 (:status (scan app alice (ask-challenge app)))))
         (let [{:keys [status body]} (b :get "/login/success")]
           (is (= 200 status))
-          (is (str/includes? body "href=\"/users/me/edit?return_to=%2F\""))
+          (is (str/includes? body "href=\"/users/me/welcome?return_to=%2F\""))
           (is (not (str/includes? body "evil.example"))))))))
 
 (deftest linking-a-key-owned-by-another-user-is-refused
