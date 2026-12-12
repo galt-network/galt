@@ -374,6 +374,127 @@
              :city-id nil}]
            locations))))
 
+(deftest event-edit-mounts-the-shared-location-picker
+  (let [existing (assoc future-event :location-id 10)
+        repo (stub-event-repo (atom nil) :existing existing)
+        deps (assoc (handler-deps repo
+                                  :location-repo (stub-location-repo
+                                                  :locations {10 {:id 10 :name "Tallinn"
+                                                                  :country-code "EE" :city-id 42
+                                                                  :latitude 59.437 :longitude 24.7536}}))
+                    :update-event-use-case (partial update-event/update-event-use-case
+                                                    {:get-event (partial er/get-event repo)
+                                                     :update-event (partial er/update-event repo)
+                                                     :add-location (constantly {:id 11})
+                                                     :update-location (fn [id loc] (assoc loc :id id))}))
+        {:keys [status body]} (handlers/edit-event deps {:path-params {:id (str event-id)}
+                                                         :session {:user-id user-id}})]
+    (is (= 200 status))
+    (is (str/includes? body "window.GaltLocationMap"))
+    (is (str/includes? body "id=\"event-edit-map\""))
+    (is (str/includes? body "Clear location"))
+    (is (str/includes? body "data-on:input__debounce.400ms"))
+    (is (str/includes? body "name=\"city-id\""))
+    (is (str/includes? body "59.4370, 24.7536"))
+    (is (not (str/includes? body "Your location is shown with your name")))))
+
+(deftest event-edit-loads-leaflet-1-9-4-and-the-shared-map-script
+  (let [captured (atom nil)
+        existing (assoc future-event :location-id 10)
+        repo (stub-event-repo (atom nil) :existing existing)
+        deps (assoc (handler-deps repo
+                                  :location-repo (stub-location-repo
+                                                  :locations {10 {:id 10 :name "Tallinn" :country-code "EE"
+                                                                  :latitude 59.437 :longitude 24.7536}}))
+                    :layout (fn [model] (reset! captured model) (:content model))
+                    :update-event-use-case (partial update-event/update-event-use-case
+                                                    {:get-event (partial er/get-event repo)
+                                                     :update-event (partial er/update-event repo)
+                                                     :add-location (constantly {:id 11})
+                                                     :update-location (fn [id loc] (assoc loc :id id))}))]
+    (handlers/edit-event deps {:path-params {:id (str event-id)}
+                               :session {:user-id user-id}})
+    (let [tags (web-helpers/render-html (into [:div] (:head-tags @captured)))]
+      (is (str/includes? tags "leaflet@1.9.4/dist/leaflet.css"))
+      (is (str/includes? tags "leaflet@1.9.4/dist/leaflet.js"))
+      (is (str/includes? tags "/assets/js/location-map.js"))
+      (is (not (str/includes? tags "scittle")))
+      (is (not (str/includes? tags "leaflet@2"))))))
+
+(deftest event-edit-keeps-the-location-section-hidden-for-online-events
+  (let [existing online-event
+        repo (stub-event-repo (atom nil) :existing existing)
+        deps (assoc (handler-deps repo)
+                    :update-event-use-case (partial update-event/update-event-use-case
+                                                    {:get-event (partial er/get-event repo)
+                                                     :update-event (partial er/update-event repo)
+                                                     :add-location (constantly {:id 11})
+                                                     :update-location (fn [id loc] (assoc loc :id id))}))
+        {:keys [status body]} (handlers/edit-event deps {:path-params {:id (str event-id)}
+                                                         :session {:user-id user-id}})]
+    (is (= 200 status))
+    (is (str/includes? body "data-show=\"$eventType === &apos;live&apos;\""))
+    (is (str/includes? body "&quot;eventType&quot;:&quot;online&quot;"))))
+
+(defn- update-live-event
+  [existing location-params]
+  (let [updated (atom nil)
+        locations (atom [])
+        repo (stub-event-repo (atom nil) :existing existing :updated updated)
+        deps (assoc (handler-deps repo)
+                    :update-event-use-case (partial update-event/update-event-use-case
+                                                    {:get-event (partial er/get-event repo)
+                                                     :update-event (partial er/update-event repo)
+                                                     :add-location (fn [location]
+                                                                     (swap! locations conj [:add location])
+                                                                     {:id 11})
+                                                     :update-location (fn [id location]
+                                                                        (swap! locations conj [:update id location])
+                                                                        (assoc location :id id))}))
+        handler (-> (partial handlers/update-event deps)
+                    wrap-keyword-params
+                    wrap-params)
+        response (handler (-> (mock/request :put (str "/events/" event-id)
+                                            (merge {"name" "Meetup"
+                                                    "description" "Talk"
+                                                    "type" "live"
+                                                    "start-time" "2026-12-12T19:00"}
+                                                   location-params))
+                               (assoc :path-params {:id (str event-id)}
+                                      :session {:user-id user-id})))]
+    {:response response
+     :updated @updated
+     :locations @locations}))
+
+(deftest refining-a-live-event-location-updates-the-existing-location
+  (let [{:keys [response updated locations]}
+        (update-live-event (assoc future-event :location-id 10)
+                           {"country-code" "EE"
+                            "city-id" "42"
+                            "location-name" "Old Town"
+                            "latitude" "59.437"
+                            "longitude" "24.7536"})]
+    (is (= 303 (:status response)))
+    (is (= 10 (:location-id updated)))
+    (is (= [[:update 10 {:name "Old Town"
+                         :latitude 59.437
+                         :longitude 24.7536
+                         :country-code "EE"
+                         :city-id 42}]]
+           locations))))
+
+(deftest clearing-a-live-event-location-saves-no-location-row
+  (let [{:keys [response updated locations]}
+        (update-live-event (assoc future-event :location-id 10)
+                           {"country-code" ""
+                            "city-id" ""
+                            "location-name" ""
+                            "latitude" ""
+                            "longitude" ""})]
+    (is (= 303 (:status response)))
+    (is (nil? (:location-id updated)))
+    (is (empty? locations))))
+
 (deftest edit-event-is-creator-only-and-prefills-existing-values
   (let [existing (assoc future-event
                         :group-id other-group-id

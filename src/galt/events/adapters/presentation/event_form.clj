@@ -2,9 +2,8 @@
   (:require
    [cheshire.core :as json]
    [clojure.string :as str]
-   [galt.core.views.datastar-helpers :refer [d*-backend-action js-regex]]
    [galt.core.views.new-layout :as layout]
-   [galt.locations.adapters.presentation :as location-views]))
+   [galt.locations.adapters.picker :as location-picker]))
 
 (def ^:private upload-form-id "event-picture-upload-form")
 
@@ -247,121 +246,48 @@
      (layout/icon ["text-[18px]"] icon-name)
      label]))
 
-(defn- location-section
+(defn- format-and-location-section
   [{:keys [countries values errors]}]
-  (let [country-change (str "if (!$country-code) { $city-id = ''; $search = ''; $latitude = ''; $longitude = ''; } "
-                            "else { $city-id = ''; "
-                            (d*-backend-action "/locations/coordinates"
-                                               :get
-                                               {:type "country"}
-                                               {:filter-signals {:include (js-regex "/^country-code$/")}})
-                            " }")
-        city-search (d*-backend-action "/locations/search-cities"
-                                       :get
-                                       {}
-                                       {:filter-signals {:include (js-regex "/^(search|country-code)$/")}})]
-    [:section {:class (conj card-classes "relative" "z-10")}
-     [:div {:class ["space-y-2"]}
-      [:span {:class label-classes} "Event Format"]
-      [:input {:type "hidden"
-               :name "type"
-               :value (or (not-empty (:type values)) "live")
-               :data-attr:value "$eventType"}]
-      [:div {:role "radiogroup"
-             :aria-label "Event Format"
-             :class ["grid" "grid-cols-2" "gap-3" "max-w-md"]}
-       (format-button "live" "location_on" "Live")
-       (format-button "online" "videocam" "Online")]
-      (field-error errors :type)]
+  [:section {:class (conj card-classes "relative" "z-10")}
+   [:div {:class ["space-y-2"]}
+    [:span {:class label-classes} "Event Format"]
+    [:input {:type "hidden"
+             :name "type"
+             :value (or (not-empty (:type values)) "live")
+             :data-attr:value "$eventType"}]
+    [:div {:role "radiogroup"
+           :aria-label "Event Format"
+           :class ["grid" "grid-cols-2" "gap-3" "max-w-md"]}
+     (format-button "live" "location_on" "Live")
+     (format-button "online" "videocam" "Online")]
+    (field-error errors :type)]
 
-     [:div {:id "live-location-fields"
-            :data-show "$eventType === 'live'"
-            :class ["pt-4" "border-t" "border-border-subtle" "space-y-4"]}
-      [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-4"]}
-       [:div {:class ["space-y-1.5"]}
-        [:label {:for "country-code" :class label-classes} "Country"]
-        [:select {:id "country-code"
-                  :name "country-code"
-                  :data-bind "country-code"
-                  :data-on:change country-change
-                  :class (conj input-classes "appearance-auto")}
-         [:option {:value ""} "Choose a country"]
-         (for [c countries]
-           (location-views/country-option c (= (:code c) (:country-code values))))]]
-       [:div {:class ["space-y-1.5"]
-              :data-on:click__outside "$show-results = false"}
-        [:label {:for "city-search" :class label-classes} "City"]
-        [:div {:id "city-dropdown" :class ["relative" "z-20"]}
-         [:span {:class ["pointer-events-none" "absolute" "left-3" "top-1/2" "-translate-y-1/2" "text-text-muted"]}
-          (layout/icon ["text-[18px]"] "location_city")]
-         [:input {:id "city-search"
-                  :type "text"
-                  :autocomplete "off"
-                  :placeholder "Type to search cities..."
-                  :value (:location-name values)
-                  :data-bind "search"
-                  :data-on:input__debounce.400ms city-search
-                  :data-on:focus "$show-results = true"
-                  :class (into input-classes ["pl-10"])}]
-         [:div {:id "dropdown-menu"
-                :role "menu"
-                :data-show "$show-results"
-                :class ["absolute" "top-full" "left-0" "right-0" "z-30" "mt-1"
-                        "max-h-64" "overflow-y-auto" "rounded-lg" "border" "border-border"
-                        "bg-surface-container-lowest" "shadow-xl"]}
-          (location-views/dropdown-content (list))]]]]
+   [:div {:id "live-location-fields"
+          :data-show "$eventType === 'live'"
+          :class ["pt-4" "border-t" "border-border-subtle" "space-y-4"]}
+    (location-picker/location-picker
+     {:countries countries
+      :values values
+      :map-id "event-edit-map"
+      :map-height-classes ["h-64" "sm:h-72"]})]
 
-      [:input {:type "hidden" :id "city-id" :name "city-id"
-               :value (:city-id values) :data-attr:value "$city-id"}]
-      [:input {:type "hidden" :id "location-name" :name "location-name"
-               :value (:location-name values) :data-attr:value "$search"}]
-      [:input {:type "hidden" :id "latitude" :name "latitude"
-               :value (:latitude values) :data-attr:value "$latitude"}]
-      [:input {:type "hidden" :id "longitude" :name "longitude"
-               :value (:longitude values) :data-attr:value "$longitude"}]
-
-      [:div {:class ["space-y-2"]}
-       [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-2"]}
-        [:div {:class ["flex" "flex-wrap" "items-baseline" "gap-x-2" "gap-y-0.5"]}
-         [:span {:class label-classes} "Pin Location"]
-         [:span {:class ["font-body" "text-body-sm" "text-text-muted"]}
-          "(Drag pin or click map to refine)"]]
-        [:div {:class ["flex" "items-center" "gap-3"]}
-         [:span {:id "coords-readout"
-                 :class ["font-label" "text-label-xs" "text-secondary" "tabular-nums"]
-                 :data-text "($latitude !== '' && $latitude != null && $longitude !== '' && $longitude != null) ? `${Number($latitude).toFixed(4)}, ${Number($longitude).toFixed(4)}` : 'No pin placed'"}
-          (format-coords-preview (:latitude values) (:longitude values))]
-         [:button {:type "button"
-                   :data-show "$country-code !== '' || $search !== '' || $latitude !== '' || $longitude !== ''"
-                   :data-on:click "$country-code = ''; $city-id = ''; $search = ''; $latitude = ''; $longitude = ''; $show-results = false"
-                   :class ["font-label" "text-label-xs" "uppercase" "tracking-wider"
-                           "text-text-muted" "hover:text-status-error" "transition-colors" "cursor-pointer"]}
-          "Clear location"]]]
-       [:div {:id "event-edit-map"
-              :class ["h-64" "sm:h-72" "w-full" "rounded-lg" "overflow-hidden"
-                      "border" "border-border-subtle" "z-0"]
-              :data-lat (:latitude values)
-              :data-lng (:longitude values)
-              :data-effect "window.GaltEventMap && window.GaltEventMap.syncEdit(el, $latitude, $longitude, Boolean($city-id || $search))"
-              :data-on:update-coordinates "$latitude = String(evt.detail[0]); $longitude = String(evt.detail[1])"}]]]
-
-     [:div {:id "online-join-fields"
-            :data-show "$eventType === 'online'"
-            :class ["pt-4" "border-t" "border-border-subtle" "space-y-1.5"]}
-      [:label {:for "event-join-url" :class label-classes} "Where to join"]
-      [:div {:class ["relative"]}
-       [:span {:class ["pointer-events-none" "absolute" "left-3" "top-1/2" "-translate-y-1/2" "text-text-muted"]}
-        (layout/icon ["text-[18px]"] "link")]
-       [:input {:id "event-join-url"
-                :type "url"
-                :name "join-url"
-                :value (:join-url values)
-                :data-attr:required "$eventType === 'online'"
-                :placeholder "https://meet.galt.network/room/..."
-                :class (into input-classes ["pl-10"])}]]
-      [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
-       "Visible only to logged-in users."]
-      (field-error errors :join-url)]]))
+   [:div {:id "online-join-fields"
+          :data-show "$eventType === 'online'"
+          :class ["pt-4" "border-t" "border-border-subtle" "space-y-1.5"]}
+    [:label {:for "event-join-url" :class label-classes} "Where to join"]
+    [:div {:class ["relative"]}
+     [:span {:class ["pointer-events-none" "absolute" "left-3" "top-1/2" "-translate-y-1/2" "text-text-muted"]}
+      (layout/icon ["text-[18px]"] "link")]
+     [:input {:id "event-join-url"
+              :type "url"
+              :name "join-url"
+              :value (:join-url values)
+              :data-attr:required "$eventType === 'online'"
+              :placeholder "https://meet.galt.network/room/..."
+              :class (into input-classes ["pl-10"])}]]
+    [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
+     "Visible only to logged-in users."]
+    (field-error errors :join-url)]])
 
 (defn- schedule-section
   [{:keys [values errors]}]
@@ -401,19 +327,14 @@
   [{:keys [page-title back-href back-label action-url http-method submit-label
            values groups errors] :as model}]
   (let [selected-group (first (filter #(= (:id %) (:group-id values)) groups))
-        initial-signals {:eventType (or (not-empty (:type values)) "live")
-                         :eventPictureUrl (or (:picture-url values) "")
-                         :selectedGroupId (or (:group-id values) "")
-                         :selectedGroupName (or (:name selected-group) "None (Personal Event)")
-                         :selectedGroupAvatar (or (:avatar-url selected-group) "")
-                         :groupDropdownOpen false
-                         :groupSearch ""
-                         :country-code (or (:country-code values) "")
-                         :city-id (or (:city-id values) "")
-                         :search (or (:location-name values) "")
-                         :latitude (or (:latitude values) "")
-                         :longitude (or (:longitude values) "")
-                         :show-results false}]
+        initial-signals (merge {:eventType (or (not-empty (:type values)) "live")
+                                :eventPictureUrl (or (:picture-url values) "")
+                                :selectedGroupId (or (:group-id values) "")
+                                :selectedGroupName (or (:name selected-group) "None (Personal Event)")
+                                :selectedGroupAvatar (or (:avatar-url selected-group) "")
+                                :groupDropdownOpen false
+                                :groupSearch ""}
+                               (location-picker/initial-signals values))]
     [:div {:class ["max-w-5xl" "mx-auto" "pt-4" "pb-6" "md:py-6" "space-y-6"]
            :data-signals (json/generate-string initial-signals)}
      [:div {:class ["space-y-2"]}
@@ -441,7 +362,7 @@
       (when (= "PUT" http-method)
         [:input {:type "hidden" :name "_method" :value "PUT"}])
       (core-details-card (assoc model :selected-group selected-group))
-      (location-section model)
+      (format-and-location-section model)
       (schedule-section model)
       [:div {:class ["flex" "flex-wrap" "items-center" "justify-end" "gap-3" "pt-2"]}
        [:a {:href back-href :class secondary-button-classes}

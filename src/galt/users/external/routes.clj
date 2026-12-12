@@ -26,6 +26,11 @@
                           :name :users.me/edit
                           :min-role :user
                           :get (with-deps-new-layout users/edit-my-profile)}]
+       ["/users/me/welcome" {:id :users
+                             :name :users.me/welcome
+                             :min-role :user
+                             :get (with-deps-new-layout users/show-profile-completion)
+                             :put (with-deps-new-layout users/update-profile-completion)}]
        ["/users/:id" {:id :users
                       :name :users/by-id
                       :conflicting true
