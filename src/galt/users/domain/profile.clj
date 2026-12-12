@@ -9,6 +9,15 @@
 (def handle-max-length 16)
 (def handle-pattern #"[A-Za-z][A-Za-z0-9_]{2,15}")
 
+(def handle-taken-error
+  "Message shown when another User already holds the requested Handle."
+  "This handle is already taken. Please choose another.")
+
+(def handle-format-error
+  "Message shown when a Handle breaks the format or length rules."
+  (str "Handle must be " handle-min-length " to " handle-max-length
+       " characters, start with a letter, and contain only letters, digits, and underscores."))
+
 (defn- trimmed
   [value]
   (str/trim (str value)))
@@ -38,8 +47,7 @@
   "The message for an invalid Handle, nil when it is valid."
   [handle]
   (when-not (valid-handle? handle)
-    (str "Handle must be " handle-min-length " to " handle-max-length
-         " characters, start with a letter, and contain only letters, digits, and underscores.")))
+    handle-format-error))
 
 (defn same-handle?
   "True when two Handles name the same Handle, ignoring case and surrounding space."

@@ -26,6 +26,10 @@
                           :name :users.me/edit
                           :min-role :user
                           :get (with-deps-new-layout users/edit-my-profile)}]
+       ["/users/me/handle-check" {:id :users
+                                  :name :users.me/handle-check
+                                  :min-role :user
+                                  :get (partial users/check-handle deps)}]
        ["/users/me/welcome" {:id :users
                              :name :users.me/welcome
                              :min-role :user

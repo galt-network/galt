@@ -109,7 +109,7 @@
 
   (update-user [_ user-id attributes]
     (->> {:update [:users]
-          :set (map-without-nils attributes)
+          :set (dissoc attributes :id)
           :where [:= :id user-id]
           :returning [:*]}
          (query-one db-access ,,,)

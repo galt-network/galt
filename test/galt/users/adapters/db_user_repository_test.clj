@@ -114,3 +114,16 @@
       (is (re-find #"(?i)deleted_at is null" statement))
       (is (re-find #"(?i)id = \?" statement))
       (is (= [#uuid "01900000-0000-7000-8000-000000000036" 1] params)))))
+
+(deftest clearing-a-users-avatar-and-location-writes-null
+  (let [queries (atom [])
+        id #uuid "01900000-0000-7000-8000-000000000036"
+        repository (db-repo/new-db-user-repository (fake-db [] queries))]
+    (repo/update-user repository id {:name "Ada"
+                                     :avatar nil
+                                     :location-id nil})
+    (let [[statement & params] (executed-sql queries)]
+      (is (re-find #"(?i)avatar = NULL" statement))
+      (is (re-find #"(?i)location_id = NULL" statement))
+      (is (re-find #"(?i)name = \?" statement))
+      (is (= ["Ada" id] params)))))
