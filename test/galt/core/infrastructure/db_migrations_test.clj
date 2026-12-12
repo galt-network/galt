@@ -4,6 +4,7 @@
     [clojure.string :as str]
     [clojure.test :refer [deftest is]]
     [galt.core.infrastructure.db-migrations :as db-migrations]
+    [migratus.migrations :as migrations]
     [migratus.properties :as props]))
 
 (deftest datasource-config-overrides-host-and-port-test
@@ -16,3 +17,6 @@
     (is (str/includes? script (str "CREATE DATABASE " db-migrations/database-name
                                    " WITH OWNER " db-migrations/database-user ";")))
     (is (not (str/includes? script "${")))))
+
+(deftest migrations-have-unique-ids-test
+  (is (seq (migrations/list-migrations db-migrations/config))))
