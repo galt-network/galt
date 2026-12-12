@@ -6,13 +6,14 @@
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
-   [galt.core.infrastructure.web.helpers :refer [get-signals]]
+   [galt.core.infrastructure.web.helpers :refer [get-signals safe-parse-uuid]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
    [galt.events.adapters.presentation.event-form :as presentation.event-form]
    [galt.events.adapters.presentation.list-events :as presentation.list-events]
    [galt.events.adapters.presentation.show-event :as presentation.show-event]
    [galt.events.domain.event :as event-domain]
    [galt.events.domain.event-repository :as er]
+   [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.domain.group-repository :as gr]
    [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
@@ -23,15 +24,7 @@
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 
 (def ^:private default-event-picture "/assets/images/default-event-picture.png")
-(def ^:private default-avatar "/assets/images/profile-user-account.svg")
 (def ^:private default-user-name "Galt User")
-
-(defn- safe-parse-uuid
-  [v]
-  (cond
-    (uuid? v) v
-    (and (string? v) (not (str/blank? v))) (parse-uuid (str/trim v))
-    :else nil))
 
 (defn- safe-parse-datetime
   [v]
@@ -54,9 +47,7 @@
 
 (defn- resolve-group-avatar
   [asset-url avatar]
-  (if (str/blank? avatar)
-    default-avatar
-    (or (when asset-url (asset-url avatar)) avatar default-avatar)))
+  (group-presentation/group-avatar-url asset-url avatar))
 
 (defn- error-page
   [{:keys [layout render]} title message]

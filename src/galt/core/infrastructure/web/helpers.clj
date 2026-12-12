@@ -1,5 +1,6 @@
 (ns galt.core.infrastructure.web.helpers
   (:require
+    [clojure.string :as str]
     [galt.core.adapters.view-models :as core-view-models]
     [galt.core.views.layout :as layout]
     [galt.core.views.new-layout :as new-layout]
@@ -8,6 +9,17 @@
     [charred.api :as charred]
     [clojure.walk]
     [hiccup.page]))
+
+(defn safe-parse-uuid
+  "Parse a UUID or a string UUID, returning nil for blank or malformed input."
+  [value]
+  (cond
+    (uuid? value) value
+    (and (string? value) (not (str/blank? value)))
+    (try
+      (parse-uuid (str/trim value))
+      (catch Exception _ nil))
+    :else nil))
 
 (defn no-layout [req content] (content req))
 

@@ -120,6 +120,18 @@ _Avoid_: circle, community, channel
 A **User** who belongs to a **Group**. A **User** is a Member only of a **Group**, never of GALT itself.
 _Avoid_: participant, subscriber
 
+**Group join request**:
+A pending ask from a signed-in **User** to become a **Member** of a **Group**. A Founder or Admin of the Group approves or declines it.
+_Avoid_: application, signup
+
+**Group invitation**:
+A pending ask from a **Group**'s Founder or Admin to a **User** to become a **Member** of that Group. It is not a platform **Invitation**, which admits a person to GALT itself.
+_Avoid_: invite, invitation (unqualified)
+
+**Soft-deleted Group**:
+A **Group** its Founder has retired. It keeps its Members and **Events**, leaves Connect search, and is visible only to its Founder, who can reestablish it; for everyone else GALT answers as if it does not exist.
+_Avoid_: deleted Group, archived Group
+
 **Post**:
 A message published by a **User** inside a **Group**.
 _Avoid_: message, comment, thread

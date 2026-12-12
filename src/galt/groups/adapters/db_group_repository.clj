@@ -1,5 +1,6 @@
 (ns galt.groups.adapters.db-group-repository
   (:require
+    [clojure.string :as str]
     [honey.sql.helpers :refer [where]]
     [galt.groups.domain.group-repository :as gr :refer [GroupRepository]]
     [galt.core.adapters.db-access :as db-access :refer [in-transaction]]
@@ -16,12 +17,25 @@
    :groups/description defaults
    :groups/avatar defaults
    :groups/created_at [(first defaults) ->local-date-time]
+   :groups/deleted_at [(first defaults) ->local-date-time]
    :groups/location_id defaults})
 
 (def group-membership-spec
   {:group_memberships/user_id defaults
    :group_memberships/group_id defaults
    :group_memberships/role [(first defaults) keyword]})
+
+(defn- row->group
+  [row]
+  (some->> row
+           (transform-row group-spec)
+           map->Group))
+
+(defn- row->membership
+  [row]
+  (some->> row
+           (transform-row group-membership-spec)
+           map->GroupMembership))
 
 (defn- group-members-count
   []
@@ -45,7 +59,8 @@
   [{:keys [user-id viewer-id query common-only?]}]
   (let [search-pattern (when query (str "%" query "%"))
         conditions (cond-> [:and
-                            [:= :group_memberships.user_id user-id]]
+                            [:= :group_memberships.user_id user-id]
+                            [:is :groups.deleted_at nil]]
                      search-pattern
                      (conj [:or
                             [:ilike :groups.name search-pattern]
@@ -87,6 +102,18 @@
    :members (long (or (:members row) 0))
    :mutual? (boolean (:mutual row))})
 
+(def ^:private member-role-order
+  {:founder 0 :admin 1 :member 2})
+
+(defn- row->member
+  [row]
+  (assoc (row->user row)
+         :role (some-> (or (:group_memberships/role row) (:role row)) keyword)))
+
+(defn- member-order
+  [{:keys [role name]}]
+  [(get member-role-order role 3) (str/lower-case (or name ""))])
+
 (defrecord DbGroupRepository [db-access]
   GroupRepository
   (add-group [_ founder-id group]
@@ -101,34 +128,46 @@
         (->> {:select [:*] :from [:groups] :where [:= :id (:id group)]}
             query
             first
-            (transform-row group-spec)
-            map->Group))))
+            row->group))))
 
   (find-group-by-id [_ id]
     (->> {:select [:*] :from [:groups] :where [:= :id id] :limit 1}
          (db-access/query db-access ,,,)
          (first ,,,)
-         (transform-row group-spec ,,,)
-         (map->Group ,,,)))
+         (row->group ,,,)))
 
   (update-group [_ group]
-    (db-access/query db-access {:update [:groups]
-                      :set group
-                      :where [:= :id (:id group)]}))
+    (->> {:update [:groups]
+          :set (dissoc group :id :created-at)
+          :where [:= :id (:id group)]
+          :returning [:*]}
+         (db-access/query-one db-access ,,,)
+         (row->group ,,,)))
 
   (add-user-to-group [_ group-id user-id role]
     (db-access/query db-access {:insert-into [:group-memberships]
-                      :columns [:group_id :user_id :role]
-                      :values [[group-id user-id role]]}))
+                                :columns [:group_id :user_id :role]
+                                :values [[group-id user-id (if (keyword? role)
+                                                             (name role)
+                                                             role)]]
+                                :on-conflict [:group_id :user_id]
+                                :do-nothing true}))
+
+  (remove-user-from-group [_ group-id user-id]
+    (db-access/query db-access {:delete-from [:group_memberships]
+                                :where [:and
+                                        [:= :group_id group-id]
+                                        [:= :user_id user-id]]}))
 
   (find-groups-by-user [_ user-id]
     (->> {:select [:groups.*]
           :from [:groups]
           :join [:group_memberships [:= :groups.id :group_memberships.group_id]]
-          :where [:= :group_memberships.user_id user-id]}
+          :where [:and
+                  [:= :group_memberships.user_id user-id]
+                  [:is :groups.deleted_at nil]]}
          (db-access/query db-access ,,,)
-         (map #(transform-row group-spec %) ,,,)
-         (map map->Group)))
+         (map row->group ,,,)))
 
   (list-user-groups [_ params]
     (->> (list-user-groups-query params)
@@ -142,6 +181,18 @@
          :total
          long))
 
+  (list-members [_ group-id]
+    (->> {:select [:users.*
+                   [:group_memberships.role :role]]
+          :from [[:users :users]]
+          :join [[:group_memberships :group_memberships]
+                 [:= :users.id :group_memberships.user_id]]
+          :where [:= :group_memberships.group_id group-id]}
+         (db-access/query db-access ,,,)
+         (map row->member ,,,)
+         (sort-by member-order ,,,)
+         vec))
+
   (list-users [_ group-id {:keys [limit]}]
     (let [sql {:select [:users.*]
                :from [:users]
@@ -153,22 +204,23 @@
                     limit (assoc ,,, :limit limit)))
            (map row->user))))
 
-  (list-groups [_ {:keys [query name founder-id user-id limit offset] :or {limit 10 offset 0}}]
-    (let [base-q {:select-distinct-on [[:groups.id] :groups.*]
-                  :from [:groups]
-                  :join [:group_memberships [:= :group_memberships.group_id :groups.id]]
-                  :where [:and [:= 1 1]]
-                  :order-by [:groups.id :groups.created_at]
-                  :limit limit
-                  :offset offset}
+  (list-groups [_ {:keys [query name founder-id user-id limit offset include-deleted?]
+                   :or {limit 10 offset 0}}]
+    (let [base-q (cond-> {:select-distinct-on [[:groups.id] :groups.*]
+                          :from [:groups]
+                          :join [:group_memberships [:= :group_memberships.group_id :groups.id]]
+                          :where [:and [:= 1 1]]
+                          :order-by [:groups.id :groups.created_at]
+                          :limit limit
+                          :offset offset}
+                    (not include-deleted?) (update :where conj [:is :groups.deleted_at nil]))
           final-q (cond-> base-q
                     query (where [:ilike :groups.name (str "%" query "%")])
                     name (where [:= :groups.name name])
                     founder-id (where [:and [:= :user_id founder-id] [:= :role "founder"]])
                     user-id (where [:= :user_id user-id]))]
       (->> (db-access/query db-access final-q)
-           (map #(transform-row group-spec %) ,,,)
-           (map map->Group ,,,))))
+           (map row->group ,,,))))
 
   (find-membership-by-user [_ group-id user-id]
     (->> {:select [:group_memberships.*]
@@ -176,12 +228,15 @@
           :where [:and [:= :group_id group-id] [:= :user_id user-id]]}
          (db-access/query db-access ,,,)
          (first ,,,)
-         (transform-row group-membership-spec ,,,)
-         (map->GroupMembership ,,,)))
+         (row->membership ,,,)))
 
-  (delete-group [_ group-id]
-    (db-access/query db-access {:delete-from [:groups]
-                      :where [:= :id group-id]})))
+  (set-group-deleted-at [_ group-id deleted-at]
+    (->> {:update [:groups]
+          :set {:deleted_at deleted-at}
+          :where [:= :id group-id]
+          :returning [:*]}
+         (db-access/query-one db-access ,,,)
+         (row->group ,,,))))
 
 (def last-db (atom nil))
 

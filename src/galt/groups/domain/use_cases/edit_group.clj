@@ -5,7 +5,18 @@
 (defn edit-group-use-case
   [{:keys [find-group-by-id find-membership-by-user]}
    {:keys [group-id editor-id]}]
-  (let [membership (find-membership-by-user group-id editor-id)]
-    (if (allowed-action? membership :edit)
-      [:ok (find-group-by-id group-id)]
-      [:error {:message "User is not allowed to edit this group"}])))
+  (let [group (find-group-by-id group-id)
+        membership (find-membership-by-user group-id editor-id)]
+    (cond
+      (nil? (:id group))
+      [:error nil {:not-found true}]
+
+      (and (:deleted-at group)
+           (not (allowed-action? membership :reestablish)))
+      [:error nil {:not-found true}]
+
+      (allowed-action? membership :edit)
+      [:ok group nil]
+
+      :else
+      [:error nil {:forbidden true}])))

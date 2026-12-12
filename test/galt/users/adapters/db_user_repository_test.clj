@@ -160,6 +160,32 @@
     (is (thrown? java.sql.SQLException
                  (repo/add-user repository {:id id})))))
 
+(deftest invitation-search-matches-name-or-handle-among-non-members
+  (let [queries (atom [])
+        id #uuid "01900000-0000-7000-8000-000000000039"
+        group-id #uuid "01900000-0000-7000-8000-000000000201"
+        repository (db-repo/new-db-user-repository
+                    (fake-db [{:users/id id
+                               :users/name "Kurt Godel"
+                               :users/handle "KurtGodel"}]
+                             queries))
+        users (repo/search-users-for-invitation repository group-id "  @Kurt ")]
+    (is (= [id] (map :id users)))
+    (let [[statement & params] (executed-sql queries)]
+      (testing "Users match by name or Handle, case-insensitively"
+        (is (re-find #"(?i)from users" statement))
+        (is (re-find #"(?i)\(users\.name ilike \?\) or \(users\.handle ilike \?\)" statement))
+        (is (= ["%Kurt%" "%Kurt%"] (take 2 params))))
+      (testing "Members of the Group and deleted Users are excluded"
+        (is (re-find #"(?i)not exists" statement))
+        (is (re-find #"(?i)from group_memberships" statement))
+        (is (re-find #"(?i)memberships\.group_id = \?" statement))
+        (is (some #{group-id} params))
+        (is (re-find #"(?i)users\.deleted_at is null" statement)))
+      (testing "at most ten candidates are returned"
+        (is (re-find #"(?i)limit \?" statement))
+        (is (= 10 (last params)))))))
+
 (deftest clearing-a-users-avatar-and-location-writes-null
   (let [queries (atom [])
         id #uuid "01900000-0000-7000-8000-000000000036"

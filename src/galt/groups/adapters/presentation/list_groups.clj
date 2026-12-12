@@ -1,7 +1,8 @@
 (ns galt.groups.adapters.presentation.list-groups
   (:require
     [galt.core.views.datastar-helpers :refer [d*-backend-action]]
-    [galt.core.adapters.time-helpers :as th :refer [relative-with-short]]))
+    [galt.core.adapters.time-helpers :as th :refer [relative-with-short]]
+    [galt.groups.adapters.presentation :as group-presentation]))
 
 (defn group-row
   [group]
@@ -10,7 +11,7 @@
     [:div.columns.is-vcentered
      [:div.column.is-narrow
       [:figure.image.is-48x48
-       [:img {:src (or (:avatar group) "https://bulma.io/assets/images/placeholders/96x96.png")
+       [:img {:src (or (:avatar group) group-presentation/default-group-avatar)
               :alt "Group logo"}]]]
      [:div.column
       [:span.title.is-4 [:a {:href (:group-link group)} (:name group)]]]]
