@@ -20,7 +20,7 @@
   (merge {:id group-id
           :name "Austin Bitcoin"
           :href (str "/groups/" group-id)
-          :avatar-url "/assets/images/avatar-128x128.png"
+          :avatar-url "/assets/images/default-group-avatar.png"
           :member-label "148 members"
           :role-label "Founder"
           :role-classes ["bg-primary-container" "border-border-gold"

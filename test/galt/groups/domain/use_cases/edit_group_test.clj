@@ -18,11 +18,12 @@
 
 (deftest the-founder-may-open-the-edit-page-of-a-soft-deleted-group
   (let [group {:id group-id :name "Circle" :deleted-at deleted-at}
-        [status result] (edit group
-                              {:user-id founder-id :group-id group-id :role :founder}
-                              founder-id)]
+        [status result errors] (edit group
+                                     {:user-id founder-id :group-id group-id :role :founder}
+                                     founder-id)]
     (is (= :ok status))
-    (is (= group result))))
+    (is (= group result))
+    (is (nil? errors))))
 
 (deftest everyone-else-gets-not-found-for-a-soft-deleted-group
   (let [group {:id group-id :name "Circle" :deleted-at deleted-at}]
@@ -30,9 +31,10 @@
             [[nil nil]
              [{:user-id admin-id :group-id group-id :role :admin} admin-id]
              [{:user-id member-id :group-id group-id :role :member} member-id]]]
-      (let [[status result] (edit group membership editor-id)]
+      (let [[status result errors] (edit group membership editor-id)]
         (is (= :error status) (pr-str membership))
-        (is (= "Group not found" (:message result)))))))
+        (is (nil? result))
+        (is (:not-found errors))))))
 
 (deftest active-groups-keep-the-existing-edit-permissions
   (let [group {:id group-id :name "Circle"}]
@@ -48,6 +50,7 @@
         (is (= status actual) (pr-str membership))))))
 
 (deftest a-missing-group-is-not-found
-  (let [[status result] (edit nil nil founder-id)]
+  (let [[status result errors] (edit nil nil founder-id)]
     (is (= :error status))
-    (is (= "Group not found" (:message result)))))
+    (is (nil? result))
+    (is (:not-found errors))))

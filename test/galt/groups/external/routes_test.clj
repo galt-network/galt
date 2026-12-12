@@ -290,8 +290,6 @@
      :clock (constantly fixed-now)
      :request-join-use-case (partial membership/request-to-join-use-case
                                        membership-deps)
-     :cancel-join-request-use-case (partial membership/cancel-join-request-use-case
-                                           membership-deps)
      :approve-join-request-use-case (partial membership/approve-join-request-use-case
                                             membership-deps)
      :decline-join-request-use-case (partial membership/decline-join-request-use-case
@@ -381,7 +379,7 @@
     (is (tailwind-page? body))
     (testing "identity banner"
       (is (str/includes? body "Austin Bitcoin &amp; Liberty Circle"))
-      (is (str/includes? body "/assets/images/avatar-128x128.png"))
+      (is (str/includes? body "/assets/images/default-group-avatar.png"))
       (is (str/includes? body "8 members"))
       (is (str/includes? body "Austin • United States"))
       (is (not (str/includes? body "data-role=\"founder\""))))
@@ -523,12 +521,14 @@
     (is (str/includes? body (str "action=\"/groups/" group-id "/join-request\"")))
     (is (not (str/includes? body "Request sent")))))
 
-(deftest a-pending-requester-sees-request-sent-and-can-cancel
+(deftest a-pending-requester-sees-request-sent-without-an-action
   (let [fixture (pending-request! (fixture) non-member-id)
         body (:body (get-group (page-deps fixture) non-member-id))]
     (is (str/includes? body "Request sent"))
-    (is (str/includes? body "Cancel request"))
-    (is (str/includes? body "value=\"DELETE\""))))
+    (is (str/includes? body "aria-disabled=\"true\""))
+    (is (not (str/includes? body "Cancel request")))
+    (is (not (str/includes? body "value=\"DELETE\"")))
+    (is (not (str/includes? body (str "action=\"/groups/" group-id "/join-request\""))))))
 
 (deftest a-founder-sees-the-pending-join-requests
   (let [fixture (pending-request! (fixture) non-member-id)
@@ -616,14 +616,6 @@
   (let [fixture (fixture)
         response (post (page-deps fixture) member-id (action-path "join-request"))]
     (is (= 403 (:status response)))
-    (is (empty? @(:join-requests fixture)))))
-
-(deftest a-non-member-cancels-their-request
-  (let [fixture (pending-request! (fixture) non-member-id)
-        response (post (page-deps fixture) non-member-id
-                       (action-path "join-request")
-                       {"_method" "DELETE"})]
-    (is (= 303 (:status response)))
     (is (empty? @(:join-requests fixture)))))
 
 (deftest request-to-join-needs-an-existing-group
@@ -756,6 +748,44 @@
       (let [response (post deps founder-id path)]
         (is (= 404 (:status response)) path)
         (is (str/includes? (:body response) "Group not found") path)))))
+
+(deftest a-malformed-group-id-on-membership-routes-is-not-found
+  (let [deps (page-deps (fixture))
+        paths ["/groups/not-a-uuid/join-request"
+               "/groups/not-a-uuid/leave"
+               (str "/groups/not-a-uuid/join-requests/" non-member-id "/approve")
+               (str "/groups/not-a-uuid/join-requests/" non-member-id "/decline")
+               (str "/groups/not-a-uuid/members/" member-id "/remove")
+               "/groups/not-a-uuid/invitations"]]
+    (doseq [path paths]
+      (let [response (post deps founder-id path {"user-id" (str non-member-id)})]
+        (is (= 404 (:status response)) path)
+        (is (str/includes? (:body response) "Group not found") path)))))
+
+(deftest a-malformed-target-user-id-on-membership-routes-is-not-found
+  (let [deps (page-deps (fixture))
+        paths [(action-path "join-requests" "not-a-uuid" "approve")
+               (action-path "join-requests" "not-a-uuid" "decline")
+               (action-path "members" "not-a-uuid" "remove")]]
+    (doseq [path paths]
+      (let [response (post deps founder-id path)]
+        (is (= 404 (:status response)) path)
+        (is (str/includes? (:body response) "Not found") path)))))
+
+(deftest a-soft-deleted-group-hides-every-membership-action-from-non-founders
+  (let [fixture (fixture :group-overrides {:deleted-at fixed-now})
+        deps (page-deps fixture)
+        paths [(action-path "join-request")
+               (action-path "join-requests" non-member-id "approve")
+               (action-path "join-requests" non-member-id "decline")
+               (action-path "leave")
+               (action-path "members" member-id "remove")]]
+    (doseq [path paths
+            user-id [admin-id member-id non-member-id]]
+      (let [response (post deps user-id path)]
+        (is (= 404 (:status response)) (pr-str [user-id path]))
+        (is (str/includes? (:body response) "Group not found")
+            (pr-str [user-id path]))))))
 
 (deftest a-submitted-request-turns-into-request-sent
   (let [fixture (fixture)

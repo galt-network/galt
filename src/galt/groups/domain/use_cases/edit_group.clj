@@ -9,14 +9,14 @@
         membership (find-membership-by-user group-id editor-id)]
     (cond
       (nil? (:id group))
-      [:error {:message "Group not found"}]
+      [:error nil {:not-found true}]
 
       (and (:deleted-at group)
            (not (allowed-action? membership :reestablish)))
-      [:error {:message "Group not found"}]
+      [:error nil {:not-found true}]
 
       (allowed-action? membership :edit)
-      [:ok group]
+      [:ok group nil]
 
       :else
-      [:error {:message "User is not allowed to edit this group"}])))
+      [:error nil {:forbidden true}])))

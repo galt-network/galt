@@ -63,8 +63,9 @@
     (list-user-groups [_ _] [])
     (count-user-groups [_ _] 0)
     (list-users [_ _ _] [])
-    (list-groups [_ {:keys [name founder-id limit]}]
+    (list-groups [_ {:keys [name founder-id limit include-deleted?]}]
       (cond->> (vals @groups)
+        (not include-deleted?) (remove :deleted-at)
         name (filter #(= name (:name %)))
         founder-id (filter #(= :founder (get @memberships [(:id %) founder-id])))
         limit (take limit)))
@@ -346,6 +347,47 @@
     (is (= 422 (:status response)))
     (is (str/includes? (:body response) "Maximum number of groups per user reached"))
     (is (= 100 (count @groups)))))
+
+(deftest creating-a-group-stops-at-the-limit-including-soft-deleted-groups
+  (let [deleted-at (java.time.LocalDateTime/of 2026 12 12 14 0)
+        many-groups (into {}
+                          (for [i (range 100)]
+                            (let [id (java.util.UUID/randomUUID)]
+                              [id {:id id :name (str "Group " i) :deleted-at deleted-at}])))
+        many-memberships (into {} (map (fn [[id _]] [[id founder-id] :founder])
+                                        many-groups))
+        {:keys [deps groups]} (context :groups many-groups
+                                       :memberships many-memberships)
+        response (call deps :post "/groups/new" (create-params) founder-id)]
+    (is (= 422 (:status response)))
+    (is (str/includes? (:body response) "Maximum number of groups per user reached"))
+    (is (= 100 (count @groups)))))
+
+(deftest a-soft-deleted-groups-name-is-not-reusable
+  (let [deleted-at (java.time.LocalDateTime/of 2026 12 12 14 0)
+        groups {group-id {:id group-id
+                          :name "Old Group"
+                          :description "Old description"}
+                other-group-id {:id other-group-id
+                                :name "Deleted Group"
+                                :description "Gone"
+                                :deleted-at deleted-at}}
+        memberships {[group-id founder-id] :founder}
+        {:keys [deps groups]} (context :groups groups :memberships memberships)
+        create-response (call deps :post "/groups/new"
+                               (create-params "group-name" "Deleted Group")
+                               founder-id)
+        update-response (call deps :post (str "/groups/" group-id "/edit")
+                               (edit-params "group-name" "Deleted Group")
+                               founder-id)]
+    (testing "a new Group cannot take a soft-deleted Group's name"
+      (is (= 422 (:status create-response)))
+      (is (str/includes? (:body create-response) group/duplicate-name-error)))
+    (testing "an existing Group cannot be renamed to a soft-deleted Group's name"
+      (is (= 422 (:status update-response)))
+      (is (str/includes? (:body update-response) group/duplicate-name-error)))
+    (is (= 2 (count @groups)))
+    (is (= "Old Group" (:name (get @groups group-id))))))
 
 (deftest updating-a-group-saves-the-name-avatar-and-moved-location
   (let [{:keys [deps groups locations]} (context)

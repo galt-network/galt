@@ -6,7 +6,7 @@
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
-   [galt.core.infrastructure.web.helpers :refer [get-signals]]
+   [galt.core.infrastructure.web.helpers :refer [get-signals safe-parse-uuid]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
    [galt.events.adapters.presentation.event-form :as presentation.event-form]
    [galt.events.adapters.presentation.list-events :as presentation.list-events]
@@ -25,13 +25,6 @@
 
 (def ^:private default-event-picture "/assets/images/default-event-picture.png")
 (def ^:private default-user-name "Galt User")
-
-(defn- safe-parse-uuid
-  [v]
-  (cond
-    (uuid? v) v
-    (and (string? v) (not (str/blank? v))) (parse-uuid (str/trim v))
-    :else nil))
 
 (defn- safe-parse-datetime
   [v]

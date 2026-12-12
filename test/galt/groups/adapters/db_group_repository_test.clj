@@ -8,6 +8,7 @@
 
 (def alice #uuid "01900000-0000-7000-8000-000000000101")
 (def bob #uuid "01900000-0000-7000-8000-000000000102")
+(def carol #uuid "01900000-0000-7000-8000-000000000103")
 (def group-id #uuid "01900000-0000-7000-8000-000000000201")
 
 (defn- fake-db
@@ -59,6 +60,20 @@
     (is (nil? (:deleted-at found)))
     (is (record? found))))
 
+(deftest a-missing-group-is-nil
+  (let [repository (db-repo/new-group-repository (fake-db [] (atom [])))]
+    (is (nil? (repo/find-group-by-id repository group-id)))))
+
+(deftest a-missing-membership-is-nil
+  (let [repository (db-repo/new-group-repository (fake-db [] (atom [])))]
+    (is (nil? (repo/find-membership-by-user repository group-id alice)))))
+
+(deftest updating-a-missing-group-is-nil
+  (let [repository (db-repo/new-group-repository (fake-db [] (atom [])))]
+    (is (nil? (repo/update-group repository {:id group-id
+                                            :name "Missing"
+                                            :description "A group"})))))
+
 (deftest reading-a-soft-deleted-group-maps-its-deletion-time
   (let [deleted-at (java.sql.Timestamp/valueOf "2026-12-12 15:00:00")
         repository (db-repo/new-group-repository
@@ -74,6 +89,19 @@
     (is (= ["groups/avatar.png"] (mapv :avatar groups)))
     (is (every? record? groups))
     (is (re-find #"groups.deleted_at IS NULL" (formatted queries)))))
+
+(deftest validation-listings-can-include-soft-deleted-groups
+  (testing "the default hides soft-deleted Groups"
+    (let [queries (atom [])
+          repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))]
+      (repo/list-groups repository {:name "Austin Bitcoin"})
+      (is (re-find #"groups.deleted_at IS NULL" (formatted queries)))))
+  (testing "create and update validation includes soft-deleted Groups"
+    (let [queries (atom [])
+          repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))]
+      (repo/list-groups repository {:name "Austin Bitcoin" :include-deleted? true})
+      (is (not (re-find #"groups.deleted_at IS NULL" (formatted queries))))
+      (is (re-find #"(?i)groups\.name = \?" (formatted queries))))))
 
 (deftest listing-a-users-groups-keeps-their-avatars-and-hides-deleted-groups
   (let [queries (atom [])
@@ -151,6 +179,28 @@
       (is (re-find #"(?i)join group_memberships" statement))
       (is (re-find #"(?i)group_memberships\.role" statement))
       (is (re-find #"(?i)group_memberships\.group_id = \?" statement)))))
+
+(deftest group-members-read-the-namespaced-membership-role
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [{:users/id alice
+                               :users/name "Alan"
+                               :users/handle "Alan"
+                               :group_memberships/role "founder"}
+                              {:users/id bob
+                               :users/name "Grace"
+                               :users/handle "Grace"
+                               :group_memberships/role "admin"}
+                              {:users/id carol
+                               :users/name "Linus"
+                               :users/handle "Linus"
+                               :group_memberships/role "member"}]
+                              queries))
+        members (repo/list-members repository group-id)]
+    (is (= [[alice :founder] [bob :admin] [carol :member]]
+           (mapv (juxt :id :role) members)))
+    (testing "the aliased membership role is selected for the Group"
+      (is (re-find #"(?i)group_memberships\.role" (formatted queries))))))
 
 (deftest user-groups-carry-role-member-count-and-mutual-flags
   (let [queries (atom [])

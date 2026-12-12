@@ -83,33 +83,75 @@
 
 (deftest a-group-name-is-globally-unique
   (let [called? (atom false)
-        queried-name (atom nil)
+        queried (atom nil)
         [status _ errors] (add-group-use-case
                             (validation-deps
-                              :list-groups (fn [{:keys [name]}]
-                                             (reset! queried-name name)
-                                             (if name [{:id #uuid "01a20000-0000-7000-8000-000000000009"}] []))
+                              :list-groups (fn [params]
+                                             (reset! queried params)
+                                             (if (:name params)
+                                               [{:id #uuid "01a20000-0000-7000-8000-000000000009"}]
+                                               []))
                               :add-group (fn [_ _] (reset! called? true)))
                             (group-command :name "  Circle  "))]
     (is (= :error status))
     (is (some #{"There already is a group with that name"} errors))
-    (is (= "Circle" @queried-name))
+    (is (= "Circle" (:name @queried)))
+    (is (true? (:include-deleted? @queried)))
+    (is (false? @called?))))
+
+(deftest a-soft-deleted-groups-name-still-reserves-it
+  (let [called? (atom false)
+        deleted-at (java.time.LocalDateTime/of 2026 12 12 14 0)
+        [status _ errors] (add-group-use-case
+                            (validation-deps
+                              :list-groups (fn [{:keys [name include-deleted?]}]
+                                             (if (and name include-deleted?)
+                                               [{:id #uuid "01a20000-0000-7000-8000-000000000009"
+                                                 :name name
+                                                 :deleted-at deleted-at}]
+                                               []))
+                              :add-group (fn [_ _] (reset! called? true)))
+                            (group-command :name "Circle"))]
+    (is (= :error status))
+    (is (some #{"There already is a group with that name"} errors))
     (is (false? @called?))))
 
 (deftest a-founder-may-have-at-most-one-hundred-groups
   (testing "the hundredth Group may be created"
     (let [[status _] (add-group-use-case
                        (validation-deps
-                         :list-groups (fn [{:keys [name]}]
-                                        (if name [] (vec (repeat 99 {:id (random-uuid)})))))
+                         :list-groups (fn [{:keys [name include-deleted?]}]
+                                        (if name
+                                          []
+                                          (vec (repeat (if include-deleted? 99 10)
+                                                       {:id (random-uuid)})))))
                        (group-command))]
       (is (= :ok status))))
   (testing "a hundred and first Group is rejected"
     (let [called? (atom false)
           [status _ errors] (add-group-use-case
                               (validation-deps
-                                :list-groups (fn [{:keys [name]}]
-                                               (if name [] (vec (repeat 100 {:id (random-uuid)}))))
+                                :list-groups (fn [{:keys [name include-deleted?]}]
+                                               (if name
+                                                 []
+                                                 (vec (repeat (if include-deleted? 100 10)
+                                                              {:id (random-uuid)}))))
+                                :add-group (fn [_ _] (reset! called? true)))
+                              (group-command))]
+      (is (= :error status))
+      (is (some #{"Maximum number of groups per user reached"} errors))
+      (is (false? @called?))))
+  (testing "soft-deleted Groups count towards the limit"
+    (let [called? (atom false)
+          [status _ errors] (add-group-use-case
+                              (validation-deps
+                                :list-groups (fn [{:keys [name include-deleted?]}]
+                                               (if name
+                                                 []
+                                                 (vec (repeat (if include-deleted? 100 10)
+                                                              {:id (random-uuid)
+                                                               :deleted-at (java.time.LocalDateTime/of
+                                                                            2026 12 12 14 0)}))))
                                 :add-group (fn [_ _] (reset! called? true)))
                               (group-command))]
       (is (= :error status))

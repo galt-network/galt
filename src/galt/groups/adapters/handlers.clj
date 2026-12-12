@@ -4,7 +4,7 @@
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
    [galt.core.adapters.url-helpers :refer [add-query-params]]
-   [galt.core.infrastructure.web.helpers :refer [get-signals]]
+   [galt.core.infrastructure.web.helpers :refer [get-signals safe-parse-uuid]]
    [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.adapters.presentation.group-form :as presentation.group-form]
    [galt.groups.adapters.presentation.group-view :as presentation.group-view]
@@ -27,16 +27,6 @@
            :href "https://unpkg.com/leaflet@2.0.0-alpha.1/dist/leaflet.css"}]
    [:script {:src "https://unpkg.com/leaflet@2.0.0-alpha.1/dist/leaflet-global.js"}]
    (scittle-tag "geocoding-map.cljs")])
-
-(defn- safe-parse-uuid
-  [value]
-  (cond
-    (uuid? value) value
-    (and (string? value) (not (str/blank? value)))
-    (try
-      (parse-uuid (str/trim value))
-      (catch Exception _ nil))
-    :else nil))
 
 (defn- sorted-countries
   [location-repo]
@@ -107,31 +97,45 @@
           {}
           messages))
 
-(defn- result-errors
-  [result]
-  (errors-by-field (or (seq (:errors result)) [(:message result)])))
+(def ^:private error-page-wrapper-classes
+  ["max-w-xl" "mx-auto" "py-16" "text-center"])
+
+(def ^:private error-card-classes
+  ["p-8" "space-y-4" "bg-surface-container-low" "border-border" "rounded-xl"
+   "border"])
+
+(def ^:private error-title-classes
+  ["font-headline" "text-headline-md" "text-text-primary"])
+
+(def ^:private error-message-classes
+  ["font-body" "text-body-md" "text-on-surface-variant"])
+
+(def ^:private error-action-wrapper-classes
+  ["pt-2"])
+
+(def ^:private error-action-classes
+  ["inline-flex" "items-center" "gap-2" "px-4" "py-2" "font-label"
+   "text-label-sm" "uppercase" "tracking-wider" "bg-surface-container-high"
+   "border-border" "text-text-primary" "rounded-lg" "border"
+   "transition-colors" "hover:bg-surface-container-highest"])
+
+(defn- error-page-content
+  [{:keys [link-for-route]} title message]
+  [:div {:class error-page-wrapper-classes}
+   [:div {:class error-card-classes}
+    [:h1 {:class error-title-classes} title]
+    [:p {:class error-message-classes} message]
+    [:div {:class error-action-wrapper-classes}
+     [:a {:href (or (when link-for-route (link-for-route :connect))
+                    "/connect")
+          :class error-action-classes}
+      "Back to Connect"]]]])
 
 (defn- error-page
-  [{:keys [layout render link-for-route]} status title message]
+  [{:keys [layout render] :as deps} status title message]
   {:status status
    :body (-> {:page-title title
-              :content [:div {:class ["max-w-xl" "mx-auto" "py-16" "text-center"]}
-                        [:div {:class ["rounded-xl" "bg-surface-container-low" "border"
-                                       "border-border" "p-8" "space-y-4"]}
-                         [:h1 {:class ["font-headline" "text-headline-md" "text-text-primary"]}
-                          title]
-                         [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]}
-                          message]
-                         [:div {:class ["pt-2"]}
-                          [:a {:href (or (when link-for-route (link-for-route :connect))
-                                         "/connect")
-                               :class ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
-                                       "rounded-lg" "bg-surface-container-high"
-                                       "hover:bg-surface-container-highest" "border"
-                                       "border-border" "font-label" "text-label-sm"
-                                       "uppercase" "tracking-wider" "text-text-primary"
-                                       "transition-colors"]}
-                           "Back to Connect"]]]]}
+              :content (error-page-content deps title message)}
              layout
              render)})
 
@@ -213,8 +217,8 @@
   [{:keys [edit-group-use-case group-repo location-repo] :as deps} req]
   (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
         editor-id (get-in req [:session :user-id])
-        [status result] (edit-group-use-case {:group-id group-id
-                                              :editor-id editor-id})]
+        [status result errors] (edit-group-use-case {:group-id group-id
+                                                     :editor-id editor-id})]
     (if (= :ok status)
       (let [location (when (:location-id result)
                        (lr/find-location-by-id location-repo (:location-id result)))
@@ -222,7 +226,7 @@
             values (group-form-values deps result location)]
         (render-group-form deps http-status/ok
                            (edit-form-model deps result membership values {})))
-      (if (= "Group not found" (:message result))
+      (if (:not-found errors)
         (error-page deps http-status/not-found "Group not found" "Group not found.")
         (error-page deps http-status/forbidden "Access Denied"
                      "Only the Group's Founder and Admins can edit it.")))))
@@ -243,17 +247,17 @@
                              :description (:description values)
                              :avatar (when-not (str/blank? uploaded) (asset-key uploaded))}
                      :location (resolve-location/resolve-location location-repo params)}
-            [status result] (update-group-use-case command)]
+            [status result errors] (update-group-use-case command)]
         (cond
           (= :ok status)
           {:status http-status/see-other
            :headers {"Location" ((:link-for-route deps) :groups/by-id
                                   {:id (or (:id result) group-id)})}}
 
-          (= "Group not found" (:message result))
+          (:not-found errors)
           (error-page deps http-status/not-found "Group not found" "Group not found.")
 
-          (= "User is not allowed to edit this group" (:message result))
+          (:forbidden errors)
           (error-page deps http-status/forbidden "Access Denied"
                        "Only the Group's Founder and Admins can edit it.")
 
@@ -264,7 +268,7 @@
                               (gr/find-membership-by-user
                                group-repo group-id (get-in req [:session :user-id]))
                               values
-                              (result-errors result))))))))
+                              (errors-by-field errors))))))))
 
 (defn- group-action-error-page
   [deps errors]
@@ -450,7 +454,6 @@
      :login-href (add-query-params "/login"
                                    {:return_to (link-for-route :groups/by-id {:id id})})
      :request-join-href (link-for-route :groups/join-request {:id id})
-     :cancel-join-request-href (link-for-route :groups/join-request {:id id})
      :leave-href (link-for-route :groups/leave {:id id})
      :accept-invitation-href (link-for-route :groups/accept-invitation {:id id})
      :decline-invitation-href (link-for-route :groups/decline-invitation {:id id})
@@ -462,6 +465,16 @@
      :events (mapv #(event-view deps %) events)
      :event-counts (event-counts events)
      :back-href (or (link-for-route :connect) "/connect")}))
+
+(defn- group-not-found
+  [{:keys [layout render]}]
+  {:status http-status/not-found
+   :body (-> {:page-title "Group not found"
+              :document-title "Group not found — GALT"
+              :content (presentation.group-view/present-error http-status/not-found
+                                                             "Group not found")}
+             layout
+             render)})
 
 (defn show-group
   [{:keys [layout render show-group-use-case clock] :as deps} req]
@@ -485,21 +498,7 @@
                                  (location-picker/head-tags))}
                    layout
                    render)})
-      {:status http-status/not-found
-       :body (-> {:page-title "Group not found"
-                  :document-title "Group not found — GALT"
-                  :content (presentation.group-view/present-error 404 "Group not found")}
-                 layout
-                 render)})))
-
-(defn- group-not-found
-  [{:keys [layout render]}]
-  (-> {:page-title "Group not found"
-       :document-title "Group not found — GALT"
-       :content (presentation.group-view/present-error http-status/not-found
-                                                      "Group not found")}
-      layout
-      render))
+      (group-not-found deps))))
 
 (defn- group-action-error
   [{:keys [layout render]} status message]
@@ -555,14 +554,6 @@
   (run-group-action deps req
                     (fn [group-id]
                       (request-join-use-case
-                       {:group-id group-id
-                        :user-id (get-in req [:session :user-id])}))))
-
-(defn cancel-join-request
-  [{:keys [cancel-join-request-use-case] :as deps} req]
-  (run-group-action deps req
-                    (fn [group-id]
-                      (cancel-join-request-use-case
                        {:group-id group-id
                         :user-id (get-in req [:session :user-id])}))))
 

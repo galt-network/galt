@@ -7,8 +7,6 @@
    [galt.core.adapters.url-helpers :refer [add-query-params route-url]]
    [galt.groups.adapters.presentation :as group-presentation]))
 
-(def default-group-avatar group-presentation/default-group-avatar)
-
 (defn- connections-summary
   [{:keys [total shown exhausted?]}]
   (cond

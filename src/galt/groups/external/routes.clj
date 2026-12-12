@@ -59,8 +59,7 @@
        ["/groups/:id/join-request" {:id :groups
                                     :name :groups/join-request
                                     :min-role :user
-                                    :post (with-deps-new-layout groups/request-to-join)
-                                    :delete (with-deps-new-layout groups/cancel-join-request)}]
+                                    :post (with-deps-new-layout groups/request-to-join)}]
        ["/groups/:id/join-requests/:user-id/approve"
         {:id :groups
          :name :groups/approve-join-request
