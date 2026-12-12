@@ -1,6 +1,7 @@
 (ns galt.users.adapters.view-models
   (:require
    [clojure.string :as str]
+   [galt.connections.adapters.view-models :as connection-view-models]
    [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :refer [add-query-params]]))
@@ -72,7 +73,74 @@
      :summary (connections-summary {:total total :shown shown :exhausted? exhausted?})
      :tab-label (str "Groups (" (or total 0) ")")}))
 
+(defn connections-view-model
+  "The Profile Connections card data: People and Groups tabs, both counts and
+  the shared directory URL used by search, paging and the Common switch."
+  [{:keys [owner-id viewer-id active-tab people-result groups-result asset-url
+           link-for-route directory-url]}]
+  (let [people (assoc (connection-view-models/people-view-model
+                       {:owner-id owner-id
+                        :viewer-id viewer-id
+                        :result people-result
+                        :asset-url asset-url
+                        :link-for-route link-for-route})
+                      :people-url directory-url)
+        groups (groups-tab-view-model {:owner-id owner-id
+                                       :viewer-id viewer-id
+                                       :result groups-result
+                                       :asset-url asset-url
+                                       :link-for-route link-for-route
+                                       :directory-url directory-url})]
+    {:active-tab (or active-tab :people)
+     :show-common? (:show-common? people)
+     :common-only? (:common-only? people)
+     :directory-url directory-url
+     :people people
+     :groups groups}))
+
+(defn- location-label
+  [location]
+  (when-not (str/blank? (:name location))
+    (str (:name location)
+         (when-not (str/blank? (:country-code location))
+           (str " • " (:country-code location))))))
+
+(defn profile-page-view-model
+  "The whole Profile View model: Identity Banner, About description and the
+  viewer-dependent Connections card."
+  [{:keys [user location viewer-id connection active-tab people-result groups-result
+           asset-url link-for-route edit-href create-group-url directory-url]}]
+  (let [owner-id (:id user)
+        directory-url (or directory-url (str "/users/" owner-id "/connections"))]
+    {:user {:id owner-id
+            :name (:name user)
+            :handle-label (when-not (str/blank? (:handle user))
+                            (str "@" (:handle user)))
+            :avatar-url (user-avatar-url asset-url (:avatar user))
+            :admin? (boolean (:admin user))}
+     :location-label (location-label location)
+     :is-owner? (and (some? viewer-id) (= viewer-id owner-id))
+     :edit-href edit-href
+     :banner (connection-view-models/banner-view-model
+              {:viewer-id viewer-id
+               :profile-user-id owner-id
+               :connection connection
+               :link-for-route link-for-route})
+     :description (:description user)
+     :connections (assoc (connections-view-model
+                          {:owner-id owner-id
+                           :viewer-id viewer-id
+                           :active-tab active-tab
+                           :people-result people-result
+                           :groups-result groups-result
+                           :asset-url asset-url
+                           :link-for-route link-for-route
+                           :directory-url directory-url})
+                         :create-group-url create-group-url)
+     :create-group-url create-group-url}))
+
 (defn profile-view-model
+  "Deprecated profile shape kept for the legacy Users directory tests."
   [{:keys [user groups location edit-href]}]
   {:edit-href edit-href
    :name (:name user)

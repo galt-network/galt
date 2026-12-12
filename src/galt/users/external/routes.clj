@@ -19,7 +19,7 @@
        ["/users/me" {:id :users
                      :name :users/me
                      :conflicting true
-                     :get (with-deps-layout users/show-my-profile)
+                     :get (with-deps-new-layout users/show-my-profile)
                      :put (with-deps-new-layout users/update-my-profile)
                      :min-role :user}]
        ["/users/me/edit" {:id :users
@@ -31,7 +31,16 @@
                              :min-role :user
                              :get (with-deps-new-layout users/show-profile-completion)
                              :put (with-deps-new-layout users/update-profile-completion)}]
+       ["/users/me/connections" {:id :users
+                                 :name :users.connections/me-directory
+                                 :conflicting true
+                                 :min-role :user
+                                 :get (partial users/show-profile-connections deps)}]
+       ["/users/:id/connections" {:id :users
+                                  :name :users.connections/directory
+                                  :conflicting true
+                                  :get (partial users/show-profile-connections deps)}]
        ["/users/:id" {:id :users
                       :name :users/by-id
                       :conflicting true
-                      :get (with-deps-layout users/show-profile)}]])))
+                      :get (with-deps-new-layout users/show-profile)}]])))

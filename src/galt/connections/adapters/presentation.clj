@@ -96,19 +96,20 @@
 (defn people-tab
   "The reusable People tab button. Place it in the Connections tablist next to
   the Groups tab, or use people-section for the whole People panel."
-  [{:keys [total active?]}]
+  [{:keys [total active? on-click]}]
   (let [active? (if (some? active?) active? true)]
-    [:button {:type "button"
-              :role "tab"
-              :id "connections-people-tab"
-              :aria-selected (if active? "true" "false")
-              :class (if active?
-                       ["px-4" "py-1.5" "rounded-md" "font-label" "text-label-xs"
-                        "uppercase" "tracking-wider" "transition-colors"
-                        "whitespace-nowrap" "bg-primary" "text-on-primary"]
-                       ["px-4" "py-1.5" "rounded-md" "font-label" "text-label-xs"
-                        "uppercase" "tracking-wider" "transition-colors"
-                        "whitespace-nowrap" "text-text-muted" "hover:text-text-primary"])}
+    [:button (cond-> {:type "button"
+                      :role "tab"
+                      :id "connections-people-tab"
+                      :aria-selected (if active? "true" "false")
+                      :class (if active?
+                               ["px-4" "py-1.5" "rounded-md" "font-label" "text-label-xs"
+                                "uppercase" "tracking-wider" "transition-colors"
+                                "whitespace-nowrap" "bg-primary" "text-on-primary"]
+                               ["px-4" "py-1.5" "rounded-md" "font-label" "text-label-xs"
+                                "uppercase" "tracking-wider" "transition-colors"
+                                "whitespace-nowrap" "text-text-muted" "hover:text-text-primary"])}
+               on-click (assoc :data-on:click on-click))
      "People ("
      [:span {:id "connections-people-count" :class ["tabular-nums"]}
       (str (or total 0))]

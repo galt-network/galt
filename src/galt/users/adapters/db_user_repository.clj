@@ -116,7 +116,12 @@
          row->user))
 
   (find-user-by-id [_ id]
-    (->> {:select [:*] :from [:users] :where [:= :id id] :limit 1}
+    (->> {:select [:*]
+          :from [:users]
+          :where [:and
+                  [:= :id id]
+                  [:is :deleted_at nil]]
+          :limit 1}
          (query-one db-access ,,,)
          row->user))
 

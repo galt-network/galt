@@ -42,6 +42,7 @@
    [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]
    [galt.groups.domain.use-cases.show-group :refer [show-group-use-case]]
    [galt.groups.domain.use-cases.list-groups :refer [list-groups-use-case]]
+   [galt.groups.domain.use-cases.user-groups :refer [user-groups-use-case]]
    [galt.groups.external.routes]
    [galt.invitations.adapters.db-invitation-repository :refer [new-db-invitation-repository]]
    [galt.invitations.domain.invitation-repository :as ir]
@@ -417,14 +418,12 @@
 
      :show-profile-use-case
      #::ds{:start
-           (fn [{{:keys [user-repo group-repo location-repo]} ::ds/config}]
+           (fn [{{:keys [user-repo location-repo]} ::ds/config}]
              (partial show-profile-use-case
                       {:find-user-by-id (partial ur/find-user-by-id user-repo)
-                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)}))
            :config
            {:user-repo (ds/ref [:storage :user])
-            :group-repo (ds/ref [:storage :group])
             :location-repo (ds/ref [:storage :location])}}
 
      :request-connection-use-case
@@ -482,6 +481,15 @@
                                               connection-repo)}))
            :config
            {:connection-repo (ds/ref [:storage :connection])}}
+
+     :list-user-groups-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo]} ::ds/config}]
+             (partial user-groups-use-case
+                      {:list-user-groups (partial gr/list-user-groups group-repo)
+                       :count-user-groups (partial gr/count-user-groups group-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])}}
 
      :show-connection-use-case
      #::ds{:start

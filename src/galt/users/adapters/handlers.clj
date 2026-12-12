@@ -1,5 +1,6 @@
 (ns galt.users.adapters.handlers
   (:require
+   [galt.connections.adapters.presentation :as connections-presentation]
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
@@ -11,6 +12,7 @@
    [galt.core.views.datastar-helpers :refer [js-literal]]
    [galt.groups.adapters.handlers :refer [head-tags-for-maps]]
    [galt.locations.domain.location-repository :as lr]
+   [galt.users.adapters.presentation.connections :as presentation.connections]
    [galt.users.adapters.presentation.edit-profile :as presentation.edit-profile]
    [galt.users.adapters.presentation.profile :as presentation.profile]
    [galt.users.adapters.presentation.profile-completion :as presentation.profile-completion]
@@ -45,43 +47,328 @@
                  layout
                  render)})))
 
+(def ^:private connections-limit 6)
+
+(defn- route-url
+  [deps route-name params fallback]
+  (or (when-let [link-for-route (:link-for-route deps)]
+        (link-for-route route-name params))
+      fallback))
+
+(defn- profile-directory-url
+  [deps owner-id]
+  (route-url deps :users.connections/directory
+             {:id owner-id}
+             (str "/users/" owner-id "/connections")))
+
+(defn- empty-people-result
+  [query offset]
+  {:people []
+   :total 0
+   :offset offset
+   :limit connections-limit
+   :next-offset offset
+   :query query
+   :common-only? false
+   :exhausted? true})
+
+(defn- empty-groups-result
+  [query offset]
+  {:groups []
+   :total 0
+   :offset offset
+   :limit connections-limit
+   :next-offset offset
+   :query query
+   :common-only? false
+   :exhausted? true})
+
+(defn- people-result
+  [deps {:keys [profile-user-id viewer-id query offset common-only?]}]
+  (let [[status result]
+        (if-let [use-case (:list-people-use-case deps)]
+          (use-case {:profile-user-id profile-user-id
+                     :viewer-id viewer-id
+                     :query query
+                     :offset offset
+                     :limit connections-limit
+                     :common-only? common-only?})
+          [:error nil nil])]
+    (if (= :ok status)
+      result
+      (empty-people-result query offset))))
+
+(defn- groups-result
+  [deps {:keys [profile-user-id viewer-id query offset common-only?]}]
+  (let [[status result]
+        (if-let [use-case (:list-user-groups-use-case deps)]
+          (use-case {:user-id profile-user-id
+                     :viewer-id viewer-id
+                     :query query
+                     :offset offset
+                     :limit connections-limit
+                     :common-only? common-only?})
+          [:error nil nil])]
+    (if (= :ok status)
+      result
+      (empty-groups-result query offset))))
+
+(defn- profile-connection
+  [deps viewer-id owner-id]
+  (when (and viewer-id
+             (not= viewer-id owner-id)
+             (:show-connection-use-case deps))
+    (let [[status result] ((:show-connection-use-case deps)
+                           {:viewer-id viewer-id
+                            :profile-user-id owner-id})]
+      (when (= :ok status)
+        (:connection result)))))
+
+(defn- profile-page
+  [{:keys [render layout show-profile-use-case] :as deps} req owner-id]
+  (let [viewer-id (get-in req [:session :user-id])
+        [status result] (show-profile-use-case {:user-id owner-id})]
+    (if (= :ok status)
+      (let [{:keys [user location]} result
+            query (get-in req [:query-params "query"])
+            active-tab (if (= "groups" (get-in req [:query-params "tab"]))
+                         :groups
+                         :people)
+            directory-url (profile-directory-url deps owner-id)
+            is-owner? (and (some? viewer-id) (= viewer-id owner-id))
+            model (view-models/profile-page-view-model
+                   {:user user
+                    :location location
+                    :viewer-id viewer-id
+                    :connection (profile-connection deps viewer-id owner-id)
+                    :active-tab active-tab
+                    :people-result (people-result
+                                    deps
+                                    {:profile-user-id owner-id
+                                     :viewer-id viewer-id
+                                     :query query
+                                     :offset 0
+                                     :common-only? false})
+                    :groups-result (groups-result
+                                    deps
+                                    {:profile-user-id owner-id
+                                     :viewer-id viewer-id
+                                     :query query
+                                     :offset 0
+                                     :common-only? false})
+                    :asset-url (:asset-url deps)
+                    :link-for-route (:link-for-route deps)
+                    :directory-url directory-url
+                    :edit-href (route-url deps :users.me/edit {} "/users/me/edit")
+                    :create-group-url (when is-owner?
+                                        (route-url deps :groups/new {} "/groups/new"))})]
+        {:status 200
+         :body (-> {:content (presentation.profile/present model)
+                    :page-title (:name user)
+                    :document-title (str (:name user) " — GALT")}
+                   layout
+                   render)})
+      {:status 404
+       :body (-> {:content (presentation.profile/present-error 404 "Profile not found")
+                  :page-title "Profile not found"
+                  :document-title "Profile not found — GALT"}
+                 layout
+                 render)})))
+
 (defn show-my-profile
-  [{:keys [render layout show-profile-use-case asset-url link-for-route]} req]
-  (let [user-id (get-in req [:session :user-id])
-        [status result] (show-profile-use-case {:user-id user-id})
-        edit-href (link-for-route :users.me/edit)]
-    (case status
-      :ok {:status 200
-           :body (-> result
-                     (update :user #(if % (update % :avatar asset-url) %))
-                     (assoc :edit-href edit-href)
-                     view-models/profile-view-model
-                     presentation.profile/present
-                     layout
-                     render)}
-      :error {:status 400
-              :body (-> [result]
-                        presentation.profile/present-error
-                        layout
-                        render)})))
+  [{:keys [render layout] :as deps} req]
+  (profile-page deps req (get-in req [:session :user-id])))
 
 (defn show-profile
-  [{:keys [render layout show-profile-use-case asset-url]} req]
-  (let [user-id (parse-uuid (get-in req [:path-params :id]))
-        [status result] (show-profile-use-case {:user-id user-id})]
-    (case status
-      :ok {:status 200
-           :body (-> result
-                     (update :user #(if % (update % :avatar asset-url) %))
-                     view-models/profile-view-model
-                     presentation.profile/present
-                     layout
-                     render)}
-      :error {:status 400
-              :body (-> [result]
-                        presentation.profile/present-error
-                        layout
-                        render)})))
+  [{:keys [render layout] :as deps} req]
+  (let [raw-id (get-in req [:path-params :id])
+        owner-id (parse-uuid (str raw-id))]
+    (if (nil? owner-id)
+      {:status 400
+       :body (-> {:content (presentation.profile/present-error 400 "Invalid profile address")
+                  :page-title "Invalid profile address"
+                  :document-title "Invalid profile address — GALT"}
+                 layout
+                 render)}
+      (profile-page deps req owner-id))))
+
+(defn- directory-signals
+  [req]
+  (when (d*/datastar-request? req)
+    (try
+      (get-signals req)
+      (catch Exception _ nil))))
+
+(defn- directory-signal
+  [req & keys]
+  (let [signals (or (directory-signals req) {})]
+    (some (fn [k]
+            (when (contains? signals k)
+              (get signals k)))
+          keys)))
+
+(defn- ->long
+  [value]
+  (cond
+    (number? value) (long value)
+    (string? value) (parse-long value)
+    :else nil))
+
+(defn- directory-tab
+  [req]
+  (let [raw (or (directory-signal req :connectionsTab :connections-tab :tab)
+                (get-in req [:query-params "tab"]))]
+    (if (= "groups" (some-> raw name))
+      :groups
+      :people)))
+
+(defn- directory-query
+  [req]
+  (or (directory-signal req :connectionsQuery :connections-query :query)
+      (get-in req [:query-params "query"])
+      ""))
+
+(defn- directory-common-only?
+  [req]
+  (let [value (or (directory-signal req :connectionsCommonOnly
+                                    :connections-common-only :common-only)
+                  (get-in req [:query-params "common-only"]))]
+    (or (true? value) (= "true" value) (= "1" value))))
+
+(defn- directory-patch-mode
+  [req]
+  (or (get-in req [:query-params "patch-mode"])
+      (get-in req [:params :patch-mode])
+      "inner"))
+
+(defn- directory-offset
+  [req active-tab]
+  (or (->long (if (= :groups active-tab)
+                (or (directory-signal req :connectionsGroupsOffset
+                                      :connections-groups-offset)
+                    (get-in req [:query-params "groups-offset"]))
+                (or (directory-signal req :connectionsOffset :connections-offset)
+                    (get-in req [:query-params "offset"]))))
+      0))
+
+(defn- directory-model
+  [deps {:keys [owner-id viewer-id active-tab query common-only?
+                people-offset groups-offset]}]
+  (let [directory-url (profile-directory-url deps owner-id)]
+    (view-models/connections-view-model
+     {:owner-id owner-id
+      :viewer-id viewer-id
+      :active-tab active-tab
+      :people-result (people-result deps {:profile-user-id owner-id
+                                          :viewer-id viewer-id
+                                          :query query
+                                          :offset people-offset
+                                          :common-only? common-only?})
+      :groups-result (groups-result deps {:profile-user-id owner-id
+                                          :viewer-id viewer-id
+                                          :query query
+                                          :offset groups-offset
+                                          :common-only? common-only?})
+      :asset-url (:asset-url deps)
+      :link-for-route (:link-for-route deps)
+      :directory-url directory-url})))
+
+(defn- send-directory!
+  [send! model patch-mode]
+  (if (= "append" patch-mode)
+    (if (= :groups (:active-tab model))
+      (let [groups (:groups model)]
+        (send! :html (map presentation.connections/group-card (:groups groups))
+               {:selector "#connections-groups-grid" :patch-mode "append"})
+        (send! :html (:summary groups)
+               {:selector "#connections-groups-summary" :patch-mode "inner"})
+        (send! :signals {:connectionsGroupsOffset (:next-offset groups)
+                         :connectionsGroupsExhausted (:exhausted? groups)}))
+      (let [people (:people model)]
+        (send! :html (map connections-presentation/person-card (:people people))
+               {:selector "#connections-people-grid" :patch-mode "append"})
+        (send! :html (:summary people)
+               {:selector "#connections-people-summary" :patch-mode "inner"})
+        (send! :signals {:connectionsOffset (:next-offset people)
+                         :connectionsExhausted (:exhausted? people)})))
+    (do
+      (send! :html (presentation.connections/tablist model)
+             {:selector "#connections-tablist" :patch-mode "outer"})
+      (send! :html (presentation.connections/panel model)
+             {:selector "#connections-panel" :patch-mode "outer"})
+      (when-let [switch (presentation.connections/common-switch model)]
+        (send! :html switch
+               {:selector "#common-connections-switch" :patch-mode "outer"}))
+      (send! :signals {:connectionsOffset (:next-offset (:people model))
+                       :connectionsExhausted (:exhausted? (:people model))
+                       :connectionsGroupsOffset (:next-offset (:groups model))
+                       :connectionsGroupsExhausted (:exhausted? (:groups model))
+                       :connectionsCommonOnly (:common-only? model)
+                       :connectionsTab (name (:active-tab model))}))))
+
+(defn- directory-owner
+  [req]
+  (let [raw (get-in req [:path-params :id])]
+    (cond
+      (or (nil? raw) (= "me" (str raw)))
+      (if-let [user-id (get-in req [:session :user-id])]
+        {:owner-id user-id}
+        {:error :unauthenticated})
+
+      (uuid? raw) {:owner-id raw}
+      (parse-uuid (str raw)) {:owner-id (parse-uuid (str raw))}
+      :else {:error :bad-request})))
+
+(defn- directory-failure
+  [{:keys [status message]}]
+  {:status status
+   :headers {"content-type" "text/html; charset=utf-8"}
+   :body (presentation.profile/present-error status message)})
+
+(defn show-profile-connections
+  "The Profile Connections directory endpoint. Datastar requests patch the tab
+  counts, the active People/Groups panel, and (on a new page) the Common switch.
+  Append requests add the next page to the active grid."
+  [deps req]
+  (let [{:keys [owner-id error]} (directory-owner req)]
+    (cond
+      error
+      (if (= :bad-request error)
+        (directory-failure {:status 400 :message "Invalid profile address"})
+        (directory-failure {:status 401 :message "Sign in to view this Profile."}))
+
+      (nil? ((or (:find-user-by-id deps) (constantly nil)) owner-id))
+      (directory-failure {:status 404 :message "Profile not found"})
+
+      :else
+      (let [viewer-id (get-in req [:session :user-id])
+            active-tab (directory-tab req)
+            query (directory-query req)
+            common-only? (directory-common-only? req)
+            patch-mode (directory-patch-mode req)
+            offset (directory-offset req active-tab)
+            append? (= "append" patch-mode)
+            model (directory-model deps
+                                   {:owner-id owner-id
+                                    :viewer-id viewer-id
+                                    :active-tab active-tab
+                                    :query query
+                                    :common-only? common-only?
+                                    :people-offset (if (and append?
+                                                            (= :people active-tab))
+                                                     offset
+                                                     0)
+                                    :groups-offset (if (and append?
+                                                            (= :groups active-tab))
+                                                     offset
+                                                     0)})]
+        (if (d*/datastar-request? req)
+          (with-sse req
+            (fn [send!]
+              (send-directory! send! model patch-mode)))
+          {:status 200
+           :headers {"content-type" "text/html; charset=utf-8"}
+           :body (presentation.connections/directory model)})))))
 
 (def ^:private profile-head-tags
   (into [[:script {:src "https://cdn.jsdelivr.net/npm/scittle@0.8.32/dist/scittle.js"}]]
