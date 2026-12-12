@@ -324,3 +324,34 @@
           {:status 200
            :headers {"content-type" "text/html; charset=utf-8"}
            :body (presentation/people-fragment model)})))))
+
+(defn show-profile-connection
+  "Partial endpoint for the viewer-dependent banner control. Returns the same
+  `#profile-connection-action` fragment that the action endpoints patch."
+  [deps req]
+  (let [{:keys [owner-id error]} (people-owner req)]
+    (cond
+      error
+      (failure req error)
+
+      (owner-missing? deps owner-id)
+      (failure req :not-found)
+
+      :else
+      (let [viewer-id (get-in req [:session :user-id])
+            [status result] ((:show-connection-use-case deps)
+                             {:viewer-id viewer-id
+                              :profile-user-id owner-id})
+            model (banner-model deps viewer-id owner-id (:connection result))
+            fragment (or (presentation/connection-action model)
+                         [:div {:id "profile-connection-action"}])]
+        (if (d*/datastar-request? req)
+          (with-sse req
+            (fn [send!]
+              (send! :html fragment
+                     {:selector "#profile-connection-action"
+                      :patch-mode "outer"})))
+          {:status 200
+           :headers {"content-type" "text/html; charset=utf-8"}
+           :body fragment})))))
+

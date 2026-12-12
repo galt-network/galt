@@ -9,6 +9,7 @@
    [galt.connections.domain.use-cases.connect :as connect]
    [galt.connections.domain.use-cases.deny :as deny]
    [galt.connections.domain.use-cases.people :as people]
+   [galt.connections.domain.use-cases.show-connection :as show-connection]
    [galt.connections.external.routes :as routes]
    [galt.core.adapters.sse-helpers :as sse]
    [galt.core.infrastructure.web.routes :as core-routes]
@@ -60,6 +61,9 @@
    (partial people/people-use-case
             {:list-people (partial repo/list-people repository)
              :count-people (partial repo/count-people repository)})
+   :show-connection-use-case
+   (partial show-connection/show-connection-use-case
+            {:find-connection (partial repo/find-connection repository)})
    :find-user-by-id (fn [id] (get users id))
    :asset-url identity
    :link-for-route link-for-route})
@@ -136,3 +140,41 @@
                               (mock/request :get (str "/users/"
                                                       #uuid "01900000-0000-7000-8000-000000000999"
                                                       "/connections/people"))))))))
+
+(defn- banner-body
+  [repository session-user-id owner-id]
+  (let [response (call repository session-user-id
+                       (mock/request :get (str "/users/" owner-id "/connection")))]
+    [(str (h/html (:body response))) (:status response)]))
+
+(deftest the-banner-partial-covers-every-viewer-state
+  (testing "anonymous visitors see no action"
+    (let [[body status] (banner-body (repository) nil bob)]
+      (is (= 200 status))
+      (is (not (str/includes? body "Connect")))))
+  (testing "no relationship yet shows Connect"
+    (let [[body status] (banner-body (repository) alice bob)]
+      (is (= 200 status))
+      (is (str/includes? body "Connect"))
+      (is (str/includes? body "/connect"))))
+  (testing "an outgoing pending request shows Pending"
+    (let [repository (repository)]
+      (repo/request-connection repository alice bob)
+      (let [[body _] (banner-body repository alice bob)]
+        (is (str/includes? body "Pending"))
+        (is (not (str/includes? body "Accept connection"))))))
+  (testing "an incoming pending request shows Accept connection"
+    (let [repository (repository)]
+      (repo/request-connection repository bob alice)
+      (let [[body _] (banner-body repository alice bob)]
+        (is (str/includes? body "Accept connection")))))
+  (testing "an accepted Connection is read-only Connected"
+    (let [repository (repository)]
+      (repo/request-connection repository bob alice)
+      (repo/accept-connection repository bob alice)
+      (let [[body _] (banner-body repository alice bob)]
+        (is (str/includes? body "Connected"))
+        (is (not (str/includes? body "data-on:click"))))))
+  (testing "the owner viewing their own Profile has no action"
+    (let [[body _] (banner-body (repository) alice alice)]
+      (is (not (str/includes? body "Connect"))))))

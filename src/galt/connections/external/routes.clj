@@ -23,6 +23,9 @@
      {:name :users.connections/people
       :conflicting true
       :get (partial handlers/show-profile-people deps)}]
+    ["/users/:id/connection"
+     {:name :users.connections/status
+      :get (partial handlers/show-profile-connection deps)}]
     ["/users/:id/connect"
      {:name :users.connections/connect
       :post {:handler (partial handlers/connect-profile deps)
