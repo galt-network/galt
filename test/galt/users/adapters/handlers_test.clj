@@ -174,6 +174,18 @@
     (is (str/includes? body "src=\"public/old.png\""))
     (is (str/includes? body "value=\"public/old.png\""))))
 
+(deftest a-saved-location-is-prefilled-from-double-coordinates
+  (let [{:keys [deps user-repo locations]} (store)
+        _ (swap! locations assoc 7 {:id 7 :name "Tallinn" :country-code "EE"
+                                    :latitude 59.437 :longitude 24.7536})
+        user-id (add-user! user-repo {:name "Ada" :handle "Ada" :location-id 7})
+        response (get-edit deps user-id)
+        body (profile-html response)]
+    (is (= 200 (:status response)))
+    (is (str/includes? body "59.4370, 24.7536"))
+    (is (str/includes? body "value=\"59.437\""))
+    (is (str/includes? body "value=\"24.7536\""))))
+
 (deftest the-admin-pill-is-only-shown-to-admins
   (let [{:keys [deps user-repo]} (store)
         admin-id (add-user! user-repo {:name "Ada Admin" :handle "AdaAdmin" :admin true})

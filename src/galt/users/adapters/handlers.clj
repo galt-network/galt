@@ -396,10 +396,10 @@
 (defn- editor-location-values
   [location]
   {:country-code (:country-code location)
-   :city-id (:city-id location)
+   :city-id (str (:city-id location))
    :location-name (:name location)
-   :latitude (:latitude location)
-   :longitude (:longitude location)})
+   :latitude (str (:latitude location))
+   :longitude (str (:longitude location))})
 
 (defn- submitted-location-values
   [params]
