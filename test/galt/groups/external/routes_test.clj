@@ -254,6 +254,8 @@
       (is (str/includes? body "All (2)"))
       (is (str/includes? body "Upcoming (1)"))
       (is (str/includes? body "Past (1)"))
+      (is (str/includes? body "$eventFilter = &apos;upcoming&apos;"))
+      (is (str/includes? body "data-show=\"$eventFilter ==="))
       (is (str/includes? body "Menger &amp; Subjective Value Salon"))
       (is (str/includes? body "Austrian Monetary Theory Roundtable"))
       (is (str/includes? body (str "/events/" upcoming-event-id)))
@@ -266,6 +268,9 @@
       (is (str/includes? body "Founder"))
       (is (str/includes? body "Admin"))
       (is (str/includes? body "Member"))
+      (is (str/includes? body "data-bind:members-filter"))
+      (is (str/includes? body "Filter members by name or handle"))
+      (is (str/includes? body "data-member-search=\"grace hopper @gracehopper\""))
       (is (str/includes? body "/assets/images/default-user-avatar.png")))
     (testing "legacy posts are gone"
       (is (not (str/includes? body "Recent activity")))
