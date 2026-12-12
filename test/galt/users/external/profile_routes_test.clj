@@ -251,6 +251,8 @@
                                    (fn [_] [:ok (pending-request-result owner-id) nil])})
         own-body (:body (call deps-with-requests viewer-id
                                          (mock/request :get "/users/me")))
+        own-by-id-body (:body (call deps-with-requests viewer-id
+                                               (mock/request :get (str "/users/" viewer-id))))
         empty-body (:body (call (deps stores nil) viewer-id
                                 (mock/request :get "/users/me")))
         other-body (:body (call deps-with-requests viewer-id
@@ -258,6 +260,7 @@
         anonymous-body (:body (call deps-with-requests nil
                                            (mock/request :get (str "/users/" owner-id))))]
     (is (str/includes? own-body ">Connection requests<"))
+    (is (str/includes? own-by-id-body ">Connection requests<"))
     (is (re-find #"connection-requests-count[^>]*>1<" own-body))
     (is (str/includes? own-body "Bob Brown"))
     (is (str/includes? own-body "Accept all"))
