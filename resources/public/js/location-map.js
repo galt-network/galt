@@ -167,7 +167,7 @@
     });
   }
 
-  window.GaltEventMap = {
+  window.GaltLocationMap = {
     initView: initView,
     initEdit: initEdit,
     syncEdit: syncEdit,
