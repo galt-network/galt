@@ -99,6 +99,10 @@
   (let [sql (formatted {:types #{:user}})]
     (is (re-find #"users.deleted_at IS NULL" sql))))
 
+(deftest soft-deleted-groups-are-excluded-in-sql
+  (let [sql (formatted {:types #{:group}})]
+    (is (re-find #"groups.deleted_at IS NULL" sql))))
+
 (deftest event-visibility-is-in-sql
   (let [sql (formatted {:types #{:event}})]
     (is (re-find #"events.hidden IS NOT TRUE" sql))
@@ -205,6 +209,7 @@
     (is (re-find #"FROM groups" sql))
     (is (re-find #"FROM events" sql))
     (is (re-find #"users.deleted_at IS NULL" sql))
+    (is (re-find #"groups.deleted_at IS NULL" sql))
     (is (re-find #"events.hidden IS NOT TRUE" sql))
     (is (re-find #"events.publish_at <=" sql))
     (is (re-find #"COALESCE\(events.end_time, events.start_time\) >" sql))

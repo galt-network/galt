@@ -39,6 +39,7 @@
    [galt.groups.domain.use-cases.delete-group :refer [delete-group-use-case]]
    [galt.groups.domain.use-cases.edit-group :refer [edit-group-use-case]]
    [galt.groups.domain.use-cases.new-group :refer [new-group-use-case]]
+   [galt.groups.domain.use-cases.reestablish-group :refer [reestablish-group-use-case]]
    [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]
    [galt.groups.domain.use-cases.show-group :refer [show-group-use-case]]
    [galt.groups.domain.use-cases.list-groups :refer [list-groups-use-case]]
@@ -658,7 +659,19 @@
      #::ds{:start
            (fn [{{:keys [group-repo]} ::ds/config}]
              (partial delete-group-use-case
-                      {:delete-group (partial gr/delete-group group-repo)}))
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :set-group-deleted-at (partial gr/set-group-deleted-at group-repo)}))
+           :config
+           {:group-repo (ds/ref [:storage :group])}}
+
+     :reestablish-group-use-case
+     #::ds{:start
+           (fn [{{:keys [group-repo]} ::ds/config}]
+             (partial reestablish-group-use-case
+                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :set-group-deleted-at (partial gr/set-group-deleted-at group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])}}
 

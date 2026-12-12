@@ -25,13 +25,14 @@
 (s/def ::avatar (s/nilable string?))
 (s/def ::description (s/nilable string?))
 (s/def ::created-at (s/nilable #(instance? LocalDateTime %)))
+(s/def ::deleted-at (s/nilable #(instance? LocalDateTime %)))
 (s/def ::location-id (s/nilable integer?))
 
 (s/def ::group
   (s/keys :req-un [::id ::name]
-          :opt-un [::avatar ::description ::created-at ::location-id]))
+          :opt-un [::avatar ::description ::created-at ::deleted-at ::location-id]))
 
-(defrecord Group [id name description avatar created-at location-id])
+(defrecord Group [id name description avatar created-at deleted-at location-id])
 
 (defn normalize-name
   "The stored form of a Group name: surrounding whitespace removed."
@@ -74,11 +75,12 @@
     (not (valid-description? description)) (conj description-type-error)))
 
 (defn new-group
-  [{:keys [id name description avatar created-at location-id]}]
+  [{:keys [id name description avatar created-at deleted-at location-id]}]
   {:post [#(s/assert ::group %)]}
   (map->Group {:id id
                :name (normalize-name name)
                :description (normalize-description description)
                :avatar avatar
                :created-at created-at
+               :deleted-at deleted-at
                :location-id location-id}))

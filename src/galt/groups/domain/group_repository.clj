@@ -23,4 +23,8 @@
   (list-users [this group-id params])
   (list-groups [this params])
   (find-membership-by-user [this group-id user-id])
-  (delete-group [this group-id]))
+  (set-group-deleted-at
+    [this group-id deleted-at]
+    "Stores the Group's soft-deletion time and returns the re-read Group.
+    A nil `deleted-at` reestablishes the Group. Group rows are never
+    hard-deleted, so their Events and Memberships survive."))

@@ -56,19 +56,60 @@
         found (repo/find-group-by-id repository group-id)]
     (is (= "groups/avatar.png" (:avatar found)))
     (is (= group-id (:id found)))
+    (is (nil? (:deleted-at found)))
+    (is (record? found))))
+
+(deftest reading-a-soft-deleted-group-maps-its-deletion-time
+  (let [deleted-at (java.sql.Timestamp/valueOf "2026-12-12 15:00:00")
+        repository (db-repo/new-group-repository
+                    (fake-db [(group-row {:groups/deleted_at deleted-at})] (atom [])))
+        found (repo/find-group-by-id repository group-id)]
+    (is (= (.toLocalDateTime deleted-at) (:deleted-at found)))
     (is (record? found))))
 
 (deftest listing-groups-keeps-their-avatars
-  (let [repository (db-repo/new-group-repository (fake-db [(group-row nil)] (atom [])))
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))
         groups (repo/list-groups repository {:limit 10 :offset 0})]
     (is (= ["groups/avatar.png"] (mapv :avatar groups)))
-    (is (every? record? groups))))
+    (is (every? record? groups))
+    (is (re-find #"groups.deleted_at IS NULL" (formatted queries)))))
 
-(deftest listing-a-users-groups-keeps-their-avatars
-  (let [repository (db-repo/new-group-repository (fake-db [(group-row nil)] (atom [])))
+(deftest listing-a-users-groups-keeps-their-avatars-and-hides-deleted-groups
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))
         groups (repo/find-groups-by-user repository alice)]
     (is (= ["groups/avatar.png"] (mapv :avatar groups)))
-    (is (every? record? groups))))
+    (is (every? record? groups))
+    (is (re-find #"groups.deleted_at IS NULL" (formatted queries)))))
+
+(deftest setting-the-deletion-time-returns-the-reread-group
+  (let [deleted-at (java.time.LocalDateTime/of 2026 12 12 15 0)
+        queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [(group-row {:groups/deleted_at
+                                          (java.sql.Timestamp/valueOf
+                                           "2026-12-12 15:00:00")})]
+                             queries))
+        deleted (repo/set-group-deleted-at repository group-id deleted-at)
+        statement (formatted queries)]
+    (is (= deleted-at (:deleted-at deleted)))
+    (is (record? deleted))
+    (testing "the deletion time is stored and the row read back"
+      (is (re-find #"(?i)update groups" statement))
+      (is (re-find #"(?i)deleted_at = \?" statement))
+      (is (re-find #"(?i)returning \*" statement)))))
+
+(deftest clearing-the-deletion-time-reestablishes-the-group
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [(group-row {:groups/deleted_at nil})] queries))
+        reestablished (repo/set-group-deleted-at repository group-id nil)
+        statement (formatted queries)]
+    (is (nil? (:deleted-at reestablished)))
+    (is (record? reestablished))
+    (is (re-find #"(?i)update groups" statement))
+    (is (re-find #"(?i)deleted_at = (NULL|\?)" statement))))
 
 (deftest updating-a-group-returns-the-reread-record
   (let [queries (atom [])
@@ -148,6 +189,8 @@
     (testing "search matches the Group name or the owner's role"
       (is (re-find #"(?i)groups\.name ilike \?" statement))
       (is (re-find #"(?i)group_memberships\.role ilike \?" statement)))
+    (testing "soft-deleted Groups are not listed"
+      (is (re-find #"groups.deleted_at IS NULL" statement)))
     (testing "the common filter requires the viewer's own membership"
       (is (re-find #"(?i)exists" statement))
       (is (re-find #"(?i)viewer_memberships\.user_id = \?" statement)))
@@ -172,6 +215,7 @@
     (is (re-find #"(?i)group_memberships\.role ilike \?" statement))
     (is (re-find #"(?i)viewer_memberships" statement))
     (is (re-find #"(?i)group_memberships\.user_id = \?" statement))
+    (is (re-find #"groups.deleted_at IS NULL" statement))
     (is (not (re-find #"(?i)limit" statement)))))
 
 (deftest own-profile-groups-do-not-compute-mutual-membership

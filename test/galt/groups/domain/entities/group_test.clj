@@ -52,4 +52,14 @@
     (is (= "A circle" (:description created)))
     (is (= 42 (:location-id created)))
     (is (nil? (:created-at created)))
+    (is (nil? (:deleted-at created)))
+    (is (s/valid? ::group/group created))))
+
+(deftest a-soft-deleted-group-keeps-its-deletion-time
+  (let [deleted-at (java.time.LocalDateTime/of 2026 12 12 15 0)
+        created (group/new-group {:id group-id
+                                  :name "Circle"
+                                  :description "A circle"
+                                  :deleted-at deleted-at})]
+    (is (= deleted-at (:deleted-at created)))
     (is (s/valid? ::group/group created))))

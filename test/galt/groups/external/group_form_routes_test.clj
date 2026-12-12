@@ -71,7 +71,9 @@
     (find-membership-by-user [_ group-id user-id]
       (when-let [role (get @memberships [group-id user-id])]
         {:group-id group-id :user-id user-id :role role}))
-    (delete-group [_ _] nil)))
+    (set-group-deleted-at [_ group-id deleted-at]
+      (swap! groups update group-id assoc :deleted-at deleted-at)
+      (get @groups group-id))))
 
 (defn- location-repo
   [locations]
@@ -101,6 +103,8 @@
     :groups/new "/groups/new"
     :groups/by-id (str "/groups/" (:id params))
     :groups/edit-group (str "/groups/" (:id params) "/edit")
+    :groups/delete-group (str "/groups/" (:id params) "/delete")
+    :groups/reestablish-group (str "/groups/" (:id params) "/reestablish")
     :connect "/connect"
     "/"))
 

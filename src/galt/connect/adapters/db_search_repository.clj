@@ -248,6 +248,7 @@
           :group_post_comments]
          [:= :group_post_comments.key :groups.id]])
       (with-where
+        [:is :groups.deleted_at nil]
         (text-where :groups.name [:groups.name :groups.description (location-label-expr)] query)
         (location-where location-label))))
 
@@ -304,7 +305,7 @@
     {:select [[:label :label]]
      :from [[{:union-all
               [(label-branch :users [:is :users.deleted_at nil])
-               (label-branch :groups nil)
+               (label-branch :groups [:is :groups.deleted_at nil])
                (label-branch :events
                              [:and
                               [:is-not :events.hidden true]
