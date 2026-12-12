@@ -72,6 +72,14 @@
     (is (not (str/includes? (render {:countries countries :values values})
                             notice)))))
 
+(deftest a-privacy-notice-slot-accepts-arbitrary-hiccup
+  (let [html (render {:countries countries
+                      :values values
+                      :privacy-notice [:div {:id "custom-privacy"} "Custom notice"]})]
+    (is (str/includes? html "id=\"custom-privacy\""))
+    (is (str/includes? html "Custom notice"))
+    (is (not (str/includes? html "<p class=\"font-body text-body-sm text-text-muted\"><div")))))
+
 (deftest an-optional-heading-can-be-provided
   (is (str/includes? (render {:countries countries
                               :values values

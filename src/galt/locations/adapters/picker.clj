@@ -135,7 +135,7 @@
   - :values             Saved form values (:country-code :city-id :location-name
                         :latitude :longitude).
   - :heading            Optional section heading.
-  - :privacy-notice     Optional notice rendered below the map.
+  - :privacy-notice     Optional notice string or Hiccup node rendered below the map.
   - :map-id             DOM id for the map element.
   - :map-height-classes Static Tailwind height classes for the map."
   [{:keys [countries values heading privacy-notice map-id map-height-classes]}]
@@ -148,4 +148,6 @@
    (hidden-fields values)
    (pin-editor values map-id map-height-classes)
    (when privacy-notice
-     [:p {:class ["font-body" "text-body-sm" "text-text-muted"]} privacy-notice])])
+     (if (string? privacy-notice)
+       [:p {:class ["font-body" "text-body-sm" "text-text-muted"]} privacy-notice]
+       privacy-notice))])
