@@ -8,14 +8,15 @@
                                                          map-without-nils]]
    [galt.core.infrastructure.name-generator :as name-generator]
    [galt.users.domain.entities.user :as user]
-   [galt.users.domain.user-repository :refer [UserRepository]]
-   [honey.sql.helpers :refer [where]]))
+   [galt.users.domain.user-repository :as users :refer [UserRepository]]
+   [honey.sql.helpers :refer [where]])
+  (:import [java.sql SQLException]))
 
 (def user-spec
   {:users/id defaults
    :users/name defaults
    :users/description defaults
-   :users/slug defaults
+   :users/handle defaults
    :users/avatar defaults
    :users/location_id defaults
    :users/admin defaults
@@ -76,26 +77,94 @@
          (query db-access ,,,)
          (map row->user))))
 
+(defn- find-user-by-handle*
+  [db-access handle exclude-user-id]
+  (->> (cond-> {:select [:*]
+                :from [:users]
+                :where [:and
+                        [:is :deleted_at nil]
+                        [:is-not :handle nil]
+                        [:= [:lower :handle] [:lower handle]]]
+                :limit 1}
+         exclude-user-id (where [:<> :id exclude-user-id]))
+       (query-one db-access ,,,)
+       row->user))
+
+(defn- handle-available?*
+  [db-access handle exclude-user-id]
+  (nil? (query-one db-access
+                   (cond-> {:select [[:id :id]]
+                            :from [:users]
+                            :where [:and
+                                    [:is :deleted_at nil]
+                                    [:is-not :handle nil]
+                                    [:= [:lower :handle] [:lower handle]]]
+                            :limit 1}
+                     exclude-user-id (where [:<> :id exclude-user-id])))))
+
+(defn- handle-conflict?
+  [exception]
+  (loop [error exception]
+    (cond
+      (nil? error)
+      false
+
+      (and (instance? SQLException error)
+           (= "23505" (.getSQLState ^SQLException error))
+           (str/includes? (str (ex-message error)) "users_handle_lower_key"))
+      true
+
+      :else
+      (recur (ex-cause error)))))
+
+(defn- write-user
+  [operation]
+  (try
+    (operation)
+    (catch Exception exception
+      (if (handle-conflict? exception)
+        users/handle-conflict
+        (throw exception)))))
+
 (defrecord DbUserRepository [db-access]
   UserRepository
 
   (add-user [_ user]
-    (->> {:insert-into [:users] :values [(map-without-nils user)] :returning [:*]}
-         (query-one db-access ,,,)
-         row->user))
+    (write-user
+     #(->> {:insert-into [:users] :values [(map-without-nils user)] :returning [:*]}
+           (query-one db-access ,,,)
+           row->user)))
 
   (update-user [_ user-id attributes]
-    (->> {:update [:users]
-          :set (map-without-nils attributes)
-          :where [:= :id user-id]
-          :returning [:*]}
+    (write-user
+     #(->> {:update [:users]
+            :set (dissoc attributes :id)
+            :where [:= :id user-id]
+            :returning [:*]}
+           (query-one db-access ,,,)
+           row->user)))
+
+  (find-user-by-id [_ id]
+    (->> {:select [:*]
+          :from [:users]
+          :where [:and
+                  [:= :id id]
+                  [:is :deleted_at nil]]
+          :limit 1}
          (query-one db-access ,,,)
          row->user))
 
-  (find-user-by-id [_ id]
-    (->> {:select [:*] :from [:users] :where [:= :id id] :limit 1}
-         (query-one db-access ,,,)
-         row->user))
+  (find-user-by-handle [_ handle]
+    (find-user-by-handle* db-access handle nil))
+
+  (find-user-by-handle [_ handle exclude-user-id]
+    (find-user-by-handle* db-access handle exclude-user-id))
+
+  (handle-available? [_ handle]
+    (handle-available?* db-access handle nil))
+
+  (handle-available? [_ handle exclude-user-id]
+    (handle-available?* db-access handle exclude-user-id))
 
   (find-users-by-name [_ s]
     (find-users-by-name* db-access s nil))

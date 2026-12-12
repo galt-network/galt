@@ -1,5 +1,6 @@
 (ns galt.core.views.new-layout
   (:require [clojure.string :as str]
+            [galt.core.adapters.presentation-helpers :as presentation-helpers]
             [galt.core.infrastructure.version :as version]
             [galt.core.views.assets :as assets]
             [hiccup.util :as hu]))
@@ -154,7 +155,8 @@
    (if (:placeholder? user)
      (icon ["text-[18px]" "text-primary-fixed"] "person")
      [:img {:class ["w-full" "h-full" "object-cover"]
-            :src (:avatar user)
+            :src (or (not-empty (:avatar user))
+                     presentation-helpers/default-user-avatar)
             :alt ""}])])
 
 (defn- account-menu-entry

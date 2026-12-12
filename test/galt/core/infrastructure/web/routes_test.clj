@@ -205,6 +205,8 @@
       (is (str/includes? body (str "href=\"" href "\"")))
       (is (str/includes? body (str ">" label "<"))))
     (is (re-find #"(?s)<form[^>]*action=\"/logout\"[^>]*>.*?Log out.*?</form>" body))
+    (is (str/includes? body "src=\"/assets/images/default-user-avatar.png\""))
+    (is (not (str/includes? body "profile-user-account.svg")))
     (is (str/includes? body "accountMenuOpen"))
     (is (str/includes? body "data-on:keydown__window"))
     (is (str/includes? body "Escape"))
@@ -707,6 +709,13 @@
   (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
         response (handler (mock/request :get "/assets/css/style.css"))]
     (is (= 200 (:status response)))
+    (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))))
+
+(deftest default-user-avatar-is-served-from-the-assets-route
+  (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
+        response (handler (mock/request :get "/assets/images/default-user-avatar.png"))]
+    (is (= 200 (:status response)))
+    (is (= "image/png" (get-in response [:headers "Content-Type"])))
     (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))))
 
 (deftest maps-helper-pins-globe-gl-and-can-fall-back

@@ -178,14 +178,15 @@
       (let [target (or (url-helpers/safe-return-to (get-in req [:query-params "return_to"]))
                        (url-helpers/safe-return-to (get-in req [:session :return-to]))
                        "/")
-            profile-url (add-query-params "/users/me/edit" {:return_to target})
+            created? (:created-user challenge)
+            welcome-url (add-query-params "/users/me/welcome" {:return_to target})
+            edit-url (add-query-params "/users/me/edit" {:return_to target})
+            profile-url (if created? welcome-url edit-url)
             session (with-meta (assoc (select-keys (:session req) [:globo-anon-id]) :user-id (:user-id challenge))
                       {:recreate true})]
         (-> (auth-page deps req (success-view/login-success
                                  (view-models/login-success challenge
-                                                            {:continue-url (if (:created-user challenge)
-                                                                             profile-url
-                                                                             target)
+                                                            {:continue-url (if created? welcome-url target)
                                                              :profile-url profile-url})))
             (assoc :session session))))))
 

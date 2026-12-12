@@ -4,6 +4,7 @@
             [galt.auth.domain.login-challenge :as lc]
             [galt.auth.domain.login-challenge-repository :as challenges]
             [galt.auth.domain.nostr-event :as nostr-event]
+            [galt.users.domain.handle :as handle]
             [galt.users.domain.user-repository :as users]))
 
 (defn- key-outcome
@@ -26,12 +27,29 @@
       :else
       [:ok {:kind :new :user-id (gen-id) :key key :admin? admin?}])))
 
+(defn- add-user-with-generated-profile!
+  "Creates the User with a generated name and a Handle derived from it. A concurrent
+  insert may claim the Handle between the availability check and the insert; the
+  repository reports that as `users/handle-conflict`, then the next numeric suffix
+  is tried."
+  [{:keys [users generate-name]} user-id admin?]
+  (let [name (generate-name (str user-id))
+        base (handle/derive-handle name)]
+    (loop [claimed #{}]
+      (let [candidate (handle/unique-handle
+                       base
+                       #(or (contains? claimed %)
+                            (not (users/handle-available? users %))))
+            outcome (users/add-user users {:id user-id :admin admin? :name name :handle candidate})]
+        (when (= users/handle-conflict outcome)
+          (recur (conj claimed candidate)))))))
+
 (defn- apply-outcome!
   "Creates, links or promotes once the Challenge is claimed."
-  [{:keys [identities users]} {:keys [kind user-id method key admin? promote-admin?]}]
+  [{:keys [identities users] :as deps} {:keys [kind user-id method key admin? promote-admin?]}]
   (case kind
     :link (identities/add-identity! identities (id/->Identity user-id method key nil nil))
-    :new (do (users/add-user users {:id user-id :admin admin?})
+    :new (do (add-user-with-generated-profile! deps user-id admin?)
              (identities/add-identity! identities (id/->Identity user-id method key nil nil)))
     :existing (when promote-admin?
                 (users/update-user users user-id {:admin true})))

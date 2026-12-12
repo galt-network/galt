@@ -111,10 +111,18 @@
     (is (re-find #"(?i)plainto_tsquery" sql))
     (is (re-find #"@@" sql))
     (is (re-find #"users.name" sql))
+    (is (re-find #"users.handle" sql))
     (is (re-find #"users.description" sql))
     (is (re-find #"locations.name" sql))
     (is (re-find #"', '" sql))
     (is (not (re-find #"(?i)ilike" sql)))))
+
+(deftest user-handle-search-strips-a-leading-at
+  (let [with-at (formatted {:types #{:user} :query "@SpotlessSource"})
+        bare (formatted {:types #{:user} :query "SpotlessSource"})]
+    (is (re-find #"users\.handle" with-at))
+    (is (not (re-find #"@SpotlessSource" with-at)))
+    (is (= bare with-at))))
 
 (deftest a-query-does-not-ask-for-snippets
   (let [sql (formatted {:query "bitcoin"})]
@@ -126,7 +134,7 @@
   (let [sql (formatted {:types #{:user :event} :query "bitcoinn"})]
     (is (seq (re-seq #"<%" sql)))
     (is (= (count (re-seq #"<%" sql))
-           (count (re-seq #"<%\s+(?:users|groups|events)\.name" sql))))))
+           (count (re-seq #"<%\s+(?:\(COALESCE\(users\.name|(?:users|groups|events)\.name)" sql))))))
 
 (deftest a-short-word-is-not-matched-as-a-typo
   (let [sql (formatted {:query "bit"})]

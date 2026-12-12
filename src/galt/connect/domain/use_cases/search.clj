@@ -7,8 +7,11 @@
 
 (defn- text-query
   [query]
-  (when (seq (str/replace (str query) #"[^\p{L}\p{N}]" ""))
-    query))
+  (let [query (-> (str query)
+                  (str/replace #"^\s*@" "")
+                  str/trim)]
+    (when (seq (str/replace query #"[^\p{L}\p{N}]" ""))
+      query)))
 
 (defn- type-counts
   [hits]

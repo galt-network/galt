@@ -59,13 +59,17 @@
   [& cols]
   [:to_tsvector [:inline "english"] (apply doc-text cols)])
 
+(defn- query-text
+  [query]
+  (str/replace (str query) #"^\s*@" ""))
+
 (defn- ts-query
   [query]
-  [:plainto_tsquery [:inline "english"] [:inline query]])
+  [:plainto_tsquery [:inline "english"] [:inline (query-text query)]])
 
 (defn- query-words
   [query]
-  (->> (str/split (str query) #"\s+")
+  (->> (str/split (query-text query) #"\s+")
        (remove str/blank?)))
 
 (defn- word-where
@@ -151,6 +155,10 @@
   [q & pairs]
   (assoc q :left-join (flat-joins pairs)))
 
+(defn- user-title
+  []
+  (doc-text :users.name :users.handle))
+
 (defn- user-q
   [{:keys [query location-label]}]
   (-> {:select (into [[:users.id :id]
@@ -174,7 +182,7 @@
                       [nil-text :format]
                       [nil-int :members]
                       [nil-int :going]]
-                     (query-selects :users.name query))
+                     (query-selects (user-title) query))
        :from [:users]}
       (with-joins
         [:locations [:= :locations.id :users.location_id]]
@@ -186,7 +194,8 @@
          [:= :user_comments.key :users.id]])
       (with-where
         [:is :users.deleted_at nil]
-        (text-where :users.name [:users.name :users.description (location-label-expr)] query)
+        (text-where (user-title) [:users.name :users.handle :users.description
+                                  (location-label-expr)] query)
         (location-where location-label))))
 
 (defn- group-q

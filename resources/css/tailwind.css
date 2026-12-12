@@ -206,6 +206,11 @@ html.light header .text-text-muted {
   color: #475569;
 }
 
+/* Invalid fields keep the same red outline in light mode. */
+html.light .border-status-error {
+  border-color: #b91c1c;
+}
+
 @layer base {
   body {
     overscroll-behavior: none;
@@ -348,5 +353,49 @@ html.light header .text-text-muted {
   .lesson-article a {
     color: var(--color-primary-fixed);
     text-decoration: underline;
+  }
+
+  /* Rendered Markdown in the Profile About card. */
+  .profile-about strong {
+    color: var(--color-text-primary);
+    font-weight: 600;
+  }
+
+  .profile-about ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+
+  .profile-about ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+
+  .profile-about blockquote {
+    border-left: 2px solid var(--color-primary);
+    padding-left: 1rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    font-style: italic;
+    color: var(--color-text-secondary);
+  }
+
+  .profile-about a {
+    color: var(--color-primary-fixed);
+    text-decoration: underline;
+  }
+
+  .profile-about code {
+    font-family: var(--font-label);
+    background: var(--color-surface-container-high);
+    padding: 0.125rem 0.25rem;
+    border-radius: 2px;
+  }
+
+  .profile-about pre {
+    background: var(--color-surface-container-lowest);
+    padding: 1rem;
+    border-radius: 0.25rem;
+    overflow-x: auto;
   }
 }

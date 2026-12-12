@@ -1,0 +1,102 @@
+(ns galt.groups.adapters.db-group-repository-test
+  (:require
+   [clojure.test :refer [deftest is testing]]
+   [galt.core.adapters.db-access :as db]
+   [galt.groups.adapters.db-group-repository :as db-repo]
+   [galt.groups.domain.group-repository :as repo]
+   [honey.sql :as sql]))
+
+(def alice #uuid "01900000-0000-7000-8000-000000000101")
+(def bob #uuid "01900000-0000-7000-8000-000000000102")
+(def group-id #uuid "01900000-0000-7000-8000-000000000201")
+
+(defn- fake-db
+  ([rows] (fake-db rows (atom [])))
+  ([rows queries]
+   (reify db/DbAccess
+     (query [_ q]
+       (swap! queries conj q)
+       rows)
+     (query-one [_ q]
+       (swap! queries conj q)
+       (first rows))
+     (in-transaction [_ callback] (callback (fn [_] rows))))))
+
+(defn- executed-sql
+  [queries]
+  (sql/format (last @queries)))
+
+(defn- formatted
+  [queries]
+  (first (executed-sql queries)))
+
+(deftest user-groups-carry-role-member-count-and-mutual-flags
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [{:groups/id group-id
+                               :groups/name "Austin Bitcoin"
+                               :groups/avatar "public/group.png"
+                               :group_memberships/role "founder"
+                               :members 148
+                               :mutual 1}]
+                             queries))
+        groups (repo/list-user-groups repository
+                                      {:user-id alice
+                                       :viewer-id bob
+                                       :query "Founder"
+                                       :offset 6
+                                       :limit 6
+                                       :common-only? true})
+        statement (formatted queries)
+        params (rest (executed-sql queries))]
+    (is (= [{:id group-id
+             :name "Austin Bitcoin"
+             :avatar "public/group.png"
+             :role :founder
+             :members 148
+             :mutual? true}]
+           groups))
+    (testing "the membership role and the group details are selected"
+      (is (re-find #"(?i)from groups" statement))
+      (is (re-find #"(?i)join group_memberships" statement))
+      (is (re-find #"(?i)group_memberships\.role" statement))
+      (is (re-find #"(?i)group_memberships\.user_id = \?" statement)))
+    (testing "member counts are computed in SQL"
+      (is (re-find #"(?i)count\(\*\)" statement))
+      (is (re-find #"(?i)all_memberships\.group_id = groups\.id" statement)))
+    (testing "search matches the Group name or the owner's role"
+      (is (re-find #"(?i)groups\.name ilike \?" statement))
+      (is (re-find #"(?i)group_memberships\.role ilike \?" statement)))
+    (testing "the common filter requires the viewer's own membership"
+      (is (re-find #"(?i)exists" statement))
+      (is (re-find #"(?i)viewer_memberships\.user_id = \?" statement)))
+    (testing "paging is pushed into SQL"
+      (is (re-find #"(?i)limit \?" statement))
+      (is (re-find #"(?i)offset \?" statement))
+      (is (some #{6} params))
+      (is (re-find #"(?i)order by lower\(groups\.name\)" statement)))))
+
+(deftest counting-user-groups-applies-the-same-filters
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [{:total 8}] queries))
+        total (repo/count-user-groups repository
+                                      {:user-id alice
+                                       :viewer-id bob
+                                       :query "admin"
+                                       :common-only? true})
+        statement (formatted queries)]
+    (is (= 8 total))
+    (is (re-find #"(?i)count\(\*\) as total" statement))
+    (is (re-find #"(?i)group_memberships\.role ilike \?" statement))
+    (is (re-find #"(?i)viewer_memberships" statement))
+    (is (re-find #"(?i)group_memberships\.user_id = \?" statement))
+    (is (not (re-find #"(?i)limit" statement)))))
+
+(deftest own-profile-groups-do-not-compute-mutual-membership
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository (fake-db [] queries))]
+    (repo/list-user-groups repository {:user-id alice :limit 6})
+    (let [statement (formatted queries)]
+      (is (not (re-find #"(?i)viewer_memberships" statement)))
+      (is (not (re-find #"(?i)mutual" statement))))))
