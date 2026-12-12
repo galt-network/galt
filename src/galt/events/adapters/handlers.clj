@@ -13,6 +13,7 @@
    [galt.events.adapters.presentation.show-event :as presentation.show-event]
    [galt.events.domain.event :as event-domain]
    [galt.events.domain.event-repository :as er]
+   [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.domain.group-repository :as gr]
    [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
@@ -23,7 +24,6 @@
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 
 (def ^:private default-event-picture "/assets/images/default-event-picture.png")
-(def ^:private default-avatar "/assets/images/profile-user-account.svg")
 (def ^:private default-user-name "Galt User")
 
 (defn- safe-parse-uuid
@@ -54,9 +54,7 @@
 
 (defn- resolve-group-avatar
   [asset-url avatar]
-  (if (str/blank? avatar)
-    default-avatar
-    (or (when asset-url (asset-url avatar)) avatar default-avatar)))
+  (group-presentation/group-avatar-url asset-url avatar))
 
 (defn- error-page
   [{:keys [layout render]} title message]

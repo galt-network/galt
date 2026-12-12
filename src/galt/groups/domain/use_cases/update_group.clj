@@ -1,5 +1,7 @@
 (ns galt.groups.domain.use-cases.update-group
   (:require
+    [clojure.string :as str]
+    [galt.groups.domain.entities.group :as group]
     [galt.groups.domain.entities.group-membership :refer [allowed-action?]]))
 
 (defn- saveable-location?
@@ -15,10 +17,22 @@
           location-id)
       (:id (add-location location)))))
 
+(defn- updated-attributes
+  [existing {:keys [avatar] :as normalized} location-id]
+  {:id (:id existing)
+   :name (:name normalized)
+   :description (:description normalized)
+   :avatar (if (str/blank? avatar) (:avatar existing) avatar)
+   :location-id location-id})
+
 (defn update-group-use-case
   [{:keys [find-group-by-id find-membership-by-user update-group] :as deps}
    {:keys [group location editor-id]}]
-  (let [existing (find-group-by-id (:id group))]
+  (let [existing (find-group-by-id (:id group))
+        normalized (-> group
+                       group/normalize-group
+                       (update :description #(or % "")))
+        validation-errors (group/validation-errors normalized)]
     (cond
       (nil? (:id existing))
       [:error {:message "Group not found"}]
@@ -26,9 +40,10 @@
       (not (allowed-action? (find-membership-by-user (:id group) editor-id) :edit))
       [:error {:message "User is not allowed to edit this group"}]
 
+      (seq validation-errors)
+      [:error {:message (first validation-errors) :errors validation-errors}]
+
       :else
-      [:ok (update-group {:id (:id existing)
-                          :name (:name group)
-                          :description (:description group)
-                          :avatar (:avatar group)
-                          :location-id (save-location deps (:location-id existing) location)})])))
+      [:ok (update-group
+             (updated-attributes existing normalized
+                                 (save-location deps (:location-id existing) location)))])))

@@ -4,9 +4,10 @@
    [galt.connections.adapters.view-models :as connection-view-models]
    [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]
    [galt.core.adapters.time-helpers :as th]
-   [galt.core.adapters.url-helpers :refer [add-query-params route-url]]))
+   [galt.core.adapters.url-helpers :refer [add-query-params route-url]]
+   [galt.groups.adapters.presentation :as group-presentation]))
 
-(def default-group-avatar "/assets/images/avatar-128x128.png")
+(def default-group-avatar group-presentation/default-group-avatar)
 
 (defn- connections-summary
   [{:keys [total shown exhausted?]}]
@@ -49,10 +50,8 @@
                              :href (route-url link-for-route :groups/by-id
                                               {:id id}
                                               (str "/groups/" id))
-                             :avatar-url (if (str/blank? avatar)
-                                           default-group-avatar
-                                           (or (when asset-url (asset-url avatar))
-                                               default-group-avatar))
+                             :avatar-url (group-presentation/group-avatar-url
+                                          asset-url avatar)
                              :member-label (str members " "
                                                 (if (= 1 members) "member" "members"))
                              :mutual? (boolean (and mutual? show-common?))}

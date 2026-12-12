@@ -2,6 +2,7 @@
   (:require
     [cheshire.core :as json]
     [clojure.string :as str]
+    [galt.groups.adapters.presentation :as group-presentation]
     [galt.locations.adapters.presentation :as location-views]))
 
 (defn- initial-signals
@@ -60,7 +61,7 @@
           [:span.file-label "Choose a file..."]]]]]
       [:figure.image.is-128x128
        [:img#group-avatar
-        {:src (or (:avatar group) "/assets/images/avatar-128x128.png")
+        {:src (or (:avatar group) group-presentation/default-group-avatar)
          :data-attr:src "$uploaded-url"
          :data-show "$uploaded-url"}]]]]
     [:div.column (when location
