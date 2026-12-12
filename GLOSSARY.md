@@ -88,6 +88,24 @@ _Avoid_: remove, disconnect, revoke
 Proving control of an **Identity** to start a session as a **User**. It creates the **User** the first time.
 _Avoid_: sign in, authenticate, register
 
+### Profile
+
+**Profile**:
+What a **User** shows the world: a name, a **Handle**, an avatar, a description and a **Location**. A **User** supplies none of it; GALT starts every **Profile** with a generated name and a **Handle** made from it.
+_Avoid_: account, member page, settings
+
+**Handle**:
+The name a **User** goes by after `@`, such as `@SpotlessSource`. It runs from 3 to 16 characters, opens with a letter and holds only letters, digits and underscores; it keeps the capitalisation its owner gave it, but two **Handles** that differ only in letter case are the same **Handle**.
+_Avoid_: slug, username, nickname
+
+**Connection**:
+A link between two **Users** that exists only once each of them has asked to connect with the other. One **User** connecting alone creates only a **Connection request**.
+_Avoid_: friend, follower, contact, link
+
+**Connection request**:
+A pending ask from one **User** to connect with another who has not yet connected back.
+_Avoid_: invite, friend request, follow
+
 ### Connect
 
 **Location**:
