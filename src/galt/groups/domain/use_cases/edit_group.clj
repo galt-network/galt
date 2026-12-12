@@ -11,6 +11,10 @@
       (nil? (:id group))
       [:error {:message "Group not found"}]
 
+      (and (:deleted-at group)
+           (not (allowed-action? membership :reestablish)))
+      [:error {:message "Group not found"}]
+
       (allowed-action? membership :edit)
       [:ok group]
 
