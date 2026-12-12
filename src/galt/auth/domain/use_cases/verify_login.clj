@@ -4,7 +4,9 @@
             [galt.auth.domain.login-challenge :as lc]
             [galt.auth.domain.login-challenge-repository :as challenges]
             [galt.auth.domain.nostr-event :as nostr-event]
-            [galt.users.domain.user-repository :as users]))
+            [galt.users.domain.handle :as handle]
+            [galt.users.domain.user-repository :as users])
+  (:import [java.sql SQLException]))
 
 (defn- key-outcome
   "What accepting this verified key would do, before any write: `[:ok outcome]` or `[:error reason]`."
@@ -26,12 +28,47 @@
       :else
       [:ok {:kind :new :user-id (gen-id) :key key :admin? admin?}])))
 
+(defn- sql-state
+  [error]
+  (or (:sql-state (ex-data error))
+      (when (instance? SQLException error)
+        (.getSQLState ^SQLException error))))
+
+(defn- unique-violation?
+  "True when the database refused a write because a unique index already holds the value."
+  [error]
+  (loop [error error]
+    (cond
+      (nil? error) false
+      (= "23505" (sql-state error)) true
+      :else (recur (ex-cause error)))))
+
+(defn- add-user-with-generated-profile!
+  "Creates the User with a generated name and a Handle derived from it. A concurrent
+  insert may claim the Handle between the availability check and the insert; then the
+  next numeric suffix is tried."
+  [{:keys [users generate-name]} user-id admin?]
+  (let [name (generate-name (str user-id))
+        base (handle/derive-handle name)]
+    (loop [claimed #{}]
+      (let [candidate (handle/unique-handle
+                       base
+                       #(or (contains? claimed %)
+                            (not (users/handle-available? users %))))
+            outcome (try
+                      (users/add-user users {:id user-id :admin admin? :name name :handle candidate})
+                      :created
+                      (catch Exception error
+                        (if (unique-violation? error) :conflict (throw error))))]
+        (when (= :conflict outcome)
+          (recur (conj claimed candidate)))))))
+
 (defn- apply-outcome!
   "Creates, links or promotes once the Challenge is claimed."
-  [{:keys [identities users]} {:keys [kind user-id method key admin? promote-admin?]}]
+  [{:keys [identities users] :as deps} {:keys [kind user-id method key admin? promote-admin?]}]
   (case kind
     :link (identities/add-identity! identities (id/->Identity user-id method key nil nil))
-    :new (do (users/add-user users {:id user-id :admin admin?})
+    :new (do (add-user-with-generated-profile! deps user-id admin?)
              (identities/add-identity! identities (id/->Identity user-id method key nil nil)))
     :existing (when promote-admin?
                 (users/update-user users user-id {:admin true})))

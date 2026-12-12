@@ -442,6 +442,7 @@
                         :identities identity
                         :users user-repo
                         :gen-id clj-uuid/v7
+                        :generate-name name-generator/generate
                         :admin-keys admin-keys
                         :verify-signature verify-signature}))
             :config
@@ -458,6 +459,7 @@
                         :identities identity
                         :users user-repo
                         :gen-id clj-uuid/v7
+                        :generate-name name-generator/generate
                         :admin-keys admin-keys}))
             :config
             {:login-challenge (ds/ref [:storage :login-challenge])

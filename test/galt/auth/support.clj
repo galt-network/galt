@@ -19,6 +19,7 @@
    [galt.core.infrastructure.bitcoin.bouncy-castle-verify :as bitcoin]
    [galt.core.infrastructure.bitcoin.encoding :as encoding]
    [galt.core.infrastructure.bitcoin.lnurl :as lnurl]
+   [galt.core.infrastructure.name-generator :as name-generator]
    [galt.core.infrastructure.web.helpers :as web-helpers]
    [galt.core.infrastructure.web.routes :as core-routes]
    [galt.users.domain.user-repository :as users]
@@ -163,6 +164,13 @@
            :id event-id
            :sig (encoding/hex-encode (schnorr-sign secret (encoding/hex-decode event-id) (byte-array 32))))))
 
+(defn- handle-matches?
+  [user handle exclude-user-id]
+  (and (some? (:handle user))
+       (some? handle)
+       (= (str/lower-case (:handle user)) (str/lower-case handle))
+       (not= exclude-user-id (:id user))))
+
 (defrecord MemoryUsers [rows]
   users/UserRepository
   (add-user [_ user]
@@ -173,6 +181,12 @@
     (swap! rows update user-id merge attributes)
     (get @rows user-id))
   (find-user-by-id [_ user-id] (get @rows user-id))
+  (find-user-by-handle [_ handle]
+    (first (filter #(handle-matches? % handle nil) (vals @rows))))
+  (handle-available? [_ handle]
+    (not-any? #(handle-matches? % handle nil) (vals @rows)))
+  (handle-available? [_ handle exclude-user-id]
+    (not-any? #(handle-matches? % handle exclude-user-id) (vals @rows)))
   (find-users-by-name [_ _] [])
   (find-users-by-name [_ _ _] [])
   (list-users [_] (vals @rows))
@@ -256,6 +270,7 @@
                    :identities identities
                    :users users
                    :gen-id #(UUID/randomUUID)
+                   :generate-name name-generator/generate
                    :admin-keys (set (map id/normalize-key admin-keys))
                    :verify-signature bitcoin/verify-signature
                    :generate-challenge lnurl/random-hex
