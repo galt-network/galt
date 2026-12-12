@@ -2,6 +2,7 @@
   (:require
    [clojure.string :as str]
    [galt.connections.adapters.presentation :as connections-presentation]
+   [galt.connections.adapters.presentation.connection-requests :as connection-requests]
    [galt.core.adapters.presentation-helpers :refer [render-safe-markdown]]
    [galt.core.views.new-layout :as layout]
    [galt.users.adapters.presentation.connections :as connections]))
@@ -82,12 +83,13 @@
       (render-safe-markdown description)]]))
 
 (defn present
-  "The Profile View: Identity Banner, Markdown About and the Connections card."
-  [{:keys [description connections] :as model}]
+  "The Profile View: Identity Banner, Markdown About, the own-Profile
+  Connection requests queue and the Connections card."
+  [{:keys [description connections connection-requests] :as model}]
   [:div {:class page-classes}
    (identity-banner model)
    (about-section description)
-   ;; #58 mounts the Connection requests card here, between About and Connections.
+   (connection-requests/section connection-requests)
    (connections/section connections)])
 
 (defn present-error
