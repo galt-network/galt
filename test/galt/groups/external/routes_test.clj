@@ -6,6 +6,7 @@
    [galt.core.infrastructure.web.helpers :as web-helpers]
    [galt.core.infrastructure.web.routes :as core-routes]
    [galt.events.domain.event-repository :as er]
+   [galt.groups.domain.group-invitation-repository :as gir]
    [galt.groups.domain.group-join-request-repository :as jrr]
    [galt.groups.domain.group-repository :as gr]
    [galt.groups.domain.use-cases.membership :as membership]
@@ -35,6 +36,9 @@
 
 (def ^:private non-member-id
   #uuid "01900000-0000-7000-8000-000000000304")
+
+(def ^:private other-user-id
+  #uuid "01900000-0000-7000-8000-000000000305")
 
 (def ^:private upcoming-event-id
   #uuid "01900000-0000-7000-8000-000000000401")
@@ -142,6 +146,43 @@
              (fn [rows]
                (vec (remove #(= user-id (:id %)) rows)))))))
 
+(defn- invitation-repo
+  [{:keys [invitations]} user-repo]
+  (reify gir/GroupInvitationRepository
+    (add-invitation [_ gid user-id inviter-id]
+      (let [invitation {:group-id gid :user-id user-id :inviter-id inviter-id}]
+        (swap! invitations #(if (contains? % [gid user-id])
+                              %
+                              (assoc % [gid user-id] invitation)))
+        (get @invitations [gid user-id])))
+    (find-invitation [_ gid user-id]
+      (get @invitations [gid user-id]))
+    (delete-invitation [_ gid user-id]
+      (swap! invitations dissoc [gid user-id]))
+    (list-invitations [_ gid]
+      (->> @invitations
+           (keep (fn [[[invitation-gid user-id] _]]
+                   (when (= gid invitation-gid)
+                     (let [user (ur/find-user-by-id user-repo user-id)]
+                       {:id user-id
+                        :name (:name user)
+                        :handle (:handle user)
+                        :avatar (:avatar user)}))))
+           vec))))
+
+(defn- search-users-for-invitation
+  [stores members]
+  (fn [_gid query]
+    (let [term (str/lower-case (str/replace-first (str/trim (or query "")) #"^@" ""))
+          member-ids (into #{} (map :id) @members)]
+      (->> (ur/list-users (:users stores))
+           (remove #(contains? member-ids (:id %)))
+           (filter (fn [user]
+                     (or (str/includes? (str/lower-case (or (:name user) "")) term)
+                         (str/includes? (str/lower-case (or (:handle user) "")) term))))
+           (take 10)
+           vec))))
+
 (defn- join-request-repo
   [{:keys [join-requests]} user-repo]
   (reify jrr/GroupJoinRequestRepository
@@ -197,16 +238,20 @@
                                        "/join-requests/" (:user-id params) "/decline")
     :groups/remove-member (str "/groups/" (:id params)
                                 "/members/" (:user-id params) "/remove")
+    :groups/invite-user (str "/groups/" (:id params) "/invitations")
+    :groups/accept-invitation (str "/groups/" (:id params) "/invitation/accept")
+    :groups/decline-invitation (str "/groups/" (:id params) "/invitation/decline")
     :events/by-id (str "/events/" (:id params))
     :users/by-id (str "/users/" (:id params))
     :connect "/connect"
     "/fallback"))
 
 (defn- deps
-  [stores {:keys [group members join-requests location events]}]
+  [stores {:keys [group members join-requests invitations location events]}]
   (let [user-repo (:users stores)
         groups (group-repo {:group group :members members} user-repo)
         requests (join-request-repo {:join-requests join-requests} user-repo)
+        invitations-repo (invitation-repo {:invitations invitations} user-repo)
         event-list (event-repo events)
         locations (location-repo location)
         find-group-by-id (fn [id] (when (= id (:id group)) group))
@@ -214,13 +259,20 @@
         find-join-request (partial jrr/find-join-request requests)
         add-join-request (partial jrr/add-join-request requests)
         delete-join-request (partial jrr/delete-join-request requests)
+        find-invitation (partial gir/find-invitation invitations-repo)
+        add-invitation (partial gir/add-invitation invitations-repo)
+        delete-invitation (partial gir/delete-invitation invitations-repo)
         add-user-to-group (partial gr/add-user-to-group groups)
         remove-user-from-group (partial gr/remove-user-from-group groups)
         membership-deps {:find-group-by-id find-group-by-id
                          :find-membership-by-user find-membership-by-user
+                         :find-user-by-id (partial ur/find-user-by-id user-repo)
                          :find-join-request find-join-request
                          :add-join-request add-join-request
                          :delete-join-request delete-join-request
+                         :find-invitation find-invitation
+                         :add-invitation add-invitation
+                         :delete-invitation delete-invitation
                          :add-user-to-group add-user-to-group
                          :remove-user-from-group remove-user-from-group}]
     {:user-repo user-repo
@@ -232,6 +284,7 @@
      :link-for-route link-for-route
      :group-repo groups
      :group-join-request-repo requests
+     :group-invitation-repo invitations-repo
      :event-repo event-list
      :location-repo locations
      :clock (constantly fixed-now)
@@ -247,6 +300,12 @@
                                      membership-deps)
      :remove-member-use-case (partial membership/remove-member-use-case
                                        membership-deps)
+     :invite-user-use-case (partial membership/invite-user-use-case
+                                     membership-deps)
+     :accept-invitation-use-case (partial membership/accept-invitation-use-case
+                                          membership-deps)
+     :decline-invitation-use-case (partial membership/decline-invitation-use-case
+                                           membership-deps)
      :show-group-use-case
      (partial show-group/show-group-use-case
               {:find-group-by-id find-group-by-id
@@ -257,7 +316,11 @@
                :list-events (partial er/list-events event-list)
                :locations-by-id (partial lr/locations-by-id locations)
                :find-join-request find-join-request
-               :list-join-requests (partial jrr/list-join-requests requests)})}))
+               :list-join-requests (partial jrr/list-join-requests requests)
+               :find-invitation find-invitation
+               :list-invitations (partial gir/list-invitations invitations-repo)
+               :search-users-for-invitation
+               (search-users-for-invitation stores members)})}))
 
 (defn- handler
   [deps session-user-id]
@@ -289,12 +352,14 @@
     (doseq [[id name handle] [[founder-id "Ada Lovelace" "AdaLovelace"]
                               [admin-id "Grace Hopper" "GraceHopper"]
                               [member-id "Alan Turing" "AlanTuring"]
-                              [non-member-id "Kurt Godel" "KurtGodel"]]]
+                              [non-member-id "Kurt Godel" "KurtGodel"]
+                              [other-user-id "Ludwig Wittgenstein" "LudwigWittgenstein"]]]
       (seed-user! stores id name handle))
     {:stores stores
      :group (group group-overrides)
      :members (atom (or members (default-members)))
      :join-requests (atom {})
+     :invitations (atom {})
      :location location
      :events (events)}))
 
@@ -304,6 +369,7 @@
         {:group (:group fixture)
          :members (:members fixture)
          :join-requests (:join-requests fixture)
+         :invitations (:invitations fixture)
          :location (:location fixture)
          :events (:events fixture)}))
 
@@ -715,3 +781,261 @@
     (let [body (:body (get-group deps member-id))]
       (is (not (str/includes? body (str "/users/" member-id))))
       (is (str/includes? body "Request to join")))))
+
+(defn- pending-invitation!
+  [fixture user-id]
+  (swap! (:invitations fixture) assoc [group-id user-id]
+         {:group-id group-id :user-id user-id :inviter-id founder-id})
+  fixture)
+
+(defn- get-group-with-query
+  [deps user-id query]
+  (call deps user-id
+        (mock/request :get (str "/groups/" group-id) {:invite-query query})))
+
+(deftest founders-and-admins-see-the-invite-members-section
+  (doseq [user-id [founder-id admin-id]]
+    (let [body (:body (get-group (page-deps (fixture)) user-id))]
+      (is (str/includes? body "Invite members") (pr-str user-id))
+      (is (str/includes? body "Search users by name or @handle...")
+          (pr-str user-id)))))
+
+(deftest members-and-non-members-do-not-see-the-invite-members-section
+  (doseq [user-id [member-id non-member-id nil]]
+    (let [body (:body (get-group (page-deps (fixture)) user-id))]
+      (is (not (str/includes? body "Invite members")) (pr-str user-id))
+      (is (not (str/includes? body "data-invite-candidate")) (pr-str user-id)))))
+
+(deftest invite-search-matches-non-members-by-name-and-handle
+  (doseq [user-id [founder-id admin-id]
+          query ["Kurt" "kurt" "@Kurt" "Godel" "kurtgodel"]]
+    (let [fixture (fixture)
+          body (:body (get-group-with-query (page-deps fixture) user-id query))]
+      (is (str/includes? body (str "data-invite-candidate=\"" non-member-id "\""))
+          (pr-str [user-id query]))
+      (is (str/includes? body "Kurt Godel") (pr-str [user-id query]))
+      (is (str/includes? body "@KurtGodel") (pr-str [user-id query]))
+      (is (str/includes? body (str "action=\"/groups/" group-id "/invitations\""))
+          (pr-str [user-id query]))
+      (is (str/includes? body (str "value=\"" non-member-id "\""))
+          (pr-str [user-id query])))))
+
+(deftest invite-search-excludes-group-members
+  (doseq [query ["Alan" "Grace" "AdaLovelace"]]
+    (let [body (:body (get-group-with-query (page-deps (fixture)) founder-id query))]
+      (doseq [member-id [member-id admin-id founder-id]]
+        (is (not (str/includes? body (str "data-invite-candidate=\"" member-id "\"")))
+            (pr-str [query member-id]))))))
+
+(deftest only-managers-get-invite-search-results
+  (doseq [user-id [member-id non-member-id nil]]
+    (let [body (:body (get-group-with-query (page-deps (fixture)) user-id "Kurt"))]
+      (is (not (str/includes? body "data-invite-candidate")) (pr-str user-id))
+      (is (not (str/includes? body "Invite members")) (pr-str user-id)))))
+
+(deftest an-invited-candidate-shows-invited-instead-of-invite
+  (let [fixture (pending-invitation! (fixture) non-member-id)
+        body (:body (get-group-with-query (page-deps fixture) founder-id "Kurt"))]
+    (is (str/includes? body (str "data-invite-candidate=\"" non-member-id "\"")))
+    (is (str/includes? body "Invited"))
+    (is (str/includes? body "aria-disabled=\"true\""))
+    (is (not (str/includes? body (str "action=\"/groups/" group-id "/invitations\""))))))
+
+(deftest an-invited-candidate-toggles-to-invited
+  (let [fixture (fixture)
+        deps (page-deps fixture)]
+    (post deps founder-id (action-path "invitations")
+          {"user-id" (str non-member-id)})
+    (let [body (:body (get-group-with-query deps founder-id "Kurt"))]
+      (is (str/includes? body (str "data-invite-candidate=\"" non-member-id "\"")))
+      (is (str/includes? body "Invited"))
+      (is (not (str/includes? body
+                              (str "action=\"/groups/" group-id "/invitations\"")))))))
+
+(deftest founders-and-admins-invite-a-user
+  (doseq [actor-id [founder-id admin-id]]
+    (let [fixture (fixture)
+          response (post (page-deps fixture) actor-id (action-path "invitations")
+                         {"user-id" (str non-member-id)})]
+      (is (= 303 (:status response)) (pr-str actor-id))
+      (is (= (str "/groups/" group-id) (get-in response [:headers "Location"]))
+          (pr-str actor-id))
+      (is (= actor-id
+             (get-in @(:invitations fixture)
+                     [[group-id non-member-id] :inviter-id]))
+          (pr-str actor-id)))))
+
+(deftest a-repeated-invitation-keeps-the-first-inviter
+  (let [fixture (fixture)
+        deps (page-deps fixture)]
+    (post deps founder-id (action-path "invitations") {"user-id" (str non-member-id)})
+    (let [response (post deps admin-id (action-path "invitations")
+                         {"user-id" (str non-member-id)})]
+      (is (= 303 (:status response)))
+      (is (= 1 (count @(:invitations fixture))))
+      (testing "the first inviter is kept"
+        (is (= founder-id
+               (get-in @(:invitations fixture)
+                       [[group-id non-member-id] :inviter-id])))))))
+
+(deftest invite-redirect-keeps-the-search-query
+  (let [fixture (fixture)
+        response (post (page-deps fixture) founder-id (action-path "invitations")
+                       {"user-id" (str non-member-id)
+                        "invite-query" "Kurt"})]
+    (is (= 303 (:status response)))
+    (is (= (str "/groups/" group-id "?invite-query=Kurt")
+           (get-in response [:headers "Location"])))))
+
+(deftest inviting-an-existing-member-is-a-conflict
+  (let [fixture (fixture)
+        response (post (page-deps fixture) founder-id (action-path "invitations")
+                       {"user-id" (str member-id)})]
+    (is (= 409 (:status response)))
+    (is (empty? @(:invitations fixture)))))
+
+(deftest inviting-an-unknown-user-is-not-found
+  (let [fixture (fixture)
+        response (post (page-deps fixture) founder-id (action-path "invitations")
+                       {"user-id" (str #uuid "01900000-0000-7000-8000-000000000999")})]
+    (is (= 404 (:status response)))
+    (is (empty? @(:invitations fixture)))))
+
+(deftest invite-creation-needs-a-group
+  (let [fixture (fixture)
+        response (post (page-deps fixture) founder-id
+                       (str "/groups/" #uuid "01900000-0000-7000-8000-000000000999"
+                            "/invitations")
+                       {"user-id" (str non-member-id)})]
+    (is (= 404 (:status response)))
+    (is (str/includes? (:body response) "Group not found"))))
+
+(deftest members-and-non-members-cannot-invite
+  (doseq [actor-id [member-id non-member-id other-user-id]]
+    (let [fixture (fixture)
+          response (post (page-deps fixture) actor-id (action-path "invitations")
+                         {"user-id" (str other-user-id)})]
+      (is (= 403 (:status response)) (pr-str actor-id))
+      (is (empty? @(:invitations fixture)) (pr-str actor-id)))))
+
+(deftest anonymous-invitation-mutations-redirect-to-log-in
+  (let [deps (page-deps (fixture))
+        paths [(action-path "invitations")
+               (action-path "invitation" "accept")
+               (action-path "invitation" "decline")]]
+    (doseq [path paths]
+      (let [response (post deps nil path {"user-id" (str non-member-id)})]
+        (is (= 302 (:status response)) path)
+        (is (str/starts-with? (get-in response [:headers "Location"])
+                              "/login?return_to=")
+            path)))))
+
+(deftest an-invited-user-sees-accept-and-decline-actions
+  (let [fixture (pending-invitation! (fixture) non-member-id)
+        body (:body (get-group (page-deps fixture) non-member-id))]
+    (is (str/includes? body "Accept invitation to join"))
+    (is (str/includes? body (str "action=\"/groups/" group-id "/invitation/accept\"")))
+    (is (str/includes? body "Decline"))
+    (is (str/includes? body (str "action=\"/groups/" group-id "/invitation/decline\"")))
+    (is (not (str/includes? body "Request to join")))
+    (is (not (str/includes? body "Request sent")))))
+
+(deftest a-pending-invitation-wins-over-a-join-request
+  (let [fixture (-> (fixture)
+                    (pending-request! non-member-id)
+                    (pending-invitation! non-member-id))
+        body (:body (get-group (page-deps fixture) non-member-id))]
+    (is (str/includes? body "Accept invitation to join"))
+    (is (not (str/includes? body "Request sent")))
+    (is (not (str/includes? body "Cancel request")))))
+
+(deftest an-invited-user-accepts-and-joins-as-a-member
+  (let [fixture (-> (fixture)
+                    (pending-request! non-member-id)
+                    (pending-invitation! non-member-id))
+        response (post (page-deps fixture) non-member-id
+                       (action-path "invitation" "accept"))]
+    (is (= 303 (:status response)))
+    (is (= (str "/groups/" group-id) (get-in response [:headers "Location"])))
+    (is (= :member (:role (member-record fixture non-member-id))))
+    (is (empty? @(:invitations fixture)))
+    (testing "the overlapping join request is cleared too"
+      (is (empty? @(:join-requests fixture))))))
+
+(deftest an-existing-member-accepts-and-clears-the-invitation
+  (let [fixture (pending-invitation! (fixture) member-id)
+        response (post (page-deps fixture) member-id
+                       (action-path "invitation" "accept"))]
+    (is (= 303 (:status response)))
+    (is (= :member (:role (member-record fixture member-id))))
+    (is (empty? @(:invitations fixture)))))
+
+(deftest accepting-without-an-invitation-is-not-found
+  (let [fixture (fixture)
+        response (post (page-deps fixture) non-member-id
+                       (action-path "invitation" "accept"))]
+    (is (= 404 (:status response)))
+    (is (nil? (member-record fixture non-member-id)))))
+
+(deftest only-the-invited-user-can-accept
+  (let [fixture (pending-invitation! (fixture) non-member-id)
+        response (post (page-deps fixture) other-user-id
+                       (action-path "invitation" "accept"))]
+    (is (= 404 (:status response)))
+    (is (contains? @(:invitations fixture) [group-id non-member-id]))
+    (is (nil? (member-record fixture other-user-id)))))
+
+(deftest an-invited-user-declines
+  (let [fixture (pending-invitation! (fixture) non-member-id)
+        response (post (page-deps fixture) non-member-id
+                       (action-path "invitation" "decline"))]
+    (is (= 303 (:status response)))
+    (is (empty? @(:invitations fixture)))
+    (is (nil? (member-record fixture non-member-id)))))
+
+(deftest declining-without-an-invitation-is-not-found
+  (let [fixture (fixture)
+        response (post (page-deps fixture) non-member-id
+                       (action-path "invitation" "decline"))]
+    (is (= 404 (:status response)))))
+
+(deftest approving-a-join-request-clears-a-pending-invitation
+  (let [fixture (-> (fixture)
+                    (pending-request! non-member-id)
+                    (pending-invitation! non-member-id))
+        response (post (page-deps fixture) founder-id
+                       (action-path "join-requests" non-member-id "approve"))]
+    (is (= 303 (:status response)))
+    (is (empty? @(:join-requests fixture)))
+    (is (empty? @(:invitations fixture)))
+    (is (= :member (:role (member-record fixture non-member-id))))))
+
+(deftest invitation-mutations-need-an-existing-group
+  (let [fixture (fixture)
+        deps (page-deps fixture)
+        missing #uuid "01900000-0000-7000-8000-000000000999"]
+    (doseq [path [(str "/groups/" missing "/invitations")
+                  (str "/groups/" missing "/invitation/accept")
+                  (str "/groups/" missing "/invitation/decline")]]
+      (let [response (post deps non-member-id path {"user-id" (str non-member-id)})]
+        (is (= 404 (:status response)) path)
+        (is (str/includes? (:body response) "Group not found") path)))))
+
+(deftest invitations-do-not-bypass-a-soft-deleted-group
+  (let [fixture (fixture :group-overrides {:deleted-at fixed-now})
+        deps (page-deps fixture)]
+    (testing "an invited User cannot see, accept or decline on a deleted Group"
+      (pending-invitation! fixture non-member-id)
+      (let [page (get-group deps non-member-id)]
+        (is (= 404 (:status page)))
+        (is (str/includes? (:body page) "Group not found")))
+      (doseq [path [(action-path "invitation" "accept")
+                    (action-path "invitation" "decline")]]
+        (let [response (post deps non-member-id path)]
+          (is (= 404 (:status response)) path)))
+      (is (contains? @(:invitations fixture) [group-id non-member-id])))
+    (testing "an Admin cannot invite on a deleted Group"
+      (let [response (post deps admin-id (action-path "invitations")
+                           {"user-id" (str other-user-id)})]
+        (is (= 404 (:status response)))
+        (is (not (contains? @(:invitations fixture) [group-id other-user-id])))))))

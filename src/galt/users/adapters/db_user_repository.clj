@@ -47,6 +47,32 @@
            (query db-access ,,,)
            (map row->user)))
 
+(defn- invitation-search-pattern
+  [s]
+  (let [term (str/replace-first (str/trim (or s "")) #"^@" "")]
+    (when-not (str/blank? term)
+      (str "%" term "%"))))
+
+(defn- search-users-for-invitation*
+  [db-access group-id s]
+  (when-let [pattern (invitation-search-pattern s)]
+    (some->> {:select [:users.*]
+              :from [:users]
+              :where [:and
+                      [:is :users.deleted_at nil]
+                      [:or
+                       [:ilike :users.name pattern]
+                       [:ilike :users.handle pattern]]
+                      [:not [:exists {:select [[[:inline 1]]]
+                                      :from [[:group_memberships :memberships]]
+                                      :where [:and
+                                              [:= :memberships.group_id group-id]
+                                              [:= :memberships.user_id :users.id]]}]]]
+              :order-by [[[:lower :users.name] :asc] [:users.id :asc]]
+              :limit 10}
+             (query db-access ,,,)
+             (map row->user))))
+
 (defn- list-users*
   [db-access {search-query :query
               :keys [group-id limit order offset]
@@ -171,6 +197,9 @@
 
   (find-users-by-name [_ s group-id]
     (find-users-by-name* db-access s group-id))
+
+  (search-users-for-invitation [_ group-id query]
+    (search-users-for-invitation* db-access group-id query))
 
   (list-users [_]
     (list-users* db-access nil))

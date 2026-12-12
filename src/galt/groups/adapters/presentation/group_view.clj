@@ -79,6 +79,13 @@
    "tracking-wider" "transition-colors" "cursor-pointer"
    "whitespace-nowrap"])
 
+(def ^:private invite-action-classes
+  ["inline-flex" "items-center" "justify-center" "px-3" "py-1.5"
+   "min-h-[34px]" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
+   "text-on-primary" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider" "transition-colors" "cursor-pointer"
+   "whitespace-nowrap"])
+
 (def ^:private remove-action-classes
   ["inline-flex" "items-center" "justify-center" "px-2.5" "py-1"
    "rounded-md" "bg-surface-container-lowest" "hover:bg-surface-container-high"
@@ -269,6 +276,7 @@
 (defn- banner-actions
   [{:keys [edit-href can-leave? leave-href signed-in? request-join?
            join-request? request-join-href cancel-join-request-href
+           invitation? accept-invitation-href decline-invitation-href
            login-href]}]
   [:div {:class ["flex" "flex-col" "sm:flex-row" "items-stretch"
                  "sm:items-center" "gap-2.5" "shrink-0" "w-full" "sm:w-auto"]}
@@ -285,6 +293,15 @@
      [:a {:href login-href :class (into ["w-full" "sm:w-auto"] edit-action-classes)}
       (layout/icon ["text-[16px]"] "person_add")
       [:span "Request to join"]]
+
+     invitation?
+     (list
+      [:form {:method "post" :action accept-invitation-href
+              :class ["w-full" "sm:w-auto"]}
+       (action-button "check" "Accept invitation to join" edit-action-classes)]
+      [:form {:method "post" :action decline-invitation-href
+              :class ["w-full" "sm:w-auto"]}
+       (action-button "close" "Decline" secondary-action-classes)])
 
      (and request-join? join-request?)
      (list
@@ -534,10 +551,83 @@
                   "text-text-muted"]}
       "No pending join requests."])])
 
+(defn- invite-search-form
+  [{:keys [group-href invite-query]}]
+  [:form {:method "get"
+          :action group-href
+          :role "search"
+          :class ["flex" "flex-col" "sm:flex-row" "gap-2" "w-full" "sm:w-auto"]}
+   [:div {:class search-box-classes}
+    (layout/icon ["text-[16px]" "text-outline" "shrink-0"] "person_search")
+    [:input {:id "group-invite-search"
+             :type "search"
+             :name "invite-query"
+             :value invite-query
+             :placeholder "Search users by name or @handle..."
+             :aria-label "Search Users to invite by name or Handle"
+             :class search-input-classes}]]
+   [:button {:type "submit" :class secondary-action-classes} "Search"]])
+
+(defn- invite-candidate-card
+  [{:keys [id href name handle-label avatar-url invited? invite-action
+           invite-query]}]
+  [:div {:class member-card-classes
+         :data-invite-candidate (str id)}
+   [:a {:href href :class ["flex" "items-center" "gap-3" "min-w-0" "group"]}
+    [:img {:src avatar-url :alt name :class member-avatar-classes}]
+    [:div {:class ["min-w-0"]}
+     [:span {:class ["font-body" "text-body-sm" "font-semibold"
+                     "text-text-primary" "group-hover:text-primary-fixed"
+                     "transition-colors" "block" "truncate"]}
+      name]
+     (when-not (str/blank? handle-label)
+       [:span {:class ["font-label" "text-label-xs" "text-secondary"
+                       "block" "truncate"]}
+        handle-label])]]
+   [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
+    (if invited?
+      [:span {:class (into ["w-full" "sm:w-auto"] pending-action-classes)
+              :aria-disabled "true"}
+       "Invited"]
+      [:form {:method "post" :action invite-action}
+       [:input {:type "hidden" :name "user-id" :value (str id)}]
+       [:input {:type "hidden" :name "invite-query" :value invite-query}]
+       [:button {:type "submit"
+                 :class invite-action-classes
+                 :aria-label (str "Invite " name " to the group")}
+        "Invite"]])]])
+
+(defn- invite-members-section
+  [{:keys [invite-candidates invite-query] :as model}]
+  [:section {:class section-classes}
+   [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center"
+                  "justify-between" "gap-3"]}
+    [:div {:class ["space-y-1"]}
+     [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
+      "Invite members"]
+     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
+      "Search GALT users who are not yet in this group and send an invitation."]]
+    (invite-search-form model)]
+   (cond
+     (str/blank? invite-query)
+     [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
+                  "text-text-muted"]}
+      "Search by name or @handle to find Users to invite."]
+
+     (seq invite-candidates)
+     [:div {:class members-grid-classes}
+      (map #(invite-candidate-card (assoc % :invite-query invite-query))
+           invite-candidates)]
+
+     :else
+     [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
+                  "text-text-muted"]}
+      "No matching non-members found."])])
+
 (defn present
   "The Group View: Identity Banner, About + Location Map, Group Events, Join
-  requests for Founders and Admins, and Members. Posts are deliberately absent
-  from this page."
+  requests and invitations for Founders and Admins, and Members. Posts are
+  deliberately absent from this page."
   [model]
   [:div {:class page-classes
          :data-signals (json/generate-string {:membersFilter ""
@@ -548,6 +638,8 @@
    (events-section model)
    (when (:manage-join-requests? model)
      (join-requests-section model))
+   (when (:manage-invitations? model)
+     (invite-members-section model))
    (members-section model)])
 
 (defn present-error

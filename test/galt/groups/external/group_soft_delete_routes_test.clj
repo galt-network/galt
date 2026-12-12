@@ -129,7 +129,10 @@
                 :list-events (partial er/list-events events)
                 :locations-by-id (partial lr/locations-by-id locations)
                 :find-join-request (constantly nil)
-                :list-join-requests (constantly [])})
+                :list-join-requests (constantly [])
+                :find-invitation (constantly nil)
+                :list-invitations (constantly [])
+                :search-users-for-invitation (constantly [])})
       :edit-group-use-case
       (partial edit-group/edit-group-use-case
                {:find-group-by-id (partial gr/find-group-by-id repo)
