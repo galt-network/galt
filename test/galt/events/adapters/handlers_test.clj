@@ -447,6 +447,7 @@
       (is (= 200 status))
       (is (str/includes? body "/assets/images/default-event-picture.png"))
       (is (str/includes? body "Hosted by"))
+      (is (str/includes? body "src=\"/files/public/avatar.png\""))
       (is (str/includes? body "Creator"))
       (is (str/includes? body (str "/users/" user-id)))
       (is (str/includes? body (str "/events/" event-id "/edit")))
@@ -461,6 +462,15 @@
                                             :groups-by-id {group-id {:id group-id :name "Freedom Guild"}}))]
       (is (str/includes? body "Freedom Guild"))
       (is (str/includes? body (str "/groups/" group-id)))))
+
+  (testing "user host without an avatar falls back to the default User avatar"
+    (let [{:keys [status body]} (show (rsvp-repo {:event future-event :going-count 1})
+                                      nil
+                                      :user-repo (stub-user-repo
+                                                  {user-id {:id user-id :name "No Avatar"}}))]
+      (is (= 200 status))
+      (is (str/includes? body "Hosted by"))
+      (is (str/includes? body "src=\"/assets/images/default-user-avatar.png\""))))
 
   (testing "online join-url is visible only to logged-in users"
     (let [anon-body (:body (show (rsvp-repo {:event online-event}) nil))

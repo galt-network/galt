@@ -88,6 +88,12 @@
     (is (re-find #"<form[^>]*action=\"/logout\"[^>]*>" html))
     (is (re-find #"(?s)<form[^>]*action=\"/logout\"[^>]*>.*?Log out.*?</form>" html))))
 
+(deftest signed-in-user-without-an-avatar-shows-the-default-user-avatar
+  (let [html (render {:name "Alice" :avatar nil :href "/users/me"}
+                     {:signed-in? true})]
+    (is (str/includes? html "src=\"/assets/images/default-user-avatar.png\""))
+    (is (not (str/includes? html "profile-user-account.svg")))))
+
 (deftest account-menu-is-driven-by-a-signal-and-closes
   (let [html (render {:name "Alice" :avatar "/a.png" :href "/users/me"}
                      {:signed-in? true})]

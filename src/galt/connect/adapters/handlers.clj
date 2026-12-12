@@ -3,6 +3,7 @@
    [clojure.string :as str]
    [galt.connect.adapters.presentation.connect :as presentation]
    [galt.connect.domain.use-cases.search :as search]
+   [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [ring.util.http-status :as http-status]
@@ -58,12 +59,19 @@
       (when route
         (link-for-route route {:id (:id hit)})))))
 
-(defn- with-links
+(defn- resolve-image
   [deps hit]
   (let [image-key (:image-key hit)
-        image (cond
-                (and image-key (:asset-url deps)) ((:asset-url deps) image-key)
-                (= :event (:type hit)) default-event-picture)]
+        asset-url (:asset-url deps)]
+    (case (:type hit)
+      :user (presentation-helpers/user-avatar-url asset-url image-key)
+      :event (or (when (and image-key asset-url) (asset-url image-key))
+                 default-event-picture)
+      (when (and image-key asset-url) (asset-url image-key)))))
+
+(defn- with-links
+  [deps hit]
+  (let [image (resolve-image deps hit)]
     (cond-> (assoc hit :href (hit-href (:link-for-route deps) hit))
       image (assoc :image image))))
 
