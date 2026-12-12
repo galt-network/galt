@@ -206,6 +206,11 @@ html.light header .text-text-muted {
   color: #475569;
 }
 
+/* Invalid fields keep the same red outline in light mode. */
+html.light .border-status-error {
+  border-color: #b91c1c;
+}
+
 @layer base {
   body {
     overscroll-behavior: none;
