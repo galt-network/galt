@@ -201,3 +201,12 @@
    (common-connections-switch model)
    (people-search model)
    (people-results model)])
+
+(defn people-fragment
+  "A standalone People tab plus panel, used as the non-Datastar response of the
+  People endpoint and as an easy mount point for Profile View."
+  [model]
+  [:div {:id "connections-people-component" :class ["space-y-4"]}
+   (people-tab model)
+   (people-section model)])
+

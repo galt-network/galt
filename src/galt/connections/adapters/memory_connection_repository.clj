@@ -138,12 +138,14 @@
   (list-people [_ {:keys [user-id viewer-id query offset limit common-only?]
                    :or {offset 0 limit 6}}]
     (let [query (normalize-query query)
+          viewer-mutual? (and viewer-id (not= viewer-id user-id))
           people (->> (accepted-connections @connections user-id)
                       (map (fn [connection]
                              (let [person-id (other-id user-id connection)
                                    person (get users-by-id person-id {:id person-id})]
                                (assoc person
-                                      :mutual? (boolean (mutual? @connections viewer-id person-id))))))
+                                      :mutual? (boolean (and viewer-mutual?
+                                                             (mutual? @connections viewer-id person-id)))))))
                       (filter #(matches-query? query %))
                       (filter #(or (not common-only?)
                                    (:mutual? %)))
@@ -153,13 +155,15 @@
       (mapv #(select-keys % [:id :name :handle :avatar :mutual?]) people)))
 
   (count-people [_ {:keys [user-id viewer-id query common-only?]}]
-    (let [query (normalize-query query)]
+    (let [query (normalize-query query)
+          viewer-mutual? (and viewer-id (not= viewer-id user-id))]
       (count (->> (accepted-connections @connections user-id)
                   (map (fn [connection]
                          (let [person-id (other-id user-id connection)
                                person (get users-by-id person-id {:id person-id})]
                            (assoc person
-                                  :mutual? (boolean (mutual? @connections viewer-id person-id))))))
+                                  :mutual? (boolean (and viewer-mutual?
+                                                         (mutual? @connections viewer-id person-id)))))))
                   (filter #(matches-query? query %))
                   (filter #(or (not common-only?)
                                (:mutual? %)))))))

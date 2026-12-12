@@ -75,6 +75,14 @@
    [galt.connect.adapters.db-search-repository :refer [new-db-search-repository]]
    [galt.connect.adapters.db-map-points-repository :refer [new-db-map-points-repository]]
    [galt.connect.domain.use-cases.map-points :refer [map-points-use-case]]
+   [galt.connections.adapters.db-connection-repository :refer [new-db-connection-repository]]
+   [galt.connections.domain.use-cases.accept :refer [accept-connection-use-case]]
+   [galt.connections.domain.use-cases.bulk :refer [accept-all-use-case deny-all-use-case]]
+   [galt.connections.domain.use-cases.connect :refer [connect-use-case]]
+   [galt.connections.domain.use-cases.deny :refer [deny-connection-use-case]]
+   [galt.connections.domain.use-cases.people :refer [people-use-case]]
+   [galt.connections.domain.use-cases.show-connection :refer [show-connection-use-case]]
+   [galt.connections.external.routes]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
@@ -193,6 +201,12 @@
      :user
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-user-repository (config :db-access)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :connection
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-connection-repository (config :db-access)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -411,6 +425,71 @@
            {:user-repo (ds/ref [:storage :user])
             :group-repo (ds/ref [:storage :group])
             :location-repo (ds/ref [:storage :location])}}
+
+     :request-connection-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial connect-use-case
+                      {:request-connection (partial galt.connections.domain.connection-repository/request-connection
+                                                    connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :accept-connection-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial accept-connection-use-case
+                      {:accept-connection (partial galt.connections.domain.connection-repository/accept-connection
+                                                   connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :deny-connection-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial deny-connection-use-case
+                      {:deny-connection (partial galt.connections.domain.connection-repository/deny-connection
+                                                 connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :accept-all-connections-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial accept-all-use-case
+                      {:accept-all-incoming (partial galt.connections.domain.connection-repository/accept-all-incoming
+                                                     connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :deny-all-connections-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial deny-all-use-case
+                      {:deny-all-incoming (partial galt.connections.domain.connection-repository/deny-all-incoming
+                                                   connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :list-people-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial people-use-case
+                      {:list-people (partial galt.connections.domain.connection-repository/list-people
+                                             connection-repo)
+                       :count-people (partial galt.connections.domain.connection-repository/count-people
+                                              connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
+
+     :show-connection-use-case
+     #::ds{:start
+           (fn [{{:keys [connection-repo]} ::ds/config}]
+             (partial show-connection-use-case
+                      {:find-connection (partial galt.connections.domain.connection-repository/find-connection
+                                                 connection-repo)}))
+           :config
+           {:connection-repo (ds/ref [:storage :connection])}}
 
      :search-users-use-case
      #::ds{:start
@@ -690,6 +769,7 @@
                :with-new-layout web-helpers/with-new-layout
                :group-repo (config :group-repo)
                :user-repo (config :user-repo)
+               :connection-repo (config :connection-repo)
                :location-repo (config :location-repo)
                :invitation-repo (config :invitation-repo)
                :post-repo (config :post-repo)
@@ -712,6 +792,7 @@
                :btcpay-webhook-secret (config :btcpay-webhook-secret)
                :gen-uuid clj-uuid/v7
                :clock (fn [] (java.time.LocalDateTime/now))
+               :find-user-by-id (partial ur/find-user-by-id (config :user-repo))
                :globo-mount-path (config :globo-mount-path)
                :globo (config :globo-sse)
                :live-connections (config :live-connections)
@@ -723,6 +804,7 @@
            :config
            {:group-repo (ds/ref [:storage :group])
             :user-repo (ds/ref [:storage :user])
+            :connection-repo (ds/ref [:storage :connection])
             :location-repo (ds/ref [:storage :location])
             :invitation-repo (ds/ref [:storage :invitation])
             :post-repo (ds/ref [:storage :post])
@@ -755,6 +837,12 @@
      #::ds{:start
            (fn [{:keys [::ds/config]}]
              (galt.users.external.routes/router (:route-deps config)))
+           :config
+           {:route-deps (ds/ref [:app :route-deps])}}
+     :connections/routes
+     #::ds{:start
+           (fn [{:keys [::ds/config]}]
+             (galt.connections.external.routes/router (:route-deps config)))
            :config
            {:route-deps (ds/ref [:app :route-deps])}}
      :groups/routes
@@ -827,6 +915,7 @@
      #::ds{:start
            (fn [{:keys [::ds/config]}]
              (let [users-router (get-in config [:users/routes])
+                   connections-router (get-in config [:connections/routes])
                    groups-router (get-in config [:groups/routes])
                    locations-router (get-in config [:locations/routes])
                    invitations-router (get-in config [:invitations/routes])
@@ -843,6 +932,7 @@
                    core-router (core.routes/router route-deps)
                    router (core.routes/merge-routers
                              users-router
+                             connections-router
                              groups-router
                              locations-router
                              invitations-router
@@ -861,6 +951,7 @@
            :config
            {:route-deps (ds/ref [:app :route-deps])
             :users/routes (ds/ref [:app :users/routes])
+            :connections/routes (ds/ref [:app :connections/routes])
             :groups/routes (ds/ref [:app :groups/routes])
             :locations/routes (ds/ref [:app :locations/routes])
             :invitations/routes (ds/ref [:app :invitations/routes])
