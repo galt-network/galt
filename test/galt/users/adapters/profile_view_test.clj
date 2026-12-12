@@ -10,6 +10,7 @@
    [galt.users.domain.use-cases.show-profile :as show-profile]
    [galt.users.domain.user-repository :as ur]
    [hiccup2.core :as h]
+   [java-time.api :as jt]
    [ring.mock.request :as mock]))
 
 (def alice #uuid "01900000-0000-7000-8000-000000000101")
@@ -49,6 +50,15 @@
    :common-only? false
    :exhausted? true})
 
+(defn- empty-requests
+  []
+  {:requests []
+   :total 0
+   :offset 0
+   :limit 3
+   :next-offset 0
+   :exhausted? true})
+
 (defn- deps
   [stores overrides]
   (let [users-repo (:users stores)
@@ -70,7 +80,8 @@
             :show-connection-use-case (partial show-connection/show-connection-use-case
                                                {:find-connection (fn [_ _] nil)})
             :list-people-use-case (fn [_] [:ok (empty-people) nil])
-            :list-user-groups-use-case (fn [_] [:ok (empty-groups) nil])}
+            :list-user-groups-use-case (fn [_] [:ok (empty-groups) nil])
+            :incoming-requests-use-case (fn [_] [:ok (empty-requests) nil])}
            overrides)))
 
 (defn- html
@@ -491,3 +502,86 @@
                          deps {:path-params {:id "nope"}}))))
     (is (= 404 (:status (users/show-profile-connections
                          deps {:path-params {:id (str alice)}}))))))
+
+(defn- pending-request-result
+  [requester-id]
+  {:requests [{:id requester-id
+               :name "Bob Brown"
+               :handle "bob"
+               :avatar nil
+               :requester-id requester-id
+               :created-at (jt/local-date-time 2026 12 10 12 0)}]
+   :total 4
+   :offset 0
+   :limit 3
+   :next-offset 1
+   :exhausted? true})
+
+(deftest the-own-profile-shows-the-pending-requests-queue-between-about-and-connections
+  (let [stores (support/stores)
+        user-id (support/seed-user stores false)
+        deps (deps stores
+                   {:show-profile-use-case
+                    (fn [_] [:ok {:user {:id user-id
+                                         :name "Ada Lovelace"
+                                         :handle "AdaLovelace"
+                                         :description "Sound money"}
+                                  :location nil}])
+                    :incoming-requests-use-case
+                    (fn [params]
+                      (is (= user-id (:addressee-id params)))
+                      [:ok (pending-request-result bob) nil])})
+        body (html (users/show-my-profile deps {:session {:user-id user-id}}))
+        about-index (str/index-of body ">About<")
+        requests-index (str/index-of body ">Connection requests<")
+        connections-index (str/index-of body ">Connections<")]
+    (is (str/includes? body ">Connection requests<"))
+    (is (re-find #"connection-requests-count[^>]*>4<" body))
+    (is (str/includes? body "Accept all"))
+    (is (str/includes? body "Deny all"))
+    (is (str/includes? body "Bob Brown"))
+    (is (str/includes? body "@bob"))
+    (is (str/includes? body "• "))
+    (is (str/includes? body "/assets/images/default-user-avatar.png"))
+    (is (< about-index requests-index connections-index)
+        "the queue mounts between About and Connections")))
+
+(deftest the-own-profile-hides-the-queue-when-there-are-no-pending-requests
+  (let [stores (support/stores)
+        user-id (support/seed-user stores false)
+        deps (deps stores
+                   {:show-profile-use-case
+                    (fn [_] [:ok {:user {:id user-id
+                                         :name "Ada Lovelace"
+                                         :handle "AdaLovelace"
+                                         :description "Sound money"}
+                                  :location nil}])})
+        body (html (users/show-my-profile deps {:session {:user-id user-id}}))]
+    (is (not (str/includes? body "Connection requests")))
+    (is (not (str/includes? body "connection-requests-section")))))
+
+(deftest other-profiles-and-anonymous-visitors-never-query-or-render-the-queue
+  (let [stores (support/stores)
+        viewer-id (support/seed-user stores false)
+        owner-id (support/seed-user stores false)
+        called (atom false)
+        deps (deps stores
+                   {:show-profile-use-case
+                    (fn [_] [:ok {:user {:id owner-id
+                                         :name "Bob Brown"
+                                         :handle "bob"}
+                                  :location nil}])
+                    :incoming-requests-use-case
+                    (fn [_]
+                      (reset! called true)
+                      [:ok (pending-request-result alice) nil])})]
+    (testing "another signed-in User"
+      (let [body (html (users/show-profile deps
+                                           {:path-params {:id (str owner-id)}
+                                            :session {:user-id viewer-id}}))]
+        (is (not (str/includes? body "Connection requests")))
+        (is (false? @called))))
+    (testing "an anonymous visitor"
+      (let [body (html (users/show-profile deps {:path-params {:id (str owner-id)}}))]
+        (is (not (str/includes? body "Connection requests")))
+        (is (false? @called))))))

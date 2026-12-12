@@ -4,7 +4,8 @@
    [galt.connections.domain.connection-repository :as repo]
    [galt.connections.domain.entities.connection :as connection]
    [galt.connections.domain.use-cases.people :as people-use-case]
-   [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]))
+   [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]
+   [galt.core.adapters.time-helpers :as th]))
 
 (defn- route-url
   [link-for-route route-name params fallback]
@@ -72,6 +73,70 @@
      :show-common? (boolean (and viewer-id (not= viewer-id owner-id)))
      :summary (people-summary {:total total :shown shown :exhausted? exhausted?})
      :tab-label (str "People (" (or total 0) ")")}))
+
+(defn- requests-summary
+  [{:keys [total shown exhausted?]}]
+  (cond
+    (zero? (or total 0)) "Showing all 0"
+    exhausted? (str "Showing all " total)
+    :else (str "Showing " shown " of " total " — scroll for more")))
+
+(defn connection-requests-view-model
+  "The own-Profile Connection requests queue. `:result` is the incoming
+  requests use case map with :requests, :total, :offset, :limit, :next-offset
+  and :exhausted?. The section is hidden on initial load when the queue is
+  empty unless `:force-visible?` is set for an in-place empty-state patch."
+  [{:keys [addressee-id result asset-url link-for-route force-visible? now]
+    :or {now (java.time.LocalDateTime/now)}}]
+  (let [{:keys [requests total offset limit next-offset exhausted?]
+         :or {offset 0 limit 3}} result
+        shown (+ offset (count requests))
+        exhausted? (if (some? exhausted?)
+                     exhausted?
+                     (>= (+ offset limit) (or total 0)))
+        requests (mapv (fn [{:keys [id name handle avatar requester-id created-at]}]
+                         (let [requester-id (or requester-id id)]
+                           {:id id
+                            :requester-id requester-id
+                            :name name
+                            :handle-label (when-not (str/blank? handle)
+                                            (str "@" handle))
+                            :href (route-url link-for-route :users/by-id
+                                             {:id id}
+                                             (str "/users/" id))
+                            :avatar-url (user-avatar-url asset-url avatar)
+                            :time-label (when-let [relative (th/relative-time-short created-at now)]
+                                          (str "• " relative))
+                            :accept-url (route-url
+                                         link-for-route :users.connections/request-accept
+                                         {:requester-id requester-id}
+                                         (str "/users/me/connection-requests/"
+                                              requester-id "/accept"))
+                            :decline-url (route-url
+                                          link-for-route :users.connections/request-decline
+                                          {:requester-id requester-id}
+                                          (str "/users/me/connection-requests/"
+                                               requester-id "/decline"))}))
+                       requests)
+        request-rows requests]
+    {:addressee-id addressee-id
+     :visible? (boolean (or force-visible? (pos? (or total 0))))
+     :total (or total 0)
+     :shown shown
+     :requests request-rows
+     :requests-url (route-url link-for-route :users.connections/requests
+                              {}
+                              "/users/me/connection-requests")
+     :accept-all-url (route-url link-for-route :users.connections/accept-all
+                                {}
+                                "/users/me/connection-requests/accept-all")
+     :deny-all-url (route-url link-for-route :users.connections/deny-all
+                              {}
+                              "/users/me/connection-requests/deny-all")
+     :next-offset next-offset
+     :exhausted? exhausted?
+     :empty? (zero? (or total 0))
+     :summary (requests-summary {:total total :shown shown :exhausted? exhausted?})}))
 
 (defn profile-connections-view-model
   "Convenience model for mounting the Connection banner and People tab on a

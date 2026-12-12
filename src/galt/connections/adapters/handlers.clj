@@ -1,12 +1,14 @@
 (ns galt.connections.adapters.handlers
   (:require
    [galt.connections.adapters.presentation :as presentation]
+   [galt.connections.adapters.presentation.connection-requests :as requests-presentation]
    [galt.connections.adapters.view-models :as view-models]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [starfederation.datastar.clojure.api :as d*]))
 
 (def ^:private people-limit 6)
+(def ^:private requests-limit 3)
 
 (defn- ->long
   [value]
@@ -181,12 +183,13 @@
 
 (defn- refresh-people!
   [send! deps req owner-id viewer-id]
-  (when-let [model (people-model deps {:owner-id owner-id
-                                       :viewer-id viewer-id
-                                       :query (people-query req)
-                                       :offset 0
-                                       :common-only? (people-common-only? req)})]
-    (send-people-patch! send! model "inner")))
+  (when (:list-people-use-case deps)
+    (when-let [model (people-model deps {:owner-id owner-id
+                                         :viewer-id viewer-id
+                                         :query (people-query req)
+                                         :offset 0
+                                         :common-only? (people-common-only? req)})]
+      (send-people-patch! send! model "inner"))))
 
 (defn- send-banner!
   [send! model]
@@ -252,14 +255,110 @@
                                             :state :none))
             (failure req (:error errors))))))))
 
+(defn- requests-offset
+  [req]
+  (or (->long (request-signal req :connectionRequestsOffset
+                              :connection-requests-offset :offset))
+      (->long (get-in req [:query-params "offset"]))
+      0))
+
+(defn- incoming-requests-model
+  [deps addressee-id offset force-visible?]
+  (when-let [use-case (:incoming-requests-use-case deps)]
+    (let [[status result] (use-case {:addressee-id addressee-id
+                                     :offset offset
+                                     :limit requests-limit})]
+      (when (= :ok status)
+        (view-models/connection-requests-view-model
+         {:addressee-id addressee-id
+          :result result
+          :asset-url (:asset-url deps)
+          :link-for-route (:link-for-route deps)
+          :force-visible? force-visible?})))))
+
+(defn- send-requests-patch!
+  [send! model patch-mode]
+  (if (= "append" patch-mode)
+    (do
+      (send! :html (map requests-presentation/request-row (:requests model))
+             {:selector "#connection-requests-list" :patch-mode "append"})
+      (send! :html (:summary model)
+             {:selector "#connection-requests-summary" :patch-mode "inner"})
+      (send! :signals {:connectionRequestsOffset (:next-offset model)
+                       :connectionRequestsExhausted (:exhausted? model)}))
+    (when model
+      (send! :html (requests-presentation/section model)
+             {:selector "#connection-requests-section" :patch-mode "outer"})
+      (send! :signals {:connectionRequestsOffset (:next-offset model)
+                       :connectionRequestsExhausted (:exhausted? model)}))))
+
+(defn show-connection-requests
+  "The own-Profile Connection requests queue. Datastar append requests add the
+  next page; other requests return the card fragment."
+  [deps req]
+  (let [viewer-id (get-in req [:session :user-id])]
+    (if (nil? viewer-id)
+      (failure req :unauthenticated)
+      (let [mode (patch-mode req)
+            offset (if (= "append" mode) (requests-offset req) 0)
+            model (incoming-requests-model deps viewer-id offset true)]
+        (if (d*/datastar-request? req)
+          (with-sse req
+            (fn [send!]
+              (send-requests-patch! send! model mode)))
+          {:status 200
+           :headers {"content-type" "text/html; charset=utf-8"}
+           :body (or (requests-presentation/section model)
+                     [:div {:id "connection-requests-section"}])})))))
+
+(defn- request-action
+  [deps req use-case-key refresh-people?]
+  (let [viewer-id (get-in req [:session :user-id])
+        requester-id (parse-uuid (str (get-in req [:path-params :requester-id])))]
+    (cond
+      (nil? viewer-id)
+      (failure req :unauthenticated)
+
+      (nil? requester-id)
+      (failure req :bad-request)
+
+      :else
+      (let [[status _result errors] ((get deps use-case-key)
+                                     {:viewer-id viewer-id
+                                      :requester-id requester-id})]
+        (if (= :ok status)
+          (if (d*/datastar-request? req)
+            (with-sse req
+              (fn [send!]
+                (when-let [model (incoming-requests-model deps viewer-id 0 true)]
+                  (send! :html (requests-presentation/section model)
+                         {:selector "#connection-requests-section"
+                          :patch-mode "outer"}))
+                (when refresh-people?
+                  (refresh-people! send! deps req viewer-id viewer-id))))
+            {:status 303
+             :headers {"Location" (my-profile-url deps)}})
+          (failure req (:error errors)))))))
+
+(defn accept-connection-request
+  [deps req]
+  (request-action deps req :accept-connection-use-case true))
+
+(defn decline-connection-request
+  [deps req]
+  (request-action deps req :deny-connection-use-case false))
+
 (defn- bulk-success
   [deps req viewer-id refresh-people?]
   (if (d*/datastar-request? req)
     (with-sse req
       (fn [send!]
+        (when-let [model (incoming-requests-model deps viewer-id 0 true)]
+          (send! :html (requests-presentation/section model)
+                 {:selector "#connection-requests-section"
+                  :patch-mode "outer"}))
         (when refresh-people?
-          (refresh-people! send! deps req viewer-id viewer-id))
-        (send! :signals {:connectionRequestsCount 0})))
+          (refresh-people! send! deps req viewer-id viewer-id))))
     {:status 303
      :headers {"Location" (my-profile-url deps)}}))
 

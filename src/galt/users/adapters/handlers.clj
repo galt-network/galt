@@ -128,6 +128,15 @@
       (when (= :ok status)
         (:connection result)))))
 
+(defn- incoming-requests-result
+  [deps addressee-id]
+  (when-let [use-case (:incoming-requests-use-case deps)]
+    (let [[status result] (use-case {:addressee-id addressee-id
+                                     :offset 0
+                                     :limit 3})]
+      (when (= :ok status)
+        result))))
+
 (defn- profile-page
   [{:keys [render layout show-profile-use-case] :as deps} req owner-id]
   (let [viewer-id (get-in req [:session :user-id])
@@ -160,6 +169,8 @@
                                      :query query
                                      :offset 0
                                      :common-only? false})
+                    :requests-result (when is-owner?
+                                       (incoming-requests-result deps owner-id))
                     :asset-url (:asset-url deps)
                     :link-for-route (:link-for-route deps)
                     :directory-url directory-url

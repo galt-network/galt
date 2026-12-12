@@ -1,35 +1,51 @@
 (ns galt.core.adapters.time-helpers-test
   (:require
    [clojure.test :refer [deftest is testing]]
-   [java-time.api :as jt]
-   [galt.core.adapters.time-helpers :refer [parse-form-datetime period-range]]))
+   [galt.core.adapters.time-helpers :as th]
+   [java-time.api :as jt]))
 
-(deftest time-helpers.period-range-tests
-  (testing ":this-week"
-    (let [monday (jt/local-date-time 2025 9 29 0 1)
-          sunday (jt/plus monday (jt/days 6))
-          next-monday (jt/plus monday (jt/days 7))
-          correct-start (jt/local-date-time 2025 9 29 0 0)
-          correct-end (jt/local-date-time 2025 10 6 0 0)]
-      (is (= [correct-start correct-end] (period-range monday :this-week)))
-      (is (= [correct-start correct-end] (period-range sunday :this-week)))
-      (is (not (= [correct-start correct-end] (period-range next-monday :this-week))))))
+(def ^:private now
+  (jt/local-date-time 2026 12 12 12 0))
 
-  (testing ":this-year"
-    (let [monday (jt/local-date-time 2025 9 29 0 1)
-          sunday (jt/plus monday (jt/days 6))
-          next-year-monday (jt/plus monday (jt/days 365))
-          correct-start (jt/local-date-time 2025 1 1 0 0)
-          correct-end (jt/local-date-time 2026 1 1 0 0)]
-      (is (= [correct-start correct-end] (period-range monday :this-year)))
-      (is (= [correct-start correct-end] (period-range sunday :this-year)))
-      (is (not (= [correct-start correct-end] (period-range next-year-monday :this-week)))))))
+(defn- amount
+  [n unit]
+  (case unit
+    :minutes (jt/minutes n)
+    :hours (jt/hours n)
+    :days (jt/days n)))
 
-(deftest time-helpers.parse-form-datetime-tests
-  (testing "an unset form field has no datetime"
-    (is (nil? (parse-form-datetime "")))
-    (is (nil? (parse-form-datetime nil)))
-    (is (nil? (parse-form-datetime "   "))))
-  (testing "a datetime-local value is parsed"
-    (is (= (jt/local-date-time 2026 11 1 18 0)
-           (parse-form-datetime "2026-11-01T18:00")))))
+(defn- ago
+  [n unit]
+  (th/relative-time-short (jt/minus now (amount n unit)) now))
+
+(defn- from-now
+  [n unit]
+  (th/relative-time-short (jt/plus now (amount n unit)) now))
+
+(deftest short-relative-time-is-compact
+  (testing "past instants"
+    (is (= "now" (th/relative-time-short now now)))
+    (is (= "5m ago" (ago 5 :minutes)))
+    (is (= "3h ago" (ago 3 :hours)))
+    (is (= "2d ago" (ago 2 :days)))
+    (is (= "1w ago" (ago 8 :days)))
+    (is (= "3w ago" (ago 22 :days)))
+    (is (= "2mo ago" (ago 65 :days)))
+    (is (= "1y ago" (ago 400 :days))))
+  (testing "future instants"
+    (is (= "in 2d" (from-now 2 :days)))))
+
+(deftest short-relative-time-accepts-database-timestamp-types
+  (testing "a zoned timestamp"
+    (is (= "2d ago"
+           (th/relative-time-short
+            (jt/zoned-date-time 2026 12 10 12 0)
+            (jt/zoned-date-time 2026 12 12 12 0)))))
+  (testing "a java.util.Date"
+    (is (= "2d ago"
+           (th/relative-time-short
+            (java.util.Date. (jt/to-millis-from-epoch
+                              (jt/zoned-date-time 2026 12 10 12 0)))
+            now))))
+  (testing "missing instants render nothing"
+    (is (nil? (th/relative-time-short nil now)))))

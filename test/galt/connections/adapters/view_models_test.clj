@@ -1,7 +1,8 @@
 (ns galt.connections.adapters.view-models-test
   (:require
    [clojure.test :refer [deftest is testing]]
-   [galt.connections.adapters.view-models :as view-models]))
+   [galt.connections.adapters.view-models :as view-models]
+   [java-time.api :as jt]))
 
 (def alice #uuid "01900000-0000-7000-8000-000000000101")
 (def bob #uuid "01900000-0000-7000-8000-000000000102")
@@ -13,6 +14,13 @@
     :users.connections/connect (str "/users/" (:id params) "/connect")
     :users.connections/accept (str "/users/" (:id params) "/connection/accept")
     :users.connections/people (str "/users/" (:id params) "/connections/people")
+    :users.connections/requests "/users/me/connection-requests"
+    :users.connections/request-accept
+    (str "/users/me/connection-requests/" (:requester-id params) "/accept")
+    :users.connections/request-decline
+    (str "/users/me/connection-requests/" (:requester-id params) "/decline")
+    :users.connections/accept-all "/users/me/connection-requests/accept-all"
+    :users.connections/deny-all "/users/me/connection-requests/deny-all"
     :users/by-id (str "/users/" (:id params))
     "/fallback"))
 
@@ -93,3 +101,61 @@
                                 {:owner-id alice :viewer-id alice :result result}))))
     (is (false? (:show-common? (view-models/people-view-model
                                 {:owner-id alice :viewer-id nil :result result}))))))
+
+(defn- requests-result
+  [overrides]
+  (merge {:requests [{:id carol
+                      :name "Carol Clark"
+                      :handle "carol"
+                      :avatar nil
+                      :requester-id carol
+                      :created-at (jt/local-date-time 2026 12 10 12 0)}]
+          :total 5
+          :offset 0
+          :limit 3
+          :next-offset 3
+          :exhausted? false}
+         overrides))
+
+(deftest the-requests-model-builds-rows-badge-and-bulk-targets
+  (let [model (view-models/connection-requests-view-model
+               {:addressee-id bob
+                :result (requests-result nil)
+                :asset-url (fn [key] (str "/files/" key))
+                :link-for-route link-for-route
+                :now (jt/local-date-time 2026 12 12 12 0)})]
+    (is (= 5 (:total model)))
+    (is (= 3 (:next-offset model)))
+    (is (false? (:exhausted? model)))
+    (is (true? (:visible? model)))
+    (is (false? (:empty? model)))
+    (is (= "Showing 1 of 5 — scroll for more" (:summary model)))
+    (is (= "/users/me/connection-requests" (:requests-url model)))
+    (is (= "/users/me/connection-requests/accept-all" (:accept-all-url model)))
+    (is (= "/users/me/connection-requests/deny-all" (:deny-all-url model)))
+    (testing "the requester row"
+      (is (= "Carol Clark" (get-in model [:requests 0 :name])))
+      (is (= "@carol" (get-in model [:requests 0 :handle-label])))
+      (is (= "/users/01900000-0000-7000-8000-000000000103"
+             (get-in model [:requests 0 :href])))
+      (is (= "/assets/images/default-user-avatar.png"
+             (get-in model [:requests 0 :avatar-url])))
+      (is (= "• 2d ago" (get-in model [:requests 0 :time-label])))
+      (is (= (str "/users/me/connection-requests/" carol "/accept")
+             (get-in model [:requests 0 :accept-url])))
+      (is (= (str "/users/me/connection-requests/" carol "/decline")
+             (get-in model [:requests 0 :decline-url]))))))
+
+(deftest the-requests-model-hides-an-empty-queue-unless-forced
+  (let [empty-result (requests-result {:requests [] :total 0 :offset 0
+                                       :next-offset 0 :exhausted? true})
+        hidden (view-models/connection-requests-view-model
+                {:addressee-id bob :result empty-result
+                 :link-for-route link-for-route})
+        forced (view-models/connection-requests-view-model
+                {:addressee-id bob :result empty-result
+                 :link-for-route link-for-route :force-visible? true})]
+    (is (false? (:visible? hidden)))
+    (is (true? (:visible? forced)))
+    (is (true? (:empty? forced)))
+    (is (= "Showing all 0" (:summary forced)))))

@@ -110,7 +110,8 @@
   "The whole Profile View model: Identity Banner, About description and the
   viewer-dependent Connections card."
   [{:keys [user location viewer-id connection active-tab people-result groups-result
-           asset-url link-for-route edit-href create-group-url directory-url]}]
+           requests-result asset-url link-for-route edit-href create-group-url
+           directory-url]}]
   (let [owner-id (:id user)
         directory-url (or directory-url (str "/users/" owner-id "/connections"))]
     {:user {:id owner-id
@@ -128,6 +129,12 @@
                :connection connection
                :link-for-route link-for-route})
      :description (:description user)
+     :connection-requests (when requests-result
+                            (connection-view-models/connection-requests-view-model
+                             {:addressee-id owner-id
+                              :result requests-result
+                              :asset-url asset-url
+                              :link-for-route link-for-route}))
      :connections (assoc (connections-view-model
                           {:owner-id owner-id
                            :viewer-id viewer-id

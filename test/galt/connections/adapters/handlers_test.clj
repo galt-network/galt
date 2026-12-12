@@ -11,6 +11,7 @@
    [galt.connections.domain.use-cases.connect :as connect]
    [galt.connections.domain.use-cases.deny :as deny]
    [galt.connections.domain.use-cases.people :as people]
+   [galt.connections.domain.use-cases.requests :as requests]
    [galt.core.adapters.sse-helpers :as sse]
    [hiccup2.core :as h]
    [ring.mock.request :as mock]))
@@ -41,6 +42,14 @@
     :users.connections/accept (str "/users/" (:id params) "/connection/accept")
     :users.connections/deny (str "/users/" (:id params) "/connection/deny")
     :users.connections/people (str "/users/" (:id params) "/connections/people")
+    :users.connections/requests "/users/me/connection-requests"
+    :users.connections/request-accept
+    (str "/users/me/connection-requests/" (:requester-id params) "/accept")
+    :users.connections/request-decline
+    (str "/users/me/connection-requests/" (:requester-id params) "/decline")
+    :users.connections/accept-all "/users/me/connection-requests/accept-all"
+    :users.connections/deny-all "/users/me/connection-requests/deny-all"
+    :users/me "/users/me"
     :users/by-id (str "/users/" (:id params))
     "/fallback"))
 
@@ -69,6 +78,10 @@
    (partial people/people-use-case
             {:list-people (partial repo/list-people repository)
              :count-people (partial repo/count-people repository)})
+   :incoming-requests-use-case
+   (partial requests/incoming-requests-use-case
+            {:list-incoming-requests (partial repo/list-incoming-requests repository)
+             :count-incoming-requests (partial repo/count-incoming-requests repository)})
    :find-user-by-id (fn [id] (get users id))
    :asset-url (fn [key] (str "/files/" key))
    :link-for-route link-for-route})
@@ -373,3 +386,180 @@
     (is (= 303 (:status response)))
     (is (= (str "/users/" bob) (get-in response [:headers "Location"])))
     (is (= :pending (:status (repo/find-connection repository alice bob))))))
+
+(defn- requests-request
+  ([session] (requests-request {} "inner" session))
+  ([signals patch-mode session]
+   (-> (mock/request :get "/users/me/connection-requests")
+       (mock/header "datastar-request" "true")
+       (assoc :session session
+              :query-params {"datastar" (charred/write-json-str signals)
+                             "patch-mode" patch-mode}))))
+
+(defn- request-action-request
+  [action requester-id session]
+  (-> (mock/request :post (str "/users/me/connection-requests/" requester-id "/" action))
+      (mock/header "datastar-request" "true")
+      (assoc :session session
+             :path-params {:requester-id (str requester-id)})))
+
+(defn- plain-action-request
+  [action requester-id session]
+  (assoc (mock/request :post (str "/users/me/connection-requests/" requester-id "/" action))
+         :session session
+         :path-params {:requester-id (str requester-id)}))
+
+(defn- plain-requests-request
+  [session]
+  (assoc (mock/request :get "/users/me/connection-requests") :session session))
+
+(defn- seed-pending!
+  [repository requester-id addressee-id]
+  (repo/request-connection repository requester-id addressee-id))
+
+(deftest the-requests-page-renders-the-queue-with-links-and-bulk-actions
+  (let [repository (repository)]
+    (seed-pending! repository alice bob)
+    (seed-pending! repository carol bob)
+    (let [response (handlers/show-connection-requests (deps repository)
+                                                      (plain-requests-request {:user-id bob}))
+          body (str (h/html (:body response)))]
+      (is (= 200 (:status response)))
+      (is (str/includes? body "Connection requests"))
+      (is (re-find #"connection-requests-count[^>]*>2<" body))
+      (is (str/includes? body "Accept all"))
+      (is (str/includes? body "Deny all"))
+      (is (str/includes? body "Alice Adams"))
+      (is (str/includes? body "@alice"))
+      (is (str/includes? body (str "/users/" alice)))
+      (is (str/includes? body "/assets/images/default-user-avatar.png"))
+      (is (str/includes? body (str "/users/me/connection-requests/" alice "/accept")))
+      (is (str/includes? body (str "/users/me/connection-requests/" alice "/decline")))
+      (is (not (str/includes? body "text-pretty"))))))
+
+(deftest incoming-request-pages-append-three-at-a-time
+  (let [repository (repository)
+        _ (doseq [requester [alice carol dave eve frank]]
+            (seed-pending! repository requester bob))
+        first-page (with-redefs [sse/with-sse capture-sse]
+                     (handlers/show-connection-requests
+                      (deps repository)
+                      (requests-request {:user-id bob})))
+        section (patch-html first-page "#connection-requests-section")]
+    (is (= 3 (count (re-seq #"connection-request-0" section))))
+    (is (str/includes? section "Showing 3 of 5 — scroll for more"))
+    (is (= 3 (:connectionRequestsOffset (sent-signals first-page))))
+    (is (false? (:connectionRequestsExhausted (sent-signals first-page))))
+    (let [second-page (with-redefs [sse/with-sse capture-sse]
+                        (handlers/show-connection-requests
+                         (deps repository)
+                         (requests-request {"connectionRequestsOffset" 3}
+                                           "append" {:user-id bob})))]
+      (is (str/includes? (patch-html second-page "#connection-requests-list")
+                         "Eve Evans"))
+      (is (str/includes? (patch-html second-page "#connection-requests-list")
+                         "Frank Foster"))
+      (is (not (str/includes? (patch-html second-page "#connection-requests-list")
+                              "Alice Adams")))
+      (is (= "Showing all 5" (patch-html second-page "#connection-requests-summary")))
+      (is (= 5 (:connectionRequestsOffset (sent-signals second-page))))
+      (is (true? (:connectionRequestsExhausted (sent-signals second-page)))))))
+
+(deftest accepting-a-request-removes-the-row-and-refreshes-people
+  (let [repository (repository)]
+    (seed-pending! repository alice bob)
+    (let [response (with-redefs [sse/with-sse capture-sse]
+                     (handlers/accept-connection-request
+                      (deps repository)
+                      (request-action-request "accept" alice {:user-id bob})))]
+      (is (= 200 (:status response)))
+      (is (= :accepted (:status (repo/find-connection repository alice bob))))
+      (let [section (patch-html response "#connection-requests-section")]
+        (is (re-find #"connection-requests-count[^>]*>0<" section))
+        (is (str/includes? section "No pending connection requests."))
+        (is (not (str/includes? section "Alice Adams")))
+        (is (re-find #"<div class=\"hidden\" id=\"connection-requests-bulk-actions\"" section)))
+      (is (= 1 (patch-count response)))
+      (is (str/includes? (patch-html response "#connections-people-results")
+                         "Alice Adams")))))
+
+(deftest declining-a-request-deletes-it-and-allows-a-new-request-later
+  (let [repository (repository)]
+    (seed-pending! repository alice bob)
+    (let [response (with-redefs [sse/with-sse capture-sse]
+                     (handlers/decline-connection-request
+                      (deps repository)
+                      (request-action-request "decline" alice {:user-id bob})))]
+      (is (= 200 (:status response)))
+      (is (nil? (repo/find-connection repository alice bob)))
+      (is (str/includes? (patch-html response "#connection-requests-section")
+                         "No pending connection requests."))
+      (is (nil? (patch-html response "#connections-people-results")))
+      (is (= :pending (:status (repo/request-connection repository alice bob)))))))
+
+(deftest bulk-actions-patch-the-queue-and-refresh-people-on-accept
+  (let [repository (repository)]
+    (seed-pending! repository alice bob)
+    (seed-pending! repository carol bob)
+    (let [accepted (with-redefs [sse/with-sse capture-sse]
+                     (handlers/accept-all-connection-requests
+                      (deps repository)
+                      (requests-request {:user-id bob})))]
+      (is (str/includes? (patch-html accepted "#connection-requests-section")
+                         "No pending connection requests."))
+      (is (= 2 (patch-count accepted)))
+      (is (str/includes? (patch-html accepted "#connections-people-results")
+                         "Alice Adams"))
+      (is (str/includes? (patch-html accepted "#connections-people-results")
+                         "Carol Clark")))
+    (seed-pending! repository dave bob)
+    (let [denied (with-redefs [sse/with-sse capture-sse]
+                   (handlers/deny-all-connection-requests
+                    (deps repository)
+                    (requests-request {:user-id bob})))]
+      (is (nil? (repo/find-connection repository dave bob)))
+      (is (str/includes? (patch-html denied "#connection-requests-section")
+                         "No pending connection requests."))
+      (is (nil? (patch-html denied "#connections-people-results"))))))
+
+(deftest request-actions-reject-anonymous-self-and-other-addressees
+  (let [repository (repository)]
+    (seed-pending! repository alice bob)
+    (testing "anonymous visitors"
+      (is (= 401 (:status (handlers/accept-connection-request
+                           (deps repository)
+                           (-> (mock/request :post "/users/me/connection-requests/x/accept")
+                               (assoc :session {}
+                                      :path-params {:requester-id (str alice)}))))))
+      (is (= 401 (:status (handlers/show-connection-requests
+                           (deps repository)
+                           (mock/request :get "/users/me/connection-requests"))))))
+    (testing "a different addressee"
+      (is (= 403 (:status (handlers/accept-connection-request
+                           (deps repository)
+                           (plain-action-request "accept" alice {:user-id carol})))))
+      (is (= 403 (:status (handlers/decline-connection-request
+                           (deps repository)
+                           (plain-action-request "decline" alice {:user-id carol}))))))
+    (testing "the requester cannot accept their own request"
+      (is (= 403 (:status (handlers/accept-connection-request
+                           (deps repository)
+                           (plain-action-request "accept" bob {:user-id bob}))))))
+    (testing "a malformed requester id is a bad request"
+      (is (= 400 (:status (handlers/accept-connection-request
+                           (deps repository)
+                           (-> (mock/request :post "/users/me/connection-requests/nope/accept")
+                               (assoc :session {:user-id bob}
+                                      :path-params {:requester-id "nope"})))))))
+    (is (= :pending (:status (repo/find-connection repository alice bob))))))
+
+(deftest request-actions-redirect-browsers-without-datastar
+  (let [repository (repository)]
+    (seed-pending! repository alice bob)
+    (let [response (handlers/decline-connection-request
+                    (deps repository)
+                    (-> (mock/request :post "/users/me/connection-requests/x/decline")
+                        (assoc :session {:user-id bob}
+                               :path-params {:requester-id (str alice)})))]
+      (is (= 303 (:status response)))
+      (is (= "/users/me" (get-in response [:headers "Location"]))))))
