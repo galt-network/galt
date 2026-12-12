@@ -5,7 +5,14 @@
 (defn edit-group-use-case
   [{:keys [find-group-by-id find-membership-by-user]}
    {:keys [group-id editor-id]}]
-  (let [membership (find-membership-by-user group-id editor-id)]
-    (if (allowed-action? membership :edit)
-      [:ok (find-group-by-id group-id)]
+  (let [group (find-group-by-id group-id)
+        membership (find-membership-by-user group-id editor-id)]
+    (cond
+      (nil? (:id group))
+      [:error {:message "Group not found"}]
+
+      (allowed-action? membership :edit)
+      [:ok group]
+
+      :else
       [:error {:message "User is not allowed to edit this group"}])))

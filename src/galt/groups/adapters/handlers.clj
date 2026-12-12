@@ -1,19 +1,20 @@
 (ns galt.groups.adapters.handlers
   (:require
-    [clojure.string :as str]
-    [galt.core.adapters.number-helpers :refer [->int]]
-    [galt.core.adapters.presentation-helpers :as presentation-helpers]
-    [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
+   [clojure.string :as str]
+   [galt.core.adapters.presentation-helpers :as presentation-helpers]
+   [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
    [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
-   [galt.core.views.datastar-helpers :refer [d*-backend-action]]
    [galt.groups.adapters.presentation :as group-presentation]
+   [galt.groups.adapters.presentation.group-form :as presentation.group-form]
    [galt.groups.adapters.presentation.group-view :as presentation.group-view]
    [galt.groups.adapters.presentation.list-groups :as presentation.list-groups]
-   [galt.groups.adapters.views :as views]
+   [galt.groups.domain.entities.group :as group]
    [galt.groups.domain.entities.group-membership :as group-membership]
+   [galt.groups.domain.group-repository :as gr]
    [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
+   [galt.locations.domain.resolve-location :as resolve-location]
    [ring.util.http-status :as http-status]
    [starfederation.datastar.clojure.api :as d*]))
 
@@ -27,87 +28,227 @@
    [:script {:src "https://unpkg.com/leaflet@2.0.0-alpha.1/dist/leaflet-global.js"}]
    (scittle-tag "geocoding-map.cljs")])
 
+(defn- safe-parse-uuid
+  [value]
+  (cond
+    (uuid? value) value
+    (and (string? value) (not (str/blank? value)))
+    (try
+      (parse-uuid (str/trim value))
+      (catch Exception _ nil))
+    :else nil))
+
+(defn- sorted-countries
+  [location-repo]
+  (if location-repo
+    (sort-by :name (lr/all-countries location-repo))
+    []))
+
+(defn- avatar-value
+  [asset-url avatar]
+  (when-not (str/blank? avatar)
+    (or (when asset-url (asset-url avatar)) avatar)))
+
+(defn- location-values
+  [location]
+  {:country-code (or (:country-code location) "")
+   :city-id (if (:city-id location) (str (:city-id location)) "")
+   :location-name (or (:name location) "")
+   :latitude (if (number? (:latitude location)) (str (:latitude location)) "")
+   :longitude (if (number? (:longitude location)) (str (:longitude location)) "")})
+
+(defn- blank-form-values
+  []
+  (assoc (location-values nil)
+         :name ""
+         :description ""
+         :avatar-value ""))
+
+(defn- group-form-values
+  [{:keys [asset-url]} group location]
+  (assoc (location-values location)
+         :name (or (:name group) "")
+         :description (or (:description group) "")
+         :avatar-value (avatar-value asset-url (:avatar group))))
+
+(def ^:private location-param-keys
+  [:country-code :city-id :location-name :latitude :longitude])
+
+(defn- submitted-location-values
+  [params fallback]
+  (reduce (fn [values k]
+            (if (contains? params k)
+              (assoc values k (or (get params k) ""))
+              values))
+          fallback
+          location-param-keys))
+
+(defn- parse-group-params
+  [params fallback-location]
+  (let [uploaded (some-> (:uploaded-url params) str/trim)]
+    {:values (assoc (submitted-location-values params fallback-location)
+                    :name (or (:group-name params) "")
+                    :description (or (:group-description params) "")
+                    :avatar-value (or uploaded ""))
+     :uploaded uploaded}))
+
+(defn- error-field
+  [message]
+  (cond
+    (= message group/name-length-error) :name
+    (= message group/duplicate-name-error) :name
+    (= message group/description-type-error) :description
+    :else :form))
+
+(defn- errors-by-field
+  [messages]
+  (reduce (fn [errors message]
+            (update errors (error-field message) (fnil conj []) message))
+          {}
+          messages))
+
+(defn- result-errors
+  [result]
+  (errors-by-field (or (seq (:errors result)) [(:message result)])))
+
+(defn- error-page
+  [{:keys [layout render link-for-route]} status title message]
+  {:status status
+   :body (-> {:page-title title
+              :content [:div {:class ["max-w-xl" "mx-auto" "py-16" "text-center"]}
+                        [:div {:class ["rounded-xl" "bg-surface-container-low" "border"
+                                       "border-border" "p-8" "space-y-4"]}
+                         [:h1 {:class ["font-headline" "text-headline-md" "text-text-primary"]}
+                          title]
+                         [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]}
+                          message]
+                         [:div {:class ["pt-2"]}
+                          [:a {:href (or (when link-for-route (link-for-route :connect))
+                                         "/connect")
+                               :class ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
+                                       "rounded-lg" "bg-surface-container-high"
+                                       "hover:bg-surface-container-highest" "border"
+                                       "border-border" "font-label" "text-label-sm"
+                                       "uppercase" "tracking-wider" "text-text-primary"
+                                       "transition-colors"]}
+                           "Back to Connect"]]]]}
+             layout
+             render)})
+
+(defn- render-group-form
+  [{:keys [layout render]} status model]
+  {:status status
+   :body (-> {:page-title (:page-title model)
+              :document-title (str (:page-title model) " — GALT")
+              :content (presentation.group-form/present model)
+              :head-tags (location-picker/head-tags)}
+             layout
+             render)})
+
+(defn- create-form-model
+  [{:keys [link-for-route location-repo asset-url]} values errors]
+  {:mode :create
+   :page-title "Create Group"
+   :back-href (or (when link-for-route (link-for-route :connect)) "/connect")
+   :back-label "Back to Connect"
+   :action-url (or (when link-for-route (link-for-route :groups/new)) "/groups/new")
+   :http-method "POST"
+   :submit-label "Create Group"
+   :values values
+   :avatar-url (group-presentation/group-avatar-url asset-url (:avatar-value values))
+   :countries (sorted-countries location-repo)
+   :errors errors})
+
+(defn- edit-form-model
+  [{:keys [link-for-route location-repo asset-url]} group values errors]
+  (let [group-url (or (when link-for-route
+                        (link-for-route :groups/by-id {:id (:id group)}))
+                      (str "/groups/" (:id group)))]
+    {:mode :edit
+     :page-title "Edit Group"
+     :back-href group-url
+     :back-label "Back to Group"
+     :action-url (or (when link-for-route
+                       (link-for-route :groups/edit-group {:id (:id group)}))
+                     (str group-url "/edit"))
+     :http-method "PUT"
+     :submit-label "Edit Group"
+     :values values
+     :avatar-url (group-presentation/group-avatar-url asset-url (:avatar-value values))
+     :countries (sorted-countries location-repo)
+     :errors errors}))
+
 (defn new-group
-  [{:keys [render layout location-repo content new-group-use-case link-for-route]} req]
-  (let [countries (lr/all-countries location-repo) ; TODO move this to locations UI & handler
-        model {:form {:action-name "Create"
-                      :action-method :post
-                      :action-target (link-for-route :groups)}
-               :countries countries
-               :group {}}
-        [status result] (new-group-use-case {:user-id (get-in req [:session :user-id])})]
-    (case status
-      :ok {:status 200 :body (render (layout {:content (views/new-group model)
-                                              :head-tags head-tags-for-maps}))}
-      :error {:status 403 :body (-> (views/error-messages [result]) content layout render)})))
-
-(defn- ->double
-  [s]
-  (when-not (str/blank? s) (parse-double s)))
-
-(defn- location-params
-  [params]
-  (let [city-name (:location-name params)]
-    {:latitude (->double (:latitude params))
-     :longitude (->double (:longitude params))
-     :name (if (str/blank? city-name) (:country-code params) city-name)
-     :country-code (:country-code params)
-     :city-id (->int (:city-id params))}))
+  [deps _req]
+  (render-group-form deps http-status/ok
+                     (create-form-model deps (blank-form-values) {})))
 
 ; TODO add spec for deps (to have repo key with correct type)
 (defn create-group
-  [{:keys [render layout content add-group-use-case asset-key] :as deps} req]
+  [{:keys [add-group-use-case asset-key location-repo] :as deps} req]
   (let [params (get req :params)
+        {:keys [values uploaded]} (parse-group-params params (blank-form-values))
         group-creation {:founder-id (get-in req [:session :user-id])
-                        :name (:group-name params)
-                        :avatar (asset-key (:uploaded-url params))
-                        :description (:group-description params)
-                        :location (location-params params)}
+                        :name (:name values)
+                        :avatar (when-not (str/blank? uploaded) (asset-key uploaded))
+                        :description (:description values)
+                        :location (resolve-location/resolve-location location-repo params)}
         [status group errors] (add-group-use-case group-creation)]
-    (case status
-      :ok {:status 303 :headers {"Location" ((:link-for-route deps) :groups/by-id {:id (:id group)})}}
-      :error {:status 400
-              :body (-> (views/error-messages errors)
-                        content
-                        layout
-                        render)})))
+    (if (= :ok status)
+      {:status http-status/see-other
+       :headers {"Location" ((:link-for-route deps) :groups/by-id {:id (:id group)})}}
+      (render-group-form deps http-status/unprocessable-entity
+                         (create-form-model deps values (errors-by-field errors))))))
 
 (defn edit-group
-  [{:keys [edit-group-use-case location-repo content render layout asset-url link-for-route]} req]
-  (let [group-id (parse-uuid (get-in req [:path-params :id]))
-        logged-in-user-id (get-in req [:session :user-id])
-        [status result] (edit-group-use-case {:group-id group-id :editor-id logged-in-user-id})
-        result (if result
-                 (update result :avatar #(group-presentation/group-avatar-url asset-url %))
-                 result)
-        location (lr/find-location-by-id location-repo (:location-id result))
-        delete-url (link-for-route :groups/by-id {:id group-id})
-        model {:group result
-               :location location
-               :countries (lr/all-countries location-repo) ; TODO shouldn't pass this, refactor to locations
-               :form
-               {:action-name "Save"
-                :action-method "PUT"
-                :action-target (link-for-route :groups/by-id {:id group-id})
-                :delete-action (d*-backend-action delete-url :delete)}}]
-    (if (= status :ok)
-      {:status 200 :body (render (layout {:content (views/edit-group model)
-                                          :head-tags head-tags-for-maps}))}
-      {:status 401 :body (render (layout (content (views/error-messages [(:message result)]))))})))
+  [{:keys [edit-group-use-case location-repo] :as deps} req]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        [status result] (edit-group-use-case {:group-id group-id
+                                              :editor-id (get-in req [:session :user-id])})]
+    (if (= :ok status)
+      (let [location (when (:location-id result)
+                       (lr/find-location-by-id location-repo (:location-id result)))
+            values (group-form-values deps result location)]
+        (render-group-form deps http-status/ok
+                           (edit-form-model deps result values {})))
+      (if (= "Group not found" (:message result))
+        (error-page deps http-status/not-found "Group not found" "Group not found.")
+        (error-page deps http-status/forbidden "Access Denied"
+                     "Only the Group's Founder and Admins can edit it.")))))
 
 (defn update-group
-  [{:keys [update-group-use-case link-for-route asset-key render layout content]} req]
-  (let [params (get req :params)
-        command {:editor-id (get-in req [:session :user-id])
-                 :group {:id (parse-uuid (get-in req [:path-params :id]))
-                         :name (:group-name params)
-                         :description (:group-description params)
-                         :avatar (asset-key (:uploaded-url params))}
-                 :location (location-params params)}
-        [status result] (update-group-use-case command)]
-    (if (= :ok status)
-      {:status 303 :headers {"Location" (link-for-route :groups/by-id {:id (:id result)})}}
-      {:status 403 :body (-> (views/error-messages [(:message result)]) content layout render)})))
+  [{:keys [group-repo update-group-use-case asset-key location-repo] :as deps} req]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        existing (when group-id (gr/find-group-by-id group-repo group-id))]
+    (if (nil? (:id existing))
+      (error-page deps http-status/not-found "Group not found" "Group not found.")
+      (let [params (get req :params)
+            location (when (:location-id existing)
+                       (lr/find-location-by-id location-repo (:location-id existing)))
+            {:keys [values uploaded]} (parse-group-params params (location-values location))
+            command {:editor-id (get-in req [:session :user-id])
+                     :group {:id group-id
+                             :name (:name values)
+                             :description (:description values)
+                             :avatar (when-not (str/blank? uploaded) (asset-key uploaded))}
+                     :location (resolve-location/resolve-location location-repo params)}
+            [status result] (update-group-use-case command)]
+        (cond
+          (= :ok status)
+          {:status http-status/see-other
+           :headers {"Location" ((:link-for-route deps) :groups/by-id
+                                  {:id (or (:id result) group-id)})}}
+
+          (= "Group not found" (:message result))
+          (error-page deps http-status/not-found "Group not found" "Group not found.")
+
+          (= "User is not allowed to edit this group" (:message result))
+          (error-page deps http-status/forbidden "Access Denied"
+                       "Only the Group's Founder and Admins can edit it.")
+
+          :else
+          (render-group-form deps http-status/unprocessable-entity
+                             (edit-form-model deps existing values (result-errors result))))))))
 
 (defn delete-group
   [{:keys [delete-group-use-case]} req]
@@ -161,16 +302,6 @@
 
 (def ^:private default-event-picture
   "/assets/images/default-event-picture.png")
-
-(defn- safe-parse-uuid
-  [value]
-  (cond
-    (uuid? value) value
-    (and (string? value) (not (str/blank? value)))
-    (try
-      (parse-uuid (str/trim value))
-      (catch Exception _ nil))
-    :else nil))
 
 (defn- has-map?
   [{:keys [latitude longitude]}]
