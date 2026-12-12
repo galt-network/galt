@@ -210,4 +210,3 @@
   [:div {:id "connections-people-component" :class ["space-y-4"]}
    (people-tab model)
    (people-section model)])
-
