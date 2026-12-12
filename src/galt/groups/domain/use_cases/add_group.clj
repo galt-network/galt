@@ -44,7 +44,9 @@
 
 (defn create-group
   [{:keys [gen-uuid add-location add-group]} command]
-  (let [{:keys [founder-id location] :as normalized} (group/normalize-group command)
+  (let [{:keys [founder-id location] :as normalized} (-> command
+                                                         group/normalize-group
+                                                         (update :description #(or % "")))
         group-fields (-> normalized
                          (select-keys ,,, [:name :description :avatar])
                          (assoc ,,, :id (gen-uuid)))
@@ -57,6 +59,7 @@
   (s/assert ::command command)
   (let [group-params (-> command
                          group/normalize-group
+                         (update :description #(or % ""))
                          (dissoc :location))
         validation-errors (into (group/validation-errors group-params)
                                 (validate-all deps requirements group-params))]

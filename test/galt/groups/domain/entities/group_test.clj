@@ -37,7 +37,9 @@
   (is (= {:name "Circle" :description ""}
          (select-keys (group/normalize-group
                         {:name " Circle " :description nil})
-                      [:name :description]))))
+                      [:name :description])))
+  (is (= {:name "Circle"}
+         (group/normalize-group {:name " Circle "}))))
 
 (deftest new-group-keeps-avatar-and-location
   (let [created (group/new-group {:id group-id

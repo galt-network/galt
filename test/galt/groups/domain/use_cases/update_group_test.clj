@@ -106,6 +106,11 @@
   (let [updated (atom nil)]
     (update-group-use-case
       (stub-deps :update-group (fn [g] (reset! updated g)))
+      (command :group {:id group-id :name "New"}))
+    (is (= "" (:description @updated))))
+  (let [updated (atom nil)]
+    (update-group-use-case
+      (stub-deps :update-group (fn [g] (reset! updated g)))
       (command :group {:id group-id :name "New" :description "  A short note.  "}))
     (is (= "A short note." (:description @updated)))))
 

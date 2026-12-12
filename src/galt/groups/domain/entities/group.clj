@@ -55,11 +55,13 @@
     ""))
 
 (defn normalize-group
-  "Trims the editable text fields of a Group before validation or storage."
+  "Trims the editable text fields that are present on a Group before validation
+  or storage."
   [group]
-  (-> group
-      (update :name normalize-name)
-      (update :description normalize-description)))
+  (cond-> group
+    (contains? group :name) (update :name normalize-name)
+    (contains? group :description)
+    (update :description normalize-description)))
 
 (defn validation-errors
   "The pure field errors for a Group: a vector of human-readable messages."
