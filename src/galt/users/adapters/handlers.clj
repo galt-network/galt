@@ -113,7 +113,7 @@
   (let [params (get req :params)
         user {:id (get-in req [:session :user-id])
               :name (:user-name params)
-              :slug (:user-slug params)
+              :handle (:user-handle params)
               :avatar (asset-key (:uploaded-url params))
               :description (:user-description params)}
         location {:latitude (parse-double (:latitude params))

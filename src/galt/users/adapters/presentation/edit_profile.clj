@@ -74,8 +74,8 @@
        [:span {:class hint-classes} "Square JPG or PNG, optional"]]]
      (field {:id "user-name" :name "user-name" :label "Name (optional)" :value (:name user)
              :hint "Will be shown in the content (posts, messages, etc.)"})
-     (field {:id "user-slug" :name "user-slug" :label "Slug" :value (:slug user)
-             :hint "Will be used in URL-s (e.g. human readable link to your profile galt.is/m/<slug>), links and to find you"})
+     (field {:id "user-handle" :name "user-handle" :label "Handle" :value (:handle user)
+             :hint "3-16 characters, starts with a letter, letters, digits and underscores"})
      [:div (when location
              {:data-init__delay.500ms
               (str "if (window.galtMoveMarker) { galtMoveMarker(" (:latitude location) "," (:longitude location) ") }")})

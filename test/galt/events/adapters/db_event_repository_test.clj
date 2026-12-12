@@ -131,3 +131,11 @@
       (is (re-find #"(?i)join_url = null" statement))
       (is (re-find #"(?i)returning \*" statement))
       (is (= ["Updated" event-id] params)))))
+
+(deftest event-queries-join-the-author-handle
+  (let [queries (atom [])
+        repository (db-repo/new-db-event-repository (fake-db queries []))]
+    (repo/list-events repository {})
+    (let [statement (recorded-sql queries)]
+      (is (re-find #"users\.handle" statement))
+      (is (not (re-find #"users\.slug" statement))))))

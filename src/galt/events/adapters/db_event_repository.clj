@@ -13,6 +13,7 @@
    :events/author_id defaults
    :users/author defaults
    :users/author_avatar defaults
+   :users/author_handle defaults
    :events/group_id defaults
    :events/location_id defaults
    :events/picture defaults
@@ -130,7 +131,7 @@
                               [:users.name :author]
                               [:users.avatar :author-avatar]
                               [:users.id :author-id]
-                              [:users.slug :author-slug]]
+                              [:users.handle :author-handle]]
                      :from [:events]
                      :join [:users [:= :users.id :events.author-id]]
                      :where [:and [:= 1 1]]

@@ -8,7 +8,7 @@
 (s/def ::handle (s/nilable profile/valid-handle?))
 (s/def ::avatar (s/nilable string?))
 (s/def ::description (s/nilable string?))
-(s/def ::location-id (s/nilable int?))
+(s/def ::location-id (s/nilable integer?))
 (s/def ::admin boolean?)
 (s/def ::created-at some?)
 

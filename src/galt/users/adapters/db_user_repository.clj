@@ -15,7 +15,7 @@
   {:users/id defaults
    :users/name defaults
    :users/description defaults
-   :users/slug defaults
+   :users/handle defaults
    :users/avatar defaults
    :users/location_id defaults
    :users/admin defaults
@@ -76,6 +76,28 @@
          (query db-access ,,,)
          (map row->user))))
 
+(defn- find-user-by-handle*
+  [db-access handle]
+  (->> {:select [:*]
+        :from [:users]
+        :where [:and
+                [:is-not :handle nil]
+                [:= [:lower :handle] [:lower handle]]]
+        :limit 1}
+       (query-one db-access ,,,)
+       row->user))
+
+(defn- handle-available?*
+  [db-access handle exclude-user-id]
+  (nil? (query-one db-access
+                   (cond-> {:select [[:id :id]]
+                            :from [:users]
+                            :where [:and
+                                    [:is-not :handle nil]
+                                    [:= [:lower :handle] [:lower handle]]]
+                            :limit 1}
+                     exclude-user-id (where [:<> :id exclude-user-id])))))
+
 (defrecord DbUserRepository [db-access]
   UserRepository
 
@@ -96,6 +118,16 @@
     (->> {:select [:*] :from [:users] :where [:= :id id] :limit 1}
          (query-one db-access ,,,)
          row->user))
+
+  (find-user-by-handle [_ handle]
+    (find-user-by-handle* db-access handle))
+
+  (handle-available? [_ handle]
+    (handle-available?* db-access handle nil))
+
+  (handle-available? [_ handle exclude-user-id]
+    (handle-available?* db-access handle exclude-user-id))
+
 
   (find-users-by-name [_ s]
     (find-users-by-name* db-access s nil))

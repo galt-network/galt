@@ -1,16 +1,30 @@
 (ns galt.users.adapters.db-user-repository-test
   (:require
-   [clojure.test :refer [deftest is]]
+   [clojure.test :refer [deftest is testing]]
    [galt.core.adapters.db-access :as db]
    [galt.users.adapters.db-user-repository :as db-repo]
-   [galt.users.domain.user-repository :as repo]))
+   [galt.users.domain.user-repository :as repo]
+   [honey.sql :as sql]))
 
 (defn- fake-db
-  [rows]
-  (reify db/DbAccess
-    (query [_ _] rows)
-    (query-one [_ _] (first rows))
-    (in-transaction [_ callback] (callback (fn [_] rows)))))
+  ([rows] (fake-db rows (atom [])))
+  ([rows queries]
+   (reify db/DbAccess
+     (query [_ q]
+       (swap! queries conj q)
+       rows)
+     (query-one [_ q]
+       (swap! queries conj q)
+       (first rows))
+     (in-transaction [_ callback] (callback (fn [_] rows))))))
+
+(defn- executed-sql
+  [queries]
+  (sql/format (last @queries)))
+
+(defn- formatted
+  [queries]
+  (first (executed-sql queries)))
 
 (deftest list-users-returns-the-users-it-is-given
   (let [id #uuid "01900000-0000-7000-8000-000000000029"
@@ -19,3 +33,66 @@
                                {:query "Ada"})]
     (is (= [{:id id :name "Ada"}]
            (map #(select-keys % [:id :name]) users)))))
+
+(deftest a-row-handle-becomes-a-user-handle
+  (let [id #uuid "01900000-0000-7000-8000-000000000030"
+        user (db-repo/row->user {:users/id id
+                                 :users/name "Ada"
+                                 :users/handle "SpotlessSource"})]
+    (is (= "SpotlessSource" (:handle user)))
+    (is (not (contains? user :slug)))))
+
+(deftest finding-a-user-by-handle-ignores-case
+  (let [queries (atom [])
+        id #uuid "01900000-0000-7000-8000-000000000031"
+        repository (db-repo/new-db-user-repository
+                    (fake-db [{:users/id id :users/name "Ada" :users/handle "SpotlessSource"}]
+                             queries))
+        user (repo/find-user-by-handle repository "spotlesssource")
+        statement (formatted queries)]
+    (is (= id (:id user)))
+    (is (re-find #"(?i)lower\(handle\) = lower\(\?\)" statement))
+    (is (re-find #"(?i)handle is not null" statement))
+    (is (= "spotlesssource" (second (executed-sql queries))))))
+
+(deftest handle-availability-is-case-insensitive
+  (let [queries (atom [])
+        repository (db-repo/new-db-user-repository (fake-db [] queries))]
+    (is (true? (repo/handle-available? repository "SpotlessSource")))
+    (let [statement (formatted queries)]
+      (is (re-find #"(?i)from users" statement))
+      (is (re-find #"(?i)lower\(handle\) = lower\(\?\)" statement))
+      (is (re-find #"(?i)handle is not null" statement))
+      (is (re-find #"(?i)limit \?" statement)))))
+
+(deftest handle-availability-can-exclude-the-user-being-edited
+  (let [queries (atom [])
+        id #uuid "01900000-0000-7000-8000-000000000032"
+        repository (db-repo/new-db-user-repository (fake-db [] queries))]
+    (is (true? (repo/handle-available? repository "SpotlessSource" id)))
+    (let [[statement & params] (executed-sql queries)]
+      (is (re-find #"(?i)id <> \?" statement))
+      (is (= ["SpotlessSource" id 1] params)))))
+
+(deftest handle-availability-is-false-when-another-user-has-the-handle
+  (let [repository (db-repo/new-db-user-repository
+                    (fake-db [{:users/id #uuid "01900000-0000-7000-8000-000000000033"}]))]
+    (is (false? (repo/handle-available? repository "SpotlessSource")))))
+
+(deftest adding-and-updating-a-user-writes-the-handle-column
+  (testing "insert"
+    (let [queries (atom [])
+          repository (db-repo/new-db-user-repository (fake-db [] queries))]
+      (repo/add-user repository {:id #uuid "01900000-0000-7000-8000-000000000034"
+                                 :name "Ada"
+                                 :handle "SpotlessSource"})
+      (let [[statement] (executed-sql queries)]
+        (is (re-find #"(?i)insert into users" statement))
+        (is (re-find #"(?i)handle" statement)))))
+  (testing "update"
+    (let [queries (atom [])
+          repository (db-repo/new-db-user-repository (fake-db [] queries))]
+      (repo/update-user repository #uuid "01900000-0000-7000-8000-000000000034"
+                        {:handle "SpotlessSource"})
+      (let [[statement] (executed-sql queries)]
+        (is (re-find #"(?i)update users set handle = \?" statement))))))
