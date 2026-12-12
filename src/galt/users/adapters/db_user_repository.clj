@@ -77,13 +77,14 @@
          (map row->user))))
 
 (defn- find-user-by-handle*
-  [db-access handle]
-  (->> {:select [:*]
-        :from [:users]
-        :where [:and
-                [:is-not :handle nil]
-                [:= [:lower :handle] [:lower handle]]]
-        :limit 1}
+  [db-access handle exclude-user-id]
+  (->> (cond-> {:select [:*]
+                :from [:users]
+                :where [:and
+                        [:is-not :handle nil]
+                        [:= [:lower :handle] [:lower handle]]]
+                :limit 1}
+         exclude-user-id (where [:<> :id exclude-user-id]))
        (query-one db-access ,,,)
        row->user))
 
@@ -120,14 +121,16 @@
          row->user))
 
   (find-user-by-handle [_ handle]
-    (find-user-by-handle* db-access handle))
+    (find-user-by-handle* db-access handle nil))
+
+  (find-user-by-handle [_ handle exclude-user-id]
+    (find-user-by-handle* db-access handle exclude-user-id))
 
   (handle-available? [_ handle]
     (handle-available?* db-access handle nil))
 
   (handle-available? [_ handle exclude-user-id]
     (handle-available?* db-access handle exclude-user-id))
-
 
   (find-users-by-name [_ s]
     (find-users-by-name* db-access s nil))

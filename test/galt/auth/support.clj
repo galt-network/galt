@@ -183,6 +183,8 @@
   (find-user-by-id [_ user-id] (get @rows user-id))
   (find-user-by-handle [_ handle]
     (first (filter #(handle-matches? % handle nil) (vals @rows))))
+  (find-user-by-handle [_ handle exclude-user-id]
+    (first (filter #(handle-matches? % handle exclude-user-id) (vals @rows))))
   (handle-available? [_ handle]
     (not-any? #(handle-matches? % handle nil) (vals @rows)))
   (handle-available? [_ handle exclude-user-id]

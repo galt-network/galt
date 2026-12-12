@@ -194,7 +194,8 @@
          [:= :user_comments.key :users.id]])
       (with-where
         [:is :users.deleted_at nil]
-        (text-where (user-title) [(user-title) :users.description (location-label-expr)] query)
+        (text-where (user-title) [:users.name :users.handle :users.description
+                                  (location-label-expr)] query)
         (location-where location-label))))
 
 (defn- group-q

@@ -73,6 +73,8 @@
     (update-user [_ user-id attributes] (users/update-user users user-id attributes))
     (find-user-by-id [_ id] (users/find-user-by-id users id))
     (find-user-by-handle [_ handle] (users/find-user-by-handle users handle))
+    (find-user-by-handle [_ handle exclude-user-id]
+      (users/find-user-by-handle users handle exclude-user-id))
     (handle-available? [_ handle] (users/handle-available? users handle))
     (handle-available? [_ handle exclude-user-id]
       (users/handle-available? users handle exclude-user-id))

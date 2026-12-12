@@ -55,6 +55,15 @@
     (is (re-find #"(?i)handle is not null" statement))
     (is (= "spotlesssource" (second (executed-sql queries))))))
 
+(deftest a-handle-lookup-can-exclude-the-user-being-edited
+  (let [queries (atom [])
+        id #uuid "01900000-0000-7000-8000-000000000035"
+        repository (db-repo/new-db-user-repository (fake-db [] queries))]
+    (repo/find-user-by-handle repository "SpotlessSource" id)
+    (let [[statement & params] (executed-sql queries)]
+      (is (re-find #"(?i)id <> \?" statement))
+      (is (= ["SpotlessSource" id 1] params)))))
+
 (deftest handle-availability-is-case-insensitive
   (let [queries (atom [])
         repository (db-repo/new-db-user-repository (fake-db [] queries))]

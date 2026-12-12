@@ -6,7 +6,9 @@
   (find-user-by-id [this id])
   (find-user-by-handle
     [this handle]
-    "The User holding `handle`, compared case-insensitively; nil when free.")
+    [this handle exclude-user-id]
+    "The User holding `handle`, compared case-insensitively; nil when free.
+    Pass the edited User's id to ignore their own row.")
   (handle-available?
     [this handle]
     [this handle exclude-user-id]
