@@ -26,27 +26,46 @@
   (atom {}))
 
 (defn- deps
-  [members requests & {:as overrides}]
-  (merge {:find-group-by-id (fn [id] (when (= id group-id) {:id group-id}))
-          :find-membership-by-user (fn [gid user-id]
-                                     (when (= gid group-id)
-                                       (some #(when (= user-id (:user-id %)) %) @members)))
-          :find-join-request (fn [gid user-id]
+  [members requests & {:keys [invitations] :as overrides}]
+  (let [invitations (or invitations (atom {}))]
+    (merge {:find-group-by-id (fn [id] (when (= id group-id) {:id group-id}))
+            :find-membership-by-user (fn [gid user-id]
+                                       (when (= gid group-id)
+                                         (some #(when (= user-id (:user-id %)) %) @members)))
+            :find-user-by-id (fn [user-id] {:id user-id :name "Target"})
+            :find-join-request (fn [gid user-id]
+                                 (when (= gid group-id)
+                                   (get @requests [gid user-id])))
+            :add-join-request (fn [gid user-id]
+                                (let [request {:group-id gid :user-id user-id}]
+                                  (swap! requests #(if (contains? % [gid user-id])
+                                                     %
+                                                     (assoc % [gid user-id] request)))
+                                  request))
+            :delete-join-request (fn [gid user-id]
+                                   (swap! requests dissoc [gid user-id]))
+            :find-invitation (fn [gid user-id]
                                (when (= gid group-id)
-                                 (get @requests [gid user-id])))
-          :add-join-request (fn [gid user-id]
-                              (let [request {:group-id gid :user-id user-id}]
-                                (swap! requests #(if (contains? % [gid user-id])
-                                                   %
-                                                   (assoc % [gid user-id] request)))
-                                request))
-          :delete-join-request (fn [gid user-id]
-                                 (swap! requests dissoc [gid user-id]))
-          :add-user-to-group (fn [gid user-id role]
-                               (swap! members conj (membership user-id role)))
-          :remove-user-from-group (fn [gid user-id]
-                                    (swap! members #(vec (remove (fn [m] (= user-id (:user-id m))) %))))}
-         overrides))
+                                 (get @invitations [gid user-id])))
+            :add-invitation (fn [gid user-id inviter-id]
+                              (let [invitation {:group-id gid
+                                                :user-id user-id
+                                                :inviter-id inviter-id}]
+                                (swap! invitations #(if (contains? % [gid user-id])
+                                                      %
+                                                      (assoc % [gid user-id] invitation)))
+                                invitation))
+            :delete-invitation (fn [gid user-id]
+                                 (swap! invitations dissoc [gid user-id]))
+            :add-user-to-group (fn [_gid user-id role]
+                                 (swap! members
+                                        (fn [rows]
+                                          (if (some #(= user-id (:user-id %)) rows)
+                                            rows
+                                            (conj rows (membership user-id role))))))
+            :remove-user-from-group (fn [gid user-id]
+                                      (swap! members #(vec (remove (fn [m] (= user-id (:user-id m))) %))))}
+           (dissoc overrides :invitations))))
 
 (deftest a-non-member-may-request-to-join
   (let [members (members)
@@ -243,3 +262,189 @@
                                      :user-id member-id})]
       (is (= :error status))
       (is (:not-found errors)))))
+
+(defn- invitation
+  [inviter-id user-id]
+  {:group-id group-id :user-id user-id :inviter-id inviter-id})
+
+(deftest founders-and-admins-invite-a-user
+  (doseq [actor-id [founder-id admin-id]]
+    (let [members (members)
+          requests (requests)
+          invitations (atom {})
+          deps (deps members requests :invitations invitations)
+          [status result errors] (membership/invite-user-use-case
+                                  deps
+                                  {:group-id group-id
+                                   :actor-id actor-id
+                                   :user-id outsider-id})]
+      (is (= :ok status) (pr-str actor-id))
+      (is (nil? errors))
+      (is (= outsider-id (:user-id result)))
+      (is (= actor-id (get-in @invitations [[group-id outsider-id] :inviter-id]))
+          (pr-str actor-id)))))
+
+(deftest a-repeated-invitation-keeps-one-pending-invitation
+  (let [members (members)
+        requests (requests)
+        invitations (atom {})
+        deps (deps members requests :invitations invitations)]
+    (membership/invite-user-use-case deps {:group-id group-id
+                                           :actor-id founder-id
+                                           :user-id outsider-id})
+    (let [[status _ errors] (membership/invite-user-use-case
+                             deps {:group-id group-id
+                                   :actor-id admin-id
+                                   :user-id outsider-id})]
+      (is (= :ok status))
+      (is (nil? errors))
+      (is (= 1 (count @invitations)))
+      (testing "the first inviter is kept"
+        (is (= founder-id (get-in @invitations [[group-id outsider-id] :inviter-id])))))))
+
+(deftest members-and-outsiders-cannot-invite
+  (doseq [actor-id [member-id outsider-id]]
+    (let [members (members)
+          requests (requests)
+          invitations (atom {})
+          [status _ errors] (membership/invite-user-use-case
+                             (deps members requests :invitations invitations)
+                             {:group-id group-id
+                              :actor-id actor-id
+                              :user-id outsider-id})]
+      (is (= :error status) (pr-str actor-id))
+      (is (:forbidden errors))
+      (is (empty? @invitations)))))
+
+(deftest inviting-an-existing-member-is-rejected
+  (let [members (members)
+        requests (requests)
+        invitations (atom {})
+        [status _ errors] (membership/invite-user-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id
+                            :actor-id founder-id
+                            :user-id member-id})]
+    (is (= :error status))
+    (is (= :already-member (:conflict errors)))
+    (is (empty? @invitations))))
+
+(deftest inviting-an-unknown-user-is-not-found
+  (let [members (members)
+        requests (requests)
+        invitations (atom {})
+        [status _ errors] (membership/invite-user-use-case
+                           (deps members requests
+                                 :invitations invitations
+                                 :find-user-by-id (constantly nil))
+                           {:group-id group-id
+                            :actor-id founder-id
+                            :user-id target-id})]
+    (is (= :error status))
+    (is (:not-found errors))
+    (is (empty? @invitations))))
+
+(deftest the-invited-user-accepts-and-joins-as-a-member
+  (let [members (members)
+        requests (atom {[group-id target-id] {:group-id group-id :user-id target-id}})
+        invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+        [status _ errors] (membership/accept-invitation-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id :user-id target-id})
+        target (some #(when (= target-id (:user-id %)) %) @members)]
+    (is (= :ok status))
+    (is (nil? errors))
+    (is (= :member (:role target)))
+    (is (empty? @invitations))
+    (is (empty? @requests))))
+
+(deftest accepting-clears-the-invitation-of-an-existing-member
+  (let [members (atom [(membership founder-id :founder)
+                       (membership target-id :member)])
+        requests (atom {[group-id target-id] {:group-id group-id :user-id target-id}})
+        invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+        [status _ errors] (membership/accept-invitation-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id :user-id target-id})]
+    (is (= :ok status))
+    (is (nil? errors))
+    (is (= [:founder :member] (mapv :role @members)))
+    (is (empty? @invitations))
+    (is (empty? @requests))))
+
+(deftest accepting-without-an-invitation-is-not-found
+  (let [members (members)
+        requests (requests)
+        invitations (atom {})
+        [status _ errors] (membership/accept-invitation-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id :user-id target-id})]
+    (is (= :error status))
+    (is (:not-found errors))
+    (is (not-any? #(= target-id (:user-id %)) @members))
+    (is (empty? @invitations))))
+
+(deftest only-the-invited-user-can-accept
+  (let [members (members)
+        requests (requests)
+        invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+        [status _ errors] (membership/accept-invitation-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id :user-id outsider-id})]
+    (is (= :error status))
+    (is (:not-found errors))
+    (is (contains? @invitations [group-id target-id]))
+    (is (not-any? #(= outsider-id (:user-id %)) @members))))
+
+(deftest the-invited-user-declines
+  (let [members (members)
+        requests (requests)
+        invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+        [status _ errors] (membership/decline-invitation-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id :user-id target-id})]
+    (is (= :ok status))
+    (is (nil? errors))
+    (is (empty? @invitations))
+    (is (not-any? #(= target-id (:user-id %)) @members))))
+
+(deftest declining-without-an-invitation-is-not-found
+  (let [members (members)
+        requests (requests)
+        invitations (atom {})
+        [status _ errors] (membership/decline-invitation-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id :user-id target-id})]
+    (is (= :error status))
+    (is (:not-found errors))))
+
+(deftest approving-a-join-request-clears-an-overlapping-invitation
+  (let [members (members)
+        requests (atom {[group-id target-id] {:group-id group-id :user-id target-id}})
+        invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+        [status _ errors] (membership/approve-join-request-use-case
+                           (deps members requests :invitations invitations)
+                           {:group-id group-id
+                            :actor-id founder-id
+                            :user-id target-id})]
+    (is (= :ok status))
+    (is (nil? errors))
+    (is (empty? @requests))
+    (is (empty? @invitations))
+    (is (= :member (:role (some #(when (= target-id (:user-id %)) %) @members))))))
+
+(deftest invitation-changes-need-an-existing-group
+  (doseq [action [membership/invite-user-use-case
+                  membership/accept-invitation-use-case
+                  membership/decline-invitation-use-case]]
+    (let [members (members)
+          invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+          [status _ errors] (action (deps members (requests)
+                                             :invitations invitations
+                                             :find-group-by-id (constantly nil))
+                                    {:group-id group-id
+                                     :actor-id founder-id
+                                     :user-id target-id})]
+      (is (= :error status))
+      (is (:not-found errors))
+      (is (contains? @invitations [group-id target-id])))))

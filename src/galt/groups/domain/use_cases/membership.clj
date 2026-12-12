@@ -1,5 +1,5 @@
 (ns galt.groups.domain.use-cases.membership
-  "Join requests, leaving a Group and removing Members.
+  "Join requests, invitations, leaving a Group and removing Members.
 
   Every decision reads the actor's and the target's roles from the
   repositories; nothing about either role comes from the request."
@@ -39,12 +39,11 @@
       [:ok {:group-id group-id :user-id user-id} nil])))
 
 (defn approve-join-request-use-case
-  "A Founder or Admin turns a pending request into a :member membership.
-
-  When #65 adds Group invitations, approving must also clear an overlapping
-  invitation for the same Group and User in the same step."
+  "A Founder or Admin turns a pending request into a :member membership. An
+  overlapping pending invitation for the same Group and User is cleared in the
+  same step."
   [{:keys [find-group-by-id find-membership-by-user find-join-request
-           add-user-to-group delete-join-request]}
+           add-user-to-group delete-join-request delete-invitation]}
    {:keys [group-id actor-id user-id]}]
   (if-not (find-group-by-id group-id)
     [:error nil {:not-found true}]
@@ -66,7 +65,66 @@
         (do
           (add-user-to-group group-id user-id :member)
           (delete-join-request group-id user-id)
+          (delete-invitation group-id user-id)
           [:ok {:group-id group-id :user-id user-id} nil])))))
+
+(defn invite-user-use-case
+  "A Founder or Admin invites an existing non-member User. Inviting the same
+  User again leaves the pending invitation and its first inviter unchanged."
+  [{:keys [find-group-by-id find-membership-by-user find-user-by-id
+           find-invitation add-invitation]}
+   {:keys [group-id actor-id user-id]}]
+  (if-not (find-group-by-id group-id)
+    [:error nil {:not-found true}]
+    (let [actor (find-membership-by-user group-id actor-id)]
+      (cond
+        (not (allowed-action? actor :invite))
+        [:error nil {:forbidden true
+                     :message "You are not allowed to invite Users to this Group"}]
+
+        (nil? (find-user-by-id user-id))
+        [:error nil {:not-found true
+                     :message "User not found"}]
+
+        (find-membership-by-user group-id user-id)
+        [:error nil {:conflict :already-member
+                     :message "This User is already a Member of the Group"}]
+
+        :else
+        (if-let [invitation (find-invitation group-id user-id)]
+          [:ok invitation nil]
+          [:ok (add-invitation group-id user-id actor-id) nil])))))
+
+(defn accept-invitation-use-case
+  "The invited User joins as a :member. Any pending invitation and join request
+  for the same Group and User are cleared, even when the User already joined by
+  another path."
+  [{:keys [find-group-by-id find-invitation add-user-to-group
+           delete-invitation delete-join-request]}
+   {:keys [group-id user-id]}]
+  (if-not (find-group-by-id group-id)
+    [:error nil {:not-found true}]
+    (if (find-invitation group-id user-id)
+      (do
+        (add-user-to-group group-id user-id :member)
+        (delete-invitation group-id user-id)
+        (delete-join-request group-id user-id)
+        [:ok {:group-id group-id :user-id user-id} nil])
+      [:error nil {:not-found true
+                   :message "There is no pending invitation for this User"}])))
+
+(defn decline-invitation-use-case
+  "The invited User clears their pending invitation without joining."
+  [{:keys [find-group-by-id find-invitation delete-invitation]}
+   {:keys [group-id user-id]}]
+  (if-not (find-group-by-id group-id)
+    [:error nil {:not-found true}]
+    (if (find-invitation group-id user-id)
+      (do
+        (delete-invitation group-id user-id)
+        [:ok {:group-id group-id :user-id user-id} nil])
+      [:error nil {:not-found true
+                   :message "There is no pending invitation for this User"}])))
 
 (defn decline-join-request-use-case
   "A Founder or Admin clears a pending request without adding the User."
