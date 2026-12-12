@@ -30,6 +30,65 @@
   [queries]
   (first (executed-sql queries)))
 
+(defn- group-row
+  [overrides]
+  (merge {:groups/id group-id
+          :groups/name "Austin Bitcoin"
+          :groups/description "A group"
+          :groups/avatar "groups/avatar.png"
+          :groups/location_id 5}
+         overrides))
+
+(deftest adding-a-group-returns-the-stored-group-with-its-avatar
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))
+        created (repo/add-group repository alice {:id group-id
+                                                  :name "Austin Bitcoin"
+                                                  :description "A group"
+                                                  :avatar "groups/avatar.png"})]
+    (is (= "groups/avatar.png" (:avatar created)))
+    (is (= "Austin Bitcoin" (:name created)))
+    (is (= 5 (:location-id created)))
+    (is (record? created))))
+
+(deftest finding-a-group-by-id-keeps-its-avatar
+  (let [repository (db-repo/new-group-repository (fake-db [(group-row nil)] (atom [])))
+        found (repo/find-group-by-id repository group-id)]
+    (is (= "groups/avatar.png" (:avatar found)))
+    (is (= group-id (:id found)))
+    (is (record? found))))
+
+(deftest listing-groups-keeps-their-avatars
+  (let [repository (db-repo/new-group-repository (fake-db [(group-row nil)] (atom [])))
+        groups (repo/list-groups repository {:limit 10 :offset 0})]
+    (is (= ["groups/avatar.png"] (mapv :avatar groups)))
+    (is (every? record? groups))))
+
+(deftest listing-a-users-groups-keeps-their-avatars
+  (let [repository (db-repo/new-group-repository (fake-db [(group-row nil)] (atom [])))
+        groups (repo/find-groups-by-user repository alice)]
+    (is (= ["groups/avatar.png"] (mapv :avatar groups)))
+    (is (every? record? groups))))
+
+(deftest updating-a-group-returns-the-reread-record
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                     (fake-db [(group-row {:groups/name "Updated"
+                                           :groups/avatar "groups/new.png"})]
+                              queries))
+        updated (repo/update-group repository {:id group-id
+                                               :name "Updated"
+                                               :description "A group"
+                                               :avatar "groups/new.png"
+                                               :location-id 5})
+        statement (formatted queries)]
+    (is (= "groups/new.png" (:avatar updated)))
+    (is (= "Updated" (:name updated)))
+    (is (record? updated))
+    (testing "the update reads the stored row back"
+      (is (re-find #"(?i)update groups" statement))
+      (is (re-find #"(?i)returning \*" statement)))))
+
 (deftest user-groups-carry-role-member-count-and-mutual-flags
   (let [queries (atom [])
         repository (db-repo/new-group-repository

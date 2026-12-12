@@ -112,9 +112,13 @@
          (map->Group ,,,)))
 
   (update-group [_ group]
-    (db-access/query db-access {:update [:groups]
-                      :set group
-                      :where [:= :id (:id group)]}))
+    (->> {:update [:groups]
+          :set (dissoc group :id :created-at)
+          :where [:= :id (:id group)]
+          :returning [:*]}
+         (db-access/query-one db-access ,,,)
+         (transform-row group-spec ,,,)
+         (map->Group ,,,)))
 
   (add-user-to-group [_ group-id user-id role]
     (db-access/query db-access {:insert-into [:group-memberships]

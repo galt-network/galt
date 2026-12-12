@@ -1,6 +1,7 @@
 (ns galt.groups.domain.use-cases.update-group-test
   (:require
     [clojure.test :refer [deftest is testing]]
+    [galt.groups.domain.entities.group :as group]
     [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]))
 
 (def ^:private group-id #uuid "01a20000-0000-7000-8000-000000000001")
@@ -70,3 +71,87 @@
                           (command))]
     (is (= :error status))
     (is (= "Group not found" (:message result)))))
+
+(deftest a-group-name-is-trimmed-before-saving
+  (let [updated (atom nil)
+        [status _] (update-group-use-case
+                     (stub-deps :update-group (fn [g] (reset! updated g)))
+                     (command :group {:id group-id
+                                      :name "  New  "
+                                      :description "  Updated  "}))]
+    (is (= :ok status))
+    (is (= "New" (:name @updated)))
+    (is (= "Updated" (:description @updated)))))
+
+(deftest a-group-name-must-be-three-to-sixty-four-characters
+  (doseq [name ["ab" "  ab  " "" nil (apply str (repeat 65 "a"))]]
+    (let [called? (atom false)
+          [status result] (update-group-use-case
+                            (stub-deps :update-group (fn [g] (reset! called? true)))
+                            (command :group {:id group-id
+                                             :name name
+                                             :description "Updated"}))]
+      (is (= :error status) (pr-str name))
+      (is (= group/name-length-error (:message result)))
+      (is (= [group/name-length-error] (:errors result)))
+      (is (false? @called?)))))
+
+(deftest a-group-description-is-optional-markdown
+  (let [updated (atom nil)
+        [status _] (update-group-use-case
+                     (stub-deps :update-group (fn [g] (reset! updated g)))
+                     (command :group {:id group-id :name "New" :description nil}))]
+    (is (= :ok status))
+    (is (= "" (:description @updated))))
+  (let [updated (atom nil)]
+    (update-group-use-case
+      (stub-deps :update-group (fn [g] (reset! updated g)))
+      (command :group {:id group-id :name "New" :description "  A short note.  "}))
+    (is (= "A short note." (:description @updated)))))
+
+(deftest updating-without-an-avatar-preserves-the-existing-one
+  (doseq [avatar [nil ""]]
+    (let [updated (atom nil)
+          [status _] (update-group-use-case
+                       (stub-deps :find-group-by-id (fn [_] {:id group-id
+                                                             :name "Old"
+                                                             :avatar "groups/old.png"
+                                                             :location-id 5})
+                                  :update-group (fn [g] (reset! updated g)))
+                       (command :group {:id group-id
+                                        :name "New"
+                                        :description "Updated"
+                                        :avatar avatar}))]
+      (is (= :ok status) (pr-str avatar))
+      (is (= "groups/old.png" (:avatar @updated)))))
+  (let [updated (atom nil)]
+    (update-group-use-case
+      (stub-deps :find-group-by-id (fn [_] {:id group-id
+                                            :name "Old"
+                                            :avatar "groups/old.png"
+                                            :location-id 5})
+                 :update-group (fn [g] (reset! updated g)))
+      (command :group {:id group-id :name "New" :description "Updated"}))
+    (is (= "groups/old.png" (:avatar @updated)))))
+
+(deftest a-new-avatar-replaces-the-existing-one
+  (let [updated (atom nil)
+        [status _] (update-group-use-case
+                     (stub-deps :find-group-by-id (fn [_] {:id group-id
+                                                           :name "Old"
+                                                           :avatar "groups/old.png"
+                                                           :location-id 5})
+                                :update-group (fn [g] (reset! updated g)))
+                     (command :group {:id group-id
+                                      :name "New"
+                                      :description "Updated"
+                                      :avatar "groups/new.png"}))]
+    (is (= :ok status))
+    (is (= "groups/new.png" (:avatar @updated)))))
+
+(deftest returns-the-group-returned-by-the-repository
+  (let [[status result] (update-group-use-case
+                          (stub-deps :update-group (fn [g] (assoc g :avatar "groups/saved.png")))
+                          (command :group {:id group-id :name "New" :description "Updated"}))]
+    (is (= :ok status))
+    (is (= "groups/saved.png" (:avatar result)))))
