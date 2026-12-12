@@ -233,6 +233,16 @@
     (is (str/includes? html ">Ada<"))
     (is (not (str/includes? html ">Builders<")))))
 
+(deftest connect-search-matches-a-handle-with-or-without-at
+  (let [deps (stub-deps :search-repo
+                        (memory/new-memory-search-repository
+                         [(user-hit 1 "Ada" :handle "SpotlessSource")
+                          (group-hit 2 "Builders")]))]
+    (doseq [query ["@SpotlessSource" "spotlesssource" "SPOTLESSSOURCE"]]
+      (let [html (body deps (mock/query-string (mock/request :get "/connect") {:query query}))]
+        (is (str/includes? html ">Ada<") query)
+        (is (not (str/includes? html ">Builders<")) query)))))
+
 (deftest connect-url-only-prefills-the-query
   (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect") {:types "event"}))]
     (is (str/includes? html ">Ada<"))
