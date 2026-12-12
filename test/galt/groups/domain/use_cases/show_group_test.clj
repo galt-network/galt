@@ -31,7 +31,10 @@
           :list-events (constantly [])
           :locations-by-id (constantly [])
           :find-join-request (constantly nil)
-          :list-join-requests (constantly [])}
+          :list-join-requests (constantly [])
+          :find-invitation (constantly nil)
+          :list-invitations (constantly [])
+          :search-users-for-invitation (constantly [])}
          overrides))
 
 (defn- show
@@ -39,6 +42,7 @@
   (show-group/show-group-use-case deps
                                   {:group-id group-id
                                    :viewing-user-id user-id
+                                   :invite-query (:invite-query deps)
                                    :now (java.time.LocalDateTime/of 2026 12 12 15 0)}))
 
 (deftest founders-and-admins-see-the-pending-join-requests
@@ -85,3 +89,82 @@
     (is (= :error status))
     (is (nil? result))
     (is (:not-found errors))))
+
+(deftest a-non-member-sees-their-own-pending-invitation
+  (let [invitation {:group-id group-id :user-id outsider-id :inviter-id founder-id}
+        [status result _] (show (deps :find-invitation (fn [_ user-id]
+                                                         (when (= user-id outsider-id)
+                                                           invitation)))
+                                outsider-id)]
+    (is (= :ok status))
+    (is (= invitation (:invitation result)))))
+
+(deftest members-do-not-load-an-invitation
+  (doseq [user-id [founder-id admin-id member-id]]
+    (let [called? (atom false)
+          [_ result _] (show (deps :find-invitation (fn [& _]
+                                                      (reset! called? true)
+                                                      nil))
+                             user-id)]
+      (is (nil? (:invitation result)) (pr-str user-id))
+      (is (false? @called?) (pr-str user-id)))))
+
+(deftest founders-and-admins-see-the-pending-invitations
+  (doseq [user-id [founder-id admin-id]]
+    (let [invitations [{:id target-id :name "Kurt Godel" :handle "KurtGodel"}]
+          [status result errors] (show (deps :list-invitations (constantly invitations))
+                                       user-id)]
+      (is (= :ok status) (pr-str user-id))
+      (is (nil? errors))
+      (is (= invitations (:invitations result))))))
+
+(deftest members-and-non-members-do-not-load-invitations
+  (doseq [user-id [member-id outsider-id nil]]
+    (let [called? (atom false)
+          [status result _] (show (deps :list-invitations (fn [_]
+                                                            (reset! called? true)
+                                                            []))
+                                  user-id)]
+      (is (= :ok status) (pr-str user-id))
+      (is (empty? (:invitations result)))
+      (is (false? @called?) (pr-str user-id)))))
+
+(deftest managers-search-invite-candidates-and-mark-invited-users
+  (let [invited {:id target-id :name "Kurt Godel" :handle "KurtGodel"}
+        outsider {:id outsider-id :name "Alan Turing" :handle "AlanTuring"}
+        [status result _] (show (deps :invite-query "Kurt"
+                                      :list-invitations (constantly [invited])
+                                      :search-users-for-invitation
+                                      (fn [gid query]
+                                        (is (= group-id gid))
+                                        (is (= "Kurt" query))
+                                        [invited outsider]))
+                            founder-id)]
+    (is (= :ok status))
+    (is (= "Kurt" (:invite-query result)))
+    (is (= [{:id target-id :name "Kurt Godel" :handle "KurtGodel" :invited? true}
+            {:id outsider-id :name "Alan Turing" :handle "AlanTuring" :invited? false}]
+           (:invite-candidates result)))))
+
+(deftest members-and-non-members-do-not-search-invite-candidates
+  (doseq [user-id [member-id outsider-id nil]]
+    (let [called? (atom false)
+          [_ result _] (show (deps :invite-query "Kurt"
+                                   :search-users-for-invitation
+                                   (fn [& _]
+                                     (reset! called? true)
+                                     []))
+                             user-id)]
+      (is (empty? (:invite-candidates result)) (pr-str user-id))
+      (is (false? @called?) (pr-str user-id)))))
+
+(deftest a-blank-invite-query-does-not-search-invite-candidates
+  (let [called? (atom false)
+        [_ result _] (show (deps :invite-query "  "
+                                 :search-users-for-invitation
+                                 (fn [& _]
+                                   (reset! called? true)
+                                   []))
+                           founder-id)]
+    (is (empty? (:invite-candidates result)))
+    (is (false? @called?))))
