@@ -5,7 +5,7 @@
 
 (defn- migration
   [direction]
-  (slurp (io/resource (str "migrations/20261212140000-add-group-deleted-at."
+  (slurp (io/resource (str "migrations/20261212170000-add-group-deleted-at."
                            direction ".sql"))))
 
 (deftest the-migration-adds-a-nullable-soft-delete-timestamp
