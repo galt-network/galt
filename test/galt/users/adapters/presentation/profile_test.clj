@@ -100,6 +100,10 @@
     (is (str/includes? markup ">About<"))
     (is (str/includes? markup "<strong>Sound</strong>"))
     (is (str/includes? markup "<blockquote")))
+  (let [markup (html (profile/present
+                      (model {:description "<script>alert(1)</script>"})))]
+    (is (not (str/includes? markup "<script>alert(1)</script>")))
+    (is (str/includes? markup "&lt;script>alert(1)&lt;/script>")))
   (doseq [blank [nil "" "   "]]
     (let [markup (html (profile/present (model {:description blank})))]
       (is (not (str/includes? markup ">About<")))

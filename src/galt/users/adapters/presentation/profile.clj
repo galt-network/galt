@@ -2,7 +2,7 @@
   (:require
    [clojure.string :as str]
    [galt.connections.adapters.presentation :as connections-presentation]
-   [galt.core.adapters.presentation-helpers :refer [render-markdown]]
+   [galt.core.adapters.presentation-helpers :refer [render-safe-markdown]]
    [galt.core.views.new-layout :as layout]
    [galt.users.adapters.presentation.connections :as connections]))
 
@@ -79,7 +79,7 @@
       "About"]
      [:div {:class ["profile-about" "space-y-3" "font-body" "text-body-md"
                     "text-on-surface-variant" "text-pretty"]}
-      (render-markdown description)]]))
+      (render-safe-markdown description)]]))
 
 (defn present
   "The Profile View: Identity Banner, Markdown About and the Connections card."

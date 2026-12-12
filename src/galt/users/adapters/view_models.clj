@@ -43,7 +43,8 @@
         shown (+ offset (count groups))
         exhausted? (if (some? exhausted?)
                      exhausted?
-                     (>= (+ offset limit) (or total 0)))]
+                     (>= (+ offset limit) (or total 0)))
+        show-common? (boolean (and viewer-id (not= viewer-id owner-id)))]
     {:owner-id owner-id
      :viewer-id viewer-id
      :groups-url directory-url
@@ -59,7 +60,7 @@
                                                default-group-avatar))
                              :member-label (str members " "
                                                 (if (= 1 members) "member" "members"))
-                             :mutual? (boolean mutual?)}
+                             :mutual? (boolean (and mutual? show-common?))}
                             (group-role role)))
                    groups)
      :total (or total 0)
@@ -69,7 +70,7 @@
      :common-only? (boolean common-only?)
      :exhausted? exhausted?
      :empty? (zero? (or total 0))
-     :show-common? (boolean (and viewer-id (not= viewer-id owner-id)))
+     :show-common? show-common?
      :summary (connections-summary {:total total :shown shown :exhausted? exhausted?})
      :tab-label (str "Groups (" (or total 0) ")")}))
 

@@ -386,6 +386,77 @@
     (is (= 7 (:connectionsGroupsOffset (sent-signals response))))
     (is (true? (:connectionsGroupsExhausted (sent-signals response))))))
 
+(deftest people-pagination-appends-through-the-directory
+  (let [stores (support/stores)
+        seen (atom [])
+        deps (deps stores
+                   {:find-user-by-id (constantly {:id alice})
+                    :list-people-use-case
+                    (fn [params]
+                      (swap! seen conj params)
+                      [:ok (assoc (empty-people)
+                                  :people [{:id bob
+                                            :name "Second Page Person"
+                                            :handle "second"
+                                            :avatar nil}]
+                                  :total 7
+                                  :offset (:offset params)
+                                  :next-offset 7
+                                  :exhausted? true)
+                       nil])})
+        response (with-redefs [sse/with-sse capture-sse]
+                   (users/show-profile-connections
+                    deps
+                    (dir-request {"connectionsTab" "people"
+                                  "connectionsOffset" 6}
+                                 "append")))]
+    (is (= 6 (:offset (first @seen))))
+    (is (str/includes? (patch-html response "#connections-people-grid")
+                       "Second Page Person"))
+    (is (= "Showing all 7" (patch-html response "#connections-people-summary")))
+    (is (= 7 (:connectionsOffset (sent-signals response))))
+    (is (true? (:connectionsExhausted (sent-signals response))))))
+
+(deftest a-search-refreshes-both-tab-counts
+  (let [stores (support/stores)
+        people-seen (atom [])
+        groups-seen (atom [])
+        deps (deps stores
+                   {:find-user-by-id (constantly {:id alice})
+                    :list-people-use-case
+                    (fn [params]
+                      (swap! people-seen conj params)
+                      [:ok (assoc (empty-people)
+                                  :people [{:id bob :name "Ada Fan" :handle "adafan"}]
+                                  :total 2
+                                  :next-offset 1
+                                  :query (:query params))
+                       nil])
+                    :list-user-groups-use-case
+                    (fn [params]
+                      (swap! groups-seen conj params)
+                      [:ok (assoc (empty-groups)
+                                  :groups [{:id group-id
+                                            :name "Ada Salon"
+                                            :role :member
+                                            :members 9}]
+                                  :total 1
+                                  :next-offset 1
+                                  :query (:query params))
+                       nil])})
+        response (with-redefs [sse/with-sse capture-sse]
+                   (users/show-profile-connections
+                    deps
+                    (datastar-request (str "/users/" alice "/connections")
+                                      {"connectionsTab" "people"
+                                       "connectionsQuery" "Ada"})))
+        tablist (patch-html response "#connections-tablist")]
+    (is (= "Ada" (:query (first @people-seen))))
+    (is (= "Ada" (:query (first @groups-seen))))
+    (is (str/includes? tablist "connections-people-count\">2<"))
+    (is (str/includes? tablist "connections-groups-count\">1<"))
+    (is (str/includes? (patch-html response "#connections-panel") "Ada Fan"))))
+
 (deftest the-common-switch-refreshes-people-and-groups-together
   (let [stores (support/stores)
         people-params (atom [])

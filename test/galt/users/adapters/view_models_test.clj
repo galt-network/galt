@@ -95,7 +95,12 @@
 
 (deftest common-visibility-follows-the-viewer
   (testing "the owner viewing their own Profile sees no common controls"
-    (is (false? (:show-common? (groups-model {:owner-id alice
-                                              :viewer-id alice})))))
+    (let [model (groups-model {:owner-id alice
+                               :viewer-id alice})]
+      (is (false? (:show-common? model)))
+      (is (false? (get-in model [:groups 0 :mutual?]))
+          "a mutual flag from the data is not shown on one's own Profile")))
   (testing "an anonymous visitor sees no common controls"
-    (is (false? (:show-common? (groups-model {:viewer-id nil}))))))
+    (let [model (groups-model {:viewer-id nil})]
+      (is (false? (:show-common? model)))
+      (is (false? (get-in model [:groups 0 :mutual?]))))))

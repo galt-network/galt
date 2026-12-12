@@ -142,8 +142,10 @@
 
 (defn section
   "The full Connections card: header controls plus the directory."
-  [{:keys [create-group-url] :as model}]
+  [{:keys [create-group-url active-tab common-only?] :as model}]
   [:section {:id "connections-section"
+             :data-signals (js-literal {:connections-tab (name (or active-tab :people))
+                                        :connections-common-only (boolean common-only?)})
              :class ["rounded-xl" "bg-surface-container-low" "border" "border-border"
                      "p-5" "sm:p-8" "space-y-5" "min-w-0"]}
    [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}

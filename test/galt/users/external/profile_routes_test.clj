@@ -129,7 +129,8 @@
         deps (deps stores nil)
         response (call deps user-id (mock/request :get (str "/users/" user-id)))]
     (is (= 200 (:status response)))
-    (is (str/includes? (:body response) "Edit Profile"))))
+    (is (str/includes? (:body response) "Edit Profile"))
+    (is (str/includes? (:body response) "Create Group"))))
 
 (deftest another-profile-shows-the-common-switch-without-owner-actions
   (let [stores (support/stores)

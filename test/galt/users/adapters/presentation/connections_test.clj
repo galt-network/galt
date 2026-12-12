@@ -158,6 +158,7 @@
     (let [markup (html (connections/section
                         (model {:create-group-url "/groups/new"})))]
       (is (str/includes? markup "Connections"))
+      (is (str/includes? markup "connectionsTab"))
       (is (str/includes? markup "Create Group"))
       (is (str/includes? markup "href=\"/groups/new\""))
       (is (not (str/includes? markup "Common connections")))))
