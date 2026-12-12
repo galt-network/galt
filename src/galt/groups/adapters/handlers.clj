@@ -3,6 +3,7 @@
    [clojure.string :as str]
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
+   [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.adapters.presentation.group-form :as presentation.group-form]
@@ -353,13 +354,32 @@
     (str "@" handle)))
 
 (defn- member-view
-  [{:keys [asset-url link-for-route]} member]
-  {:id (:id member)
-   :name (:name member)
-   :handle-label (handle-label (:handle member))
-   :avatar-url (presentation-helpers/user-avatar-url asset-url (:avatar member))
-   :role (:role member)
-   :href (link-for-route :users/by-id {:id (:id member)})})
+  [{:keys [asset-url link-for-route]} group-id viewer-membership member]
+  (let [removable? (group-membership/allowed-action? viewer-membership
+                                                     :remove-member
+                                                     member)]
+    {:id (:id member)
+     :name (:name member)
+     :handle-label (handle-label (:handle member))
+     :avatar-url (presentation-helpers/user-avatar-url asset-url (:avatar member))
+     :role (:role member)
+     :removable? removable?
+     :remove-action (when removable?
+                      (link-for-route :groups/remove-member
+                                      {:id group-id :user-id (:id member)}))
+     :href (link-for-route :users/by-id {:id (:id member)})}))
+
+(defn- join-request-view
+  [{:keys [asset-url link-for-route]} group-id request]
+  {:id (:id request)
+   :name (:name request)
+   :handle-label (handle-label (:handle request))
+   :avatar-url (presentation-helpers/user-avatar-url asset-url (:avatar request))
+   :href (link-for-route :users/by-id {:id (:id request)})
+   :approve-action (link-for-route :groups/approve-join-request
+                                   {:id group-id :user-id (:id request)})
+   :decline-action (link-for-route :groups/decline-join-request
+                                  {:id group-id :user-id (:id request)})})
 
 (defn- event-picture-url
   [asset-url picture]
@@ -391,7 +411,9 @@
 
 (defn- group-view-model
   [{:keys [asset-url link-for-route] :as deps}
-   {:keys [group location country membership members events]}]
+   {:keys [group location country membership members events
+           join-request join-requests]}
+   signed-in?]
   (let [id (:id group)]
     {:group {:id id
              :name (:name group)
@@ -403,9 +425,21 @@
      :country-name (:name country)
      :has-map? (has-map? location)
      :viewer-role (:role membership)
+     :signed-in? signed-in?
+     :request-join? (and signed-in? (nil? membership))
+     :join-request? (boolean join-request)
+     :manage-join-requests? (group-membership/allowed-action?
+                             membership :manage-join-requests)
+     :can-leave? (group-membership/allowed-action? membership :leave)
      :edit-href (when (group-membership/allowed-action? membership :edit)
                   (link-for-route :groups/edit-group {:id id}))
-     :members (mapv #(member-view deps %) members)
+     :login-href (add-query-params "/login"
+                                   {:return_to (link-for-route :groups/by-id {:id id})})
+     :request-join-href (link-for-route :groups/join-request {:id id})
+     :cancel-join-request-href (link-for-route :groups/join-request {:id id})
+     :leave-href (link-for-route :groups/leave {:id id})
+     :join-requests (mapv #(join-request-view deps id %) join-requests)
+     :members (mapv #(member-view deps id membership %) members)
      :events (mapv #(event-view deps %) events)
      :event-counts (event-counts events)
      :back-href (or (link-for-route :connect) "/connect")}))
@@ -420,7 +454,8 @@
                             :now (clock)})
                           [:error nil {:not-found true}])]
     (if (= :ok status)
-      (let [model (group-view-model deps result)
+      (let [model (group-view-model deps result
+                                    (some? (get-in req [:session :user-id])))
             name (get-in result [:group :name])]
         {:status http-status/ok
          :body (-> {:page-title name
@@ -436,3 +471,112 @@
                   :content (presentation.group-view/present-error 404 "Group not found")}
                  layout
                  render)})))
+
+(defn- group-not-found
+  [{:keys [layout render]}]
+  (-> {:page-title "Group not found"
+       :document-title "Group not found — GALT"
+       :content (presentation.group-view/present-error http-status/not-found
+                                                      "Group not found")}
+      layout
+      render))
+
+(defn- group-action-error
+  [{:keys [layout render]} status message]
+  (let [title (cond
+                (and (= status http-status/not-found)
+                     (= message "Group not found")) "Group not found"
+                (= status http-status/not-found) "Not found"
+                (= status http-status/conflict) "Already a Member"
+                :else "Action not allowed")]
+    (-> {:page-title title
+         :document-title (str title " — GALT")
+         :content (presentation.group-view/present-error status message)}
+        layout
+        render)))
+
+(defn- mutation-response
+  [{:keys [link-for-route] :as deps} group-id [status _ errors]]
+  (if (= :ok status)
+    {:status http-status/see-other
+     :headers {"Location" (link-for-route :groups/by-id {:id group-id})}}
+    (let [status (cond
+                   (:not-found errors) http-status/not-found
+                   (:conflict errors) http-status/conflict
+                   :else http-status/forbidden)
+          message (or (:message errors)
+                      (cond
+                        (= status http-status/not-found) "Group not found"
+                        (= status http-status/conflict) "This User is already a Member of the Group"
+                        :else "You are not allowed to do that"))]
+      {:status status
+       :body (group-action-error deps status message)})))
+
+(defn- run-group-action
+  [deps req action]
+  (if-let [group-id (safe-parse-uuid (get-in req [:path-params :id]))]
+    (mutation-response deps group-id (action group-id))
+    (group-not-found deps)))
+
+(defn- run-target-action
+  [deps req action]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        user-id (safe-parse-uuid (get-in req [:path-params :user-id]))]
+    (cond
+      (nil? group-id) (group-not-found deps)
+      (nil? user-id) {:status http-status/not-found
+                      :body (group-action-error deps
+                                                http-status/not-found
+                                                "This User is not a Group Member")}
+      :else (mutation-response deps group-id (action group-id user-id)))))
+
+(defn request-to-join
+  [{:keys [request-join-use-case] :as deps} req]
+  (run-group-action deps req
+                    (fn [group-id]
+                      (request-join-use-case
+                       {:group-id group-id
+                        :user-id (get-in req [:session :user-id])}))))
+
+(defn cancel-join-request
+  [{:keys [cancel-join-request-use-case] :as deps} req]
+  (run-group-action deps req
+                    (fn [group-id]
+                      (cancel-join-request-use-case
+                       {:group-id group-id
+                        :user-id (get-in req [:session :user-id])}))))
+
+(defn approve-join-request
+  [{:keys [approve-join-request-use-case] :as deps} req]
+  (run-target-action deps req
+                     (fn [group-id user-id]
+                       (approve-join-request-use-case
+                        {:group-id group-id
+                         :actor-id (get-in req [:session :user-id])
+                         :user-id user-id}))))
+
+(defn decline-join-request
+  [{:keys [decline-join-request-use-case] :as deps} req]
+  (run-target-action deps req
+                     (fn [group-id user-id]
+                       (decline-join-request-use-case
+                        {:group-id group-id
+                         :actor-id (get-in req [:session :user-id])
+                         :user-id user-id}))))
+
+(defn leave-group
+  [{:keys [leave-group-use-case] :as deps} req]
+  (run-group-action deps req
+                    (fn [group-id]
+                      (leave-group-use-case
+                       {:group-id group-id
+                        :user-id (get-in req [:session :user-id])}))))
+
+(defn remove-member
+  [{:keys [remove-member-use-case] :as deps} req]
+  (run-target-action deps req
+                     (fn [group-id user-id]
+                       (remove-member-use-case
+                        {:group-id group-id
+                         :actor-id (get-in req [:session :user-id])
+                         :user-id user-id}))))

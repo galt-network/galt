@@ -4,7 +4,13 @@
   (add-group [this creator-id group])
   (find-group-by-id [this group-id])
   (update-group [this group])
-  (add-user-to-group [this group-id user-id role])
+  (add-user-to-group
+    [this group-id user-id role]
+    "Add the User with `role` unless they are already a Member. A repeated add
+    leaves an existing role unchanged.")
+  (remove-user-from-group
+    [this group-id user-id]
+    "Remove the User's membership of the Group, if any.")
   (find-groups-by-user [this user-id])
   (list-user-groups
     [this params]

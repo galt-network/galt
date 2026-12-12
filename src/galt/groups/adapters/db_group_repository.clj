@@ -136,8 +136,18 @@
 
   (add-user-to-group [_ group-id user-id role]
     (db-access/query db-access {:insert-into [:group-memberships]
-                      :columns [:group_id :user_id :role]
-                      :values [[group-id user-id role]]}))
+                                :columns [:group_id :user_id :role]
+                                :values [[group-id user-id (if (keyword? role)
+                                                             (name role)
+                                                             role)]]
+                                :on-conflict [:group_id :user_id]
+                                :do-nothing true}))
+
+  (remove-user-from-group [_ group-id user-id]
+    (db-access/query db-access {:delete-from [:group_memberships]
+                                :where [:and
+                                        [:= :group_id group-id]
+                                        [:= :user_id user-id]]}))
 
   (find-groups-by-user [_ user-id]
     (->> {:select [:groups.*]
