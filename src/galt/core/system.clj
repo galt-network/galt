@@ -734,6 +734,7 @@
                  ::ds/config}]
              (partial accept-invitation-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
                        :find-invitation (partial gir/find-invitation group-invitation-repo)
                        :add-user-to-group (partial gr/add-user-to-group group-repo)
                        :delete-invitation (partial gir/delete-invitation group-invitation-repo)
@@ -748,6 +749,7 @@
            (fn [{{:keys [group-repo group-invitation-repo]} ::ds/config}]
              (partial decline-invitation-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
                        :find-invitation (partial gir/find-invitation group-invitation-repo)
                        :delete-invitation (partial gir/delete-invitation group-invitation-repo)}))
            :config

@@ -10,6 +10,12 @@
   [membership]
   (allowed-action? membership :edit))
 
+(defn- hidden-from?
+  "A soft-deleted Group is visible and operable only by its Founder."
+  [group membership]
+  (and (:deleted-at group)
+       (not (allowed-action? membership :reestablish))))
+
 (defn request-to-join-use-case
   "A signed-in non-member asks to join an existing Group. Asking again is
   idempotent and leaves one pending request."
@@ -74,10 +80,12 @@
   [{:keys [find-group-by-id find-membership-by-user find-user-by-id
            find-invitation add-invitation]}
    {:keys [group-id actor-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
+  (if-let [group (find-group-by-id group-id)]
     (let [actor (find-membership-by-user group-id actor-id)]
       (cond
+        (hidden-from? group actor)
+        [:error nil {:not-found true}]
+
         (not (allowed-action? actor :invite))
         [:error nil {:forbidden true
                      :message "You are not allowed to invite Users to this Group"}]
@@ -93,38 +101,52 @@
         :else
         (if-let [invitation (find-invitation group-id user-id)]
           [:ok invitation nil]
-          [:ok (add-invitation group-id user-id actor-id) nil])))))
+          [:ok (add-invitation group-id user-id actor-id) nil])))
+    [:error nil {:not-found true}]))
 
 (defn accept-invitation-use-case
   "The invited User joins as a :member. Any pending invitation and join request
   for the same Group and User are cleared, even when the User already joined by
   another path."
-  [{:keys [find-group-by-id find-invitation add-user-to-group
-           delete-invitation delete-join-request]}
+  [{:keys [find-group-by-id find-membership-by-user find-invitation
+           add-user-to-group delete-invitation delete-join-request]}
    {:keys [group-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
-    (if (find-invitation group-id user-id)
+  (if-let [group (find-group-by-id group-id)]
+    (cond
+      (hidden-from? group (find-membership-by-user group-id user-id))
+      [:error nil {:not-found true}]
+
+      (find-invitation group-id user-id)
       (do
         (add-user-to-group group-id user-id :member)
         (delete-invitation group-id user-id)
         (delete-join-request group-id user-id)
         [:ok {:group-id group-id :user-id user-id} nil])
+
+      :else
       [:error nil {:not-found true
-                   :message "There is no pending invitation for this User"}])))
+                   :message "There is no pending invitation for this User"}])
+    [:error nil {:not-found true}]))
 
 (defn decline-invitation-use-case
   "The invited User clears their pending invitation without joining."
-  [{:keys [find-group-by-id find-invitation delete-invitation]}
+  [{:keys [find-group-by-id find-membership-by-user find-invitation
+           delete-invitation]}
    {:keys [group-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
-    (if (find-invitation group-id user-id)
+  (if-let [group (find-group-by-id group-id)]
+    (cond
+      (hidden-from? group (find-membership-by-user group-id user-id))
+      [:error nil {:not-found true}]
+
+      (find-invitation group-id user-id)
       (do
         (delete-invitation group-id user-id)
         [:ok {:group-id group-id :user-id user-id} nil])
+
+      :else
       [:error nil {:not-found true
-                   :message "There is no pending invitation for this User"}])))
+                   :message "There is no pending invitation for this User"}])
+    [:error nil {:not-found true}]))
 
 (defn decline-join-request-use-case
   "A Founder or Admin clears a pending request without adding the User."

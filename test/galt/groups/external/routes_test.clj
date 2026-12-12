@@ -221,6 +221,8 @@
                          :find-join-request find-join-request
                          :add-join-request add-join-request
                          :delete-join-request delete-join-request
+                         :find-invitation (constantly nil)
+                         :delete-invitation (fn [& _])
                          :add-user-to-group add-user-to-group
                          :remove-user-from-group remove-user-from-group}]
     {:user-repo user-repo
@@ -257,7 +259,10 @@
                :list-events (partial er/list-events event-list)
                :locations-by-id (partial lr/locations-by-id locations)
                :find-join-request find-join-request
-               :list-join-requests (partial jrr/list-join-requests requests)})}))
+               :list-join-requests (partial jrr/list-join-requests requests)
+               :find-invitation (constantly nil)
+               :list-invitations (constantly [])
+               :search-users-for-invitation (constantly [])})}))
 
 (defn- handler
   [deps session-user-id]

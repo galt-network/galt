@@ -433,6 +433,35 @@
     (is (empty? @invitations))
     (is (= :member (:role (some #(when (= target-id (:user-id %)) %) @members))))))
 
+(deftest invitations-do-not-bypass-a-soft-deleted-group
+  (let [deleted-group {:id group-id
+                       :deleted-at (java.time.LocalDateTime/of 2026 12 12 14 0)}]
+    (testing "an Admin cannot invite"
+      (let [invitations (atom {})
+            [status _ errors] (membership/invite-user-use-case
+                               (deps (members) (requests)
+                                     :invitations invitations
+                                     :find-group-by-id (constantly deleted-group))
+                               {:group-id group-id
+                                :actor-id admin-id
+                                :user-id outsider-id})]
+        (is (= :error status))
+        (is (:not-found errors))
+        (is (empty? @invitations))))
+    (testing "an invited User cannot accept or decline"
+      (doseq [action [membership/accept-invitation-use-case
+                      membership/decline-invitation-use-case]]
+        (let [invitations (atom {[group-id target-id] (invitation founder-id target-id)})
+              members (members)
+              [status _ errors] (action (deps members (requests)
+                                                :invitations invitations
+                                                :find-group-by-id (constantly deleted-group))
+                                        {:group-id group-id :user-id target-id})]
+          (is (= :error status))
+          (is (:not-found errors))
+          (is (contains? @invitations [group-id target-id]))
+          (is (not-any? #(= target-id (:user-id %)) @members)))))))
+
 (deftest invitation-changes-need-an-existing-group
   (doseq [action [membership/invite-user-use-case
                   membership/accept-invitation-use-case
