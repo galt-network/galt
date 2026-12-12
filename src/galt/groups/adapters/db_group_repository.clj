@@ -1,5 +1,6 @@
 (ns galt.groups.adapters.db-group-repository
   (:require
+    [clojure.string :as str]
     [honey.sql.helpers :refer [where]]
     [galt.groups.domain.group-repository :as gr :refer [GroupRepository]]
     [galt.core.adapters.db-access :as db-access :refer [in-transaction]]
@@ -87,6 +88,17 @@
    :members (long (or (:members row) 0))
    :mutual? (boolean (:mutual row))})
 
+(def ^:private member-role-order
+  {:founder 0 :admin 1 :member 2})
+
+(defn- row->member
+  [row]
+  (assoc (row->user row) :role (some-> (:role row) keyword)))
+
+(defn- member-order
+  [{:keys [role name]}]
+  [(get member-role-order role 3) (str/lower-case (or name ""))])
+
 (defrecord DbGroupRepository [db-access]
   GroupRepository
   (add-group [_ founder-id group]
@@ -145,6 +157,18 @@
          (db-access/query-one db-access ,,,)
          :total
          long))
+
+  (list-members [_ group-id]
+    (->> {:select [:users.*
+                   [:group_memberships.role :role]]
+          :from [[:users :users]]
+          :join [[:group_memberships :group_memberships]
+                 [:= :users.id :group_memberships.user_id]]
+          :where [:= :group_memberships.group_id group-id]}
+         (db-access/query db-access ,,,)
+         (map row->member ,,,)
+         (sort-by member-order ,,,)
+         vec))
 
   (list-users [_ group-id {:keys [limit]}]
     (let [sql {:select [:users.*]

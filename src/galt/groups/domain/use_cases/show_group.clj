@@ -1,13 +1,62 @@
-(ns galt.groups.domain.use-cases.show-group)
+(ns galt.groups.domain.use-cases.show-group
+  (:require
+    [galt.events.domain.event :as event]))
+
+(def group-events-limit
+  "How many Group Events the view loads before visibility filtering."
+  1000)
+
+(defn- visible-group-events
+  [viewing-user-id now events]
+  (->> events
+       (filter #(event/visible-to? % viewing-user-id now))
+       (mapv #(assoc % :upcoming? (not (event/ended? % now))))))
+
+(defn- by-start-time
+  [events]
+  (sort-by :start-time events))
+
+(defn- reverse-start-time
+  [a b]
+  (compare (:start-time b) (:start-time a)))
+
+(defn- ordered-events
+  [events]
+  (concat (by-start-time (filterv :upcoming? events))
+          (sort-by :start-time reverse-start-time (remove :upcoming? events))))
+
+(defn- with-locations
+  [locations events]
+  (let [by-id (into {} (map (juxt :id identity)) locations)]
+    (mapv (fn [event]
+            (if-let [location (get by-id (:location-id event))]
+              (assoc event :location location)
+              event))
+          events)))
 
 (defn show-group-use-case
-  [{:keys [find-group-by-id
-           find-location-by-id
-           list-posts
-           list-users]}
-   {:keys [group-id]}]
-  (let [group (find-group-by-id group-id)
-        location (find-location-by-id (:location-id group))
-        users (list-users group-id {:limit 5})
-        posts (list-posts {:group-id group-id})]
-    [:ok {:group group :location location :users users :posts posts}]))
+  [{:keys [find-group-by-id find-location-by-id find-country-by-code
+           find-membership-by-user list-members list-events locations-by-id]}
+   {:keys [group-id viewing-user-id now]}]
+  (if-let [group (find-group-by-id group-id)]
+    (let [location (when-let [location-id (:location-id group)]
+                     (find-location-by-id location-id))
+          country (when-let [country-code (:country-code location)]
+                    (find-country-by-code country-code))
+          membership (when viewing-user-id
+                       (find-membership-by-user group-id viewing-user-id))
+          members (vec (list-members group-id))
+          events (->> (list-events {:group-id group-id :limit group-events-limit})
+                      (visible-group-events viewing-user-id now)
+                      ordered-events
+                      vec)
+          locations (locations-by-id (keep :location-id events))]
+      [:ok {:group group
+            :location location
+            :country country
+            :membership membership
+            :members members
+            :events (with-locations locations events)
+            :now now}
+       nil])
+    [:error nil {:not-found true}]))
