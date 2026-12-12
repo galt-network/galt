@@ -8,6 +8,7 @@
 (defn within-group-creation-limits?
   [{:keys [list-groups]} {:keys [founder-id]}]
   (< (count (list-groups {:founder-id founder-id
+                          :include-deleted? true
                           :limit (inc max-groups-per-user)}))
      max-groups-per-user))
 
@@ -17,7 +18,14 @@
 
 (defn unique-name?
   [{:keys [list-groups]} group-creation]
-  (empty? (list-groups {:name (:name group-creation)})))
+  (empty? (list-groups {:name (:name group-creation)
+                        :include-deleted? true})))
+
+(defn- normalize-command
+  [command]
+  (-> command
+      group/normalize-group
+      (update :description #(or % ""))))
 
 (def requirements
   [[active-membership? "User must have an active membership on GALT"]
@@ -46,9 +54,7 @@
 
 (defn create-group
   [{:keys [gen-uuid add-location add-group]} command]
-  (let [{:keys [founder-id location] :as normalized} (-> command
-                                                         group/normalize-group
-                                                         (update :description #(or % "")))
+  (let [{:keys [founder-id location] :as normalized} (normalize-command command)
         group-fields (-> normalized
                          (select-keys ,,, [:name :description :avatar])
                          (assoc ,,, :id (gen-uuid)))
@@ -60,8 +66,7 @@
   [deps command]
   (s/assert ::command command)
   (let [group-params (-> command
-                         group/normalize-group
-                         (update :description #(or % ""))
+                         normalize-command
                          (dissoc :location))
         validation-errors (into (group/validation-errors group-params)
                                 (validate-all deps requirements group-params))]

@@ -21,10 +21,12 @@
   idempotent and leaves one pending request."
   [{:keys [find-group-by-id find-membership-by-user find-join-request add-join-request]}
    {:keys [group-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
+  (if-let [group (find-group-by-id group-id)]
     (let [membership (find-membership-by-user group-id user-id)]
       (cond
+        (hidden-from? group membership)
+        [:error nil {:not-found true}]
+
         (not (allowed-action? membership :request-join))
         [:error nil {:forbidden true
                      :message "You are already a Member of this Group"}]
@@ -32,17 +34,8 @@
         :else
         (if-let [request (find-join-request group-id user-id)]
           [:ok request nil]
-          [:ok (add-join-request group-id user-id) nil])))))
-
-(defn cancel-join-request-use-case
-  "A User clears their own pending request. Cancelling nothing is harmless."
-  [{:keys [find-group-by-id delete-join-request]}
-   {:keys [group-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
-    (do
-      (delete-join-request group-id user-id)
-      [:ok {:group-id group-id :user-id user-id} nil])))
+          [:ok (add-join-request group-id user-id) nil])))
+    [:error nil {:not-found true}]))
 
 (defn approve-join-request-use-case
   "A Founder or Admin turns a pending request into a :member membership. An
@@ -51,10 +44,12 @@
   [{:keys [find-group-by-id find-membership-by-user find-join-request
            add-user-to-group delete-join-request delete-invitation]}
    {:keys [group-id actor-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
+  (if-let [group (find-group-by-id group-id)]
     (let [actor (find-membership-by-user group-id actor-id)]
       (cond
+        (hidden-from? group actor)
+        [:error nil {:not-found true}]
+
         (not (manager? actor))
         [:error nil {:forbidden true
                      :message "You are not allowed to manage join requests"}]
@@ -72,7 +67,8 @@
           (add-user-to-group group-id user-id :member)
           (delete-join-request group-id user-id)
           (delete-invitation group-id user-id)
-          [:ok {:group-id group-id :user-id user-id} nil])))))
+          [:ok {:group-id group-id :user-id user-id} nil])))
+    [:error nil {:not-found true}]))
 
 (defn invite-user-use-case
   "A Founder or Admin invites an existing non-member User. Inviting the same
@@ -152,24 +148,32 @@
   "A Founder or Admin clears a pending request without adding the User."
   [{:keys [find-group-by-id find-membership-by-user delete-join-request]}
    {:keys [group-id actor-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
+  (if-let [group (find-group-by-id group-id)]
     (let [actor (find-membership-by-user group-id actor-id)]
-      (if-not (manager? actor)
+      (cond
+        (hidden-from? group actor)
+        [:error nil {:not-found true}]
+
+        (not (manager? actor))
         [:error nil {:forbidden true
                      :message "You are not allowed to manage join requests"}]
+
+        :else
         (do
           (delete-join-request group-id user-id)
-          [:ok {:group-id group-id :user-id user-id} nil])))))
+          [:ok {:group-id group-id :user-id user-id} nil])))
+    [:error nil {:not-found true}]))
 
 (defn leave-group-use-case
   "An Admin or Member removes their own membership. The Founder cannot leave."
   [{:keys [find-group-by-id find-membership-by-user remove-user-from-group]}
    {:keys [group-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
+  (if-let [group (find-group-by-id group-id)]
     (let [membership (find-membership-by-user group-id user-id)]
       (cond
+        (hidden-from? group membership)
+        [:error nil {:not-found true}]
+
         (nil? membership)
         [:error nil {:forbidden true
                      :message "You are not a Member of this Group"}]
@@ -181,18 +185,21 @@
         :else
         (do
           (remove-user-from-group group-id user-id)
-          [:ok {:group-id group-id :user-id user-id} nil])))))
+          [:ok {:group-id group-id :user-id user-id} nil])))
+    [:error nil {:not-found true}]))
 
 (defn remove-member-use-case
   "A Founder removes an Admin or Member; an Admin removes a Member only. The
   target role is read from the Group's membership record."
   [{:keys [find-group-by-id find-membership-by-user remove-user-from-group]}
    {:keys [group-id actor-id user-id]}]
-  (if-not (find-group-by-id group-id)
-    [:error nil {:not-found true}]
+  (if-let [group (find-group-by-id group-id)]
     (let [actor (find-membership-by-user group-id actor-id)
           target (find-membership-by-user group-id user-id)]
       (cond
+        (hidden-from? group actor)
+        [:error nil {:not-found true}]
+
         (not (manager? actor))
         [:error nil {:forbidden true
                      :message "You are not allowed to remove Members"}]
@@ -208,4 +215,5 @@
         :else
         (do
           (remove-user-from-group group-id user-id)
-          [:ok {:group-id group-id :user-id user-id} nil])))))
+          [:ok {:group-id group-id :user-id user-id} nil])))
+    [:error nil {:not-found true}]))

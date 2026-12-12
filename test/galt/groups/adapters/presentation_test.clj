@@ -1,8 +1,11 @@
 (ns galt.groups.adapters.presentation-test
   (:require
+   [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [galt.groups.adapters.presentation :as presentation]
-   [galt.groups.adapters.presentation.group-view :as group-view]))
+   [galt.groups.adapters.presentation.group-view :as group-view])
+  (:import
+   (javax.imageio ImageIO)))
 
 (deftest a-group-location-label-joins-the-name-and-country
   (is (= "Austin • United States"
@@ -13,8 +16,21 @@
   (testing "without a Location there is no label"
     (is (nil? (group-view/location-label nil nil)))))
 
-(deftest the-default-group-avatar-is-a-static-public-asset
-  (is (= "/assets/images/avatar-128x128.png" presentation/default-group-avatar)))
+(deftest the-default-group-avatar-is-a-group-specific-static-asset
+  (is (= "/assets/images/default-group-avatar.png"
+         presentation/default-group-avatar)))
+
+(deftest the-default-group-avatar-decodes-as-a-square-image
+  (let [resource (io/resource "public/images/default-group-avatar.png")]
+    (is (some? resource)
+        "resources/public/images/default-group-avatar.png is on the classpath")
+    (when resource
+      (with-open [input (io/input-stream resource)]
+        (let [image (ImageIO/read input)]
+          (is (some? image) "the asset decodes as an image")
+          (when image
+            (is (= (.getWidth image) (.getHeight image))
+                "the default Group avatar is square")))))))
 
 (deftest a-group-without-an-avatar-gets-the-default
   (doseq [avatar [nil "" "   "]]

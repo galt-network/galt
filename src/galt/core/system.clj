@@ -44,7 +44,6 @@
    [galt.groups.domain.use-cases.edit-group :refer [edit-group-use-case]]
    [galt.groups.domain.use-cases.membership :refer [accept-invitation-use-case
                                                     approve-join-request-use-case
-                                                    cancel-join-request-use-case
                                                     decline-invitation-use-case
                                                     decline-join-request-use-case
                                                     invite-user-use-case
@@ -690,16 +689,6 @@
                        :find-membership-by-user (partial gr/find-membership-by-user group-repo)
                        :find-join-request (partial gjrr/find-join-request group-join-request-repo)
                        :add-join-request (partial gjrr/add-join-request group-join-request-repo)}))
-           :config
-           {:group-repo (ds/ref [:storage :group])
-            :group-join-request-repo (ds/ref [:storage :group-join-request])}}
-
-     :cancel-join-request-use-case
-     #::ds{:start
-           (fn [{{:keys [group-repo group-join-request-repo]} ::ds/config}]
-             (partial cancel-join-request-use-case
-                      {:find-group-by-id (partial gr/find-group-by-id group-repo)
-                       :delete-join-request (partial gjrr/delete-join-request group-join-request-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
             :group-join-request-repo (ds/ref [:storage :group-join-request])}}

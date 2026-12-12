@@ -50,7 +50,7 @@
     (is (= "148 members" (:member-label group)))
     (is (= "Founder" (:role-label group)))
     (is (some #{"bg-primary-container"} (:role-classes group)))
-    (is (= "/assets/images/avatar-128x128.png" (:avatar-url group)))
+    (is (= "/assets/images/default-group-avatar.png" (:avatar-url group)))
     (is (true? (:mutual? group)))))
 
 (deftest a-group-card-uses-the-singular-member-count

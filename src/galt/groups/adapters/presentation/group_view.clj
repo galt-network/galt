@@ -11,195 +11,191 @@
     [java.util Locale]))
 
 (def ^:private page-classes
-  ["max-w-4xl" "mx-auto" "px-4" "sm:px-6" "lg:px-8" "pt-4" "pb-6"
-   "md:py-6" "space-y-6"])
+  ["max-w-4xl" "mx-auto" "pt-4" "pb-6" "space-y-6" "sm:px-6" "md:py-6"
+   "lg:px-8"])
 
 (def ^:private back-link-classes
   ["inline-flex" "items-center" "gap-1.5" "font-label" "text-label-sm"
-   "uppercase" "tracking-wider" "text-text-muted" "hover:text-primary-fixed"
-   "transition-colors"])
+   "uppercase" "tracking-wider" "text-text-muted" "transition-colors"
+   "hover:text-primary-fixed"])
 
 (def ^:private banner-classes
-  ["rounded-xl" "bg-surface-container-low" "border" "border-border" "p-5" "sm:p-8"])
+  ["p-5" "bg-surface-container-low" "border-border" "rounded-xl" "border"
+   "sm:p-8"])
 
 (def ^:private group-avatar-classes
-  ["w-32" "h-32" "sm:w-36" "sm:h-36" "rounded-2xl" "object-cover"
-   "border-2" "border-border-gold" "shrink-0" "mx-auto" "sm:mx-0"])
+  ["w-32" "h-32" "mx-auto" "shrink-0" "object-cover" "border-border-gold"
+   "rounded-2xl" "border-2" "sm:w-36" "sm:h-36" "sm:mx-0"])
 
 (def ^:private role-badge-classes
-  ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full"
-   "bg-primary-container" "border" "border-border-gold"
-   "text-on-primary-container" "font-label" "text-label-xs" "uppercase"
-   "tracking-wider"])
+  ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "font-label"
+   "text-label-xs" "uppercase" "tracking-wider" "bg-primary-container"
+   "border-border-gold" "text-on-primary-container" "rounded-full" "border"])
 
 (def ^:private deleted-badge-classes
-  ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full"
-   "bg-surface-container" "border" "border-status-error/40"
-   "text-status-error" "font-label" "text-label-xs" "uppercase"
-   "tracking-wider"])
+  ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "font-label"
+   "text-label-xs" "uppercase" "tracking-wider" "bg-surface-container"
+   "border-status-error/40" "text-status-error" "rounded-full" "border"])
 
 (def ^:private edit-action-classes
-  ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
-   "min-h-[44px]" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
-   "text-on-primary" "font-label" "text-label-sm" "uppercase"
-   "tracking-wider" "transition-colors" "whitespace-nowrap"])
-
-(def ^:private secondary-action-base-classes
-  ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
-   "min-h-[44px]" "rounded-lg" "bg-surface-container"
-   "hover:bg-surface-container-high" "border" "border-border-subtle"
-   "font-label" "text-label-sm" "uppercase" "tracking-wider"
-   "transition-colors" "whitespace-nowrap" "cursor-pointer"])
+  ["inline-flex" "items-center" "justify-center" "min-h-11" "gap-2"
+   "px-4" "py-2.5" "font-label" "text-label-sm" "uppercase" "tracking-wider"
+   "whitespace-nowrap" "bg-primary" "text-on-primary" "rounded-lg"
+   "transition-colors" "hover:bg-primary-fixed"])
 
 (def ^:private secondary-action-classes
-  (into ["text-text-primary"] secondary-action-base-classes))
+  ["inline-flex" "items-center" "justify-center" "min-h-11" "gap-2"
+   "px-4" "py-2.5" "font-label" "text-label-sm" "uppercase" "tracking-wider"
+   "whitespace-nowrap" "bg-surface-container" "border-border-subtle"
+   "text-text-primary" "rounded-lg" "border" "transition-colors"
+   "hover:bg-surface-container-high" "cursor-pointer"])
 
 (def ^:private leave-action-classes
-  (into ["text-status-error"] secondary-action-base-classes))
+  ["inline-flex" "items-center" "justify-center" "min-h-11" "gap-2"
+   "px-4" "py-2.5" "font-label" "text-label-sm" "uppercase" "tracking-wider"
+   "whitespace-nowrap" "bg-surface-container" "border-border-subtle"
+   "text-status-error" "rounded-lg" "border" "transition-colors"
+   "hover:bg-surface-container-high" "cursor-pointer"])
 
 (def ^:private pending-action-classes
-  ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
-   "min-h-[44px]" "rounded-lg" "bg-surface-container-lowest"
-   "border" "border-border-gold" "text-primary-fixed" "font-label"
-   "text-label-sm" "uppercase" "tracking-wider" "whitespace-nowrap"
-   "cursor-default"])
+  ["inline-flex" "items-center" "justify-center" "min-h-11" "gap-2"
+   "px-4" "py-2.5" "font-label" "text-label-sm" "uppercase" "tracking-wider"
+   "whitespace-nowrap" "bg-surface-container-lowest" "border-border-gold"
+   "text-primary-fixed" "rounded-lg" "border" "cursor-default"])
+
+(def ^:private full-width-edit-action-classes
+  (into (into ["w-full"] edit-action-classes) ["sm:w-auto"]))
+
+(def ^:private full-width-pending-action-classes
+  (into (into ["w-full"] pending-action-classes) ["sm:w-auto"]))
 
 (def ^:private approve-action-classes
-  ["inline-flex" "items-center" "justify-center" "px-3" "py-1.5"
-   "min-h-[34px]" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
-   "text-on-primary" "font-label" "text-label-xs" "uppercase"
-   "tracking-wider" "transition-colors" "cursor-pointer"
-   "whitespace-nowrap"])
+  ["inline-flex" "items-center" "justify-center" "min-h-[34px]"
+   "whitespace-nowrap" "px-3" "py-1.5" "font-label" "text-label-xs"
+   "uppercase" "tracking-wider" "bg-primary" "text-on-primary" "rounded-lg"
+   "transition-colors" "hover:bg-primary-fixed" "cursor-pointer"])
 
 (def ^:private decline-action-classes
-  ["inline-flex" "items-center" "justify-center" "px-3" "py-1.5"
-   "min-h-[34px]" "rounded-lg" "bg-surface-container-lowest"
-   "hover:bg-surface-container-high" "border" "border-border-subtle"
-   "text-text-primary" "font-label" "text-label-xs" "uppercase"
-   "tracking-wider" "transition-colors" "cursor-pointer"
-   "whitespace-nowrap"])
+  ["inline-flex" "items-center" "justify-center" "min-h-[34px]"
+   "whitespace-nowrap" "px-3" "py-1.5" "font-label" "text-label-xs"
+   "uppercase" "tracking-wider" "bg-surface-container-lowest"
+   "border-border-subtle" "text-text-primary" "rounded-lg" "border"
+   "transition-colors" "hover:bg-surface-container-high" "cursor-pointer"])
 
 (def ^:private invite-action-classes
-  ["inline-flex" "items-center" "justify-center" "px-3" "py-1.5"
-   "min-h-[34px]" "rounded-lg" "bg-primary" "hover:bg-primary-fixed"
-   "text-on-primary" "font-label" "text-label-xs" "uppercase"
-   "tracking-wider" "transition-colors" "cursor-pointer"
-   "whitespace-nowrap"])
+  ["inline-flex" "items-center" "justify-center" "min-h-[34px]"
+   "whitespace-nowrap" "px-3" "py-1.5" "font-label" "text-label-xs"
+   "uppercase" "tracking-wider" "bg-primary" "text-on-primary" "rounded-lg"
+   "transition-colors" "hover:bg-primary-fixed" "cursor-pointer"])
 
 (def ^:private remove-action-classes
-  ["inline-flex" "items-center" "justify-center" "px-2.5" "py-1"
-   "rounded-md" "bg-surface-container-lowest" "hover:bg-surface-container-high"
-   "border" "border-border-subtle" "text-status-error" "font-label"
-   "text-label-xs" "uppercase" "tracking-wider" "transition-colors"
-   "cursor-pointer" "whitespace-nowrap"])
-
-(def ^:private about-classes
-  ["rounded-xl" "bg-surface-container-low" "border" "border-border"
-   "p-5" "sm:p-7" "space-y-4" "min-w-0"])
+  ["inline-flex" "items-center" "justify-center" "whitespace-nowrap"
+   "px-2.5" "py-1" "font-label" "text-label-xs" "uppercase" "tracking-wider"
+   "bg-surface-container-lowest" "border-border-subtle" "text-status-error"
+   "rounded-md" "border" "transition-colors"
+   "hover:bg-surface-container-high" "cursor-pointer"])
 
 (def ^:private about-with-map-classes
-  (into ["lg:col-span-7"] about-classes))
+  ["min-w-0" "p-5" "space-y-4" "bg-surface-container-low" "border-border"
+   "rounded-xl" "border" "sm:p-7" "lg:col-span-7"])
 
 (def ^:private about-full-width-classes
-  (into ["lg:col-span-12"] about-classes))
+  ["min-w-0" "p-5" "space-y-4" "bg-surface-container-low" "border-border"
+   "rounded-xl" "border" "sm:p-7" "lg:col-span-12"])
 
 (def ^:private map-section-classes
-  ["lg:col-span-5" "relative" "rounded-xl" "bg-surface-container-low"
-   "border" "border-border" "overflow-hidden" "min-w-0" "flex" "flex-col"
-   "min-h-[260px]"])
+  ["relative" "flex" "flex-col" "min-w-0" "min-h-[260px]" "overflow-hidden"
+   "bg-surface-container-low" "border-border" "rounded-xl" "border"
+   "lg:col-span-5"])
 
 (def ^:private map-classes
   ["w-full" "flex-1" "min-h-[260px]"])
 
 (def ^:private coordinates-badge-classes
-  ["absolute" "top-3" "right-3" "z-20" "inline-flex" "items-center" "gap-1.5"
-   "px-2.5" "py-1" "rounded-md" "bg-surface-container-lowest/90"
-   "backdrop-blur-md" "border" "border-border-subtle" "shadow-sm"
-   "pointer-events-none"])
+  ["absolute" "top-3" "right-3" "z-20" "inline-flex" "items-center"
+   "pointer-events-none" "gap-1.5" "px-2.5" "py-1"
+   "bg-surface-container-lowest/90" "border-border-subtle" "rounded-md"
+   "border" "shadow-sm" "backdrop-blur-md"])
 
 (def ^:private section-classes
-  ["rounded-xl" "bg-surface-container-low" "border" "border-border"
-   "p-5" "sm:p-8" "space-y-5" "min-w-0"])
+  ["min-w-0" "p-5" "space-y-5" "bg-surface-container-low" "border-border"
+   "rounded-xl" "border" "sm:p-8"])
 
 (def ^:private tab-track-classes
-  ["inline-flex" "p-1" "rounded-lg" "bg-surface-container-lowest"
-   "border" "border-border-subtle"])
-
-(def ^:private tab-base-classes
-  ["px-3.5" "py-1.5" "rounded-md" "font-label" "text-label-xs"
-   "uppercase" "tracking-wider" "transition-colors" "cursor-pointer"])
+  ["inline-flex" "p-1" "bg-surface-container-lowest" "border-border-subtle"
+   "rounded-lg" "border"])
 
 (def ^:private tab-active-classes
-  (into ["bg-primary" "text-on-primary"] tab-base-classes))
+  ["px-3.5" "py-1.5" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider" "bg-primary" "text-on-primary" "rounded-md"
+   "transition-colors" "cursor-pointer"])
 
 (def ^:private tab-inactive-classes
-  (into ["text-text-muted" "hover:text-text-primary"] tab-base-classes))
+  ["px-3.5" "py-1.5" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider" "text-text-muted" "rounded-md" "transition-colors"
+   "hover:text-text-primary" "cursor-pointer"])
 
 (def ^:private events-grid-classes
-  ["grid" "grid-cols-1" "md:grid-cols-2" "gap-3.5"])
+  ["grid" "grid-cols-1" "gap-3.5" "md:grid-cols-2"])
 
 (def ^:private event-card-classes
-  ["flex" "items-start" "gap-3.5" "p-3.5" "rounded-lg"
-   "bg-surface-container" "border" "border-border-subtle"
-   "hover:border-primary/50" "transition-colors" "group" "min-w-0"])
+  ["flex" "items-start" "min-w-0" "gap-3.5" "p-3.5" "bg-surface-container"
+   "border-border-subtle" "rounded-lg" "border" "transition-colors"
+   "hover:border-primary/50" "group"])
 
 (def ^:private event-image-classes
-  ["w-16" "h-16" "rounded-lg" "object-cover" "border" "border-border-gold"
-   "shrink-0"])
-
-(def ^:private event-pill-base-classes
-  ["px-2" "py-0.5" "rounded-full" "border" "font-label" "text-label-xs"
-   "uppercase" "shrink-0"])
+  ["w-16" "h-16" "shrink-0" "object-cover" "border-border-gold" "rounded-lg"
+   "border"])
 
 (def ^:private upcoming-pill-classes
-  (into ["bg-primary-container" "border-border-gold" "text-on-primary-container"]
-        event-pill-base-classes))
+  ["shrink-0" "px-2" "py-0.5" "font-label" "text-label-xs" "uppercase"
+   "bg-primary-container" "border-border-gold" "text-on-primary-container"
+   "rounded-full" "border"])
 
 (def ^:private past-pill-classes
-  (into ["bg-surface-container-lowest" "border-border-subtle" "text-text-muted"]
-        event-pill-base-classes))
+  ["shrink-0" "px-2" "py-0.5" "font-label" "text-label-xs" "uppercase"
+   "bg-surface-container-lowest" "border-border-subtle" "text-text-muted"
+   "rounded-full" "border"])
 
 (def ^:private member-count-badge-classes
   ["inline-flex" "items-center" "justify-center" "px-2.5" "py-0.5"
-   "rounded-full" "bg-surface-container" "border" "border-border-subtle"
-   "text-secondary" "font-label" "text-label-xs" "tabular-nums"])
+   "font-label" "text-label-xs" "tabular-nums" "bg-surface-container"
+   "border-border-subtle" "text-secondary" "rounded-full" "border"])
 
 (def ^:private search-box-classes
-  ["flex" "items-center" "gap-2" "px-3.5" "py-2" "rounded-lg"
-   "bg-surface-container-lowest" "border" "border-border-subtle"
-   "focus-within:border-primary" "w-full" "sm:w-64"])
+  ["flex" "items-center" "w-full" "gap-2" "px-3.5" "py-2"
+   "bg-surface-container-lowest" "border-border-subtle" "rounded-lg" "border"
+   "focus-within:border-primary" "sm:w-64"])
 
 (def ^:private search-input-classes
-  ["w-full" "bg-transparent" "border-0" "p-0" "font-body" "text-body-sm"
+  ["w-full" "p-0" "font-body" "text-body-sm" "bg-transparent" "border-0"
    "text-on-surface" "placeholder:text-text-muted" "focus:outline-none"])
 
 (def ^:private members-grid-classes
-  ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-3"])
+  ["grid" "grid-cols-1" "gap-3" "sm:grid-cols-2"])
 
 (def ^:private member-card-classes
-  ["flex" "items-center" "justify-between" "gap-2.5" "p-3" "rounded-lg"
-   "bg-surface-container" "border" "border-border-subtle" "min-w-0"])
+  ["flex" "items-center" "justify-between" "min-w-0" "gap-2.5" "p-3"
+   "bg-surface-container" "border-border-subtle" "rounded-lg" "border"])
 
 (def ^:private member-avatar-classes
-  ["w-10" "h-10" "rounded-full" "object-cover" "border" "border-border-gold"
-   "shrink-0"])
-
-(def ^:private role-pill-base-classes
-  ["px-2" "py-0.5" "rounded-full" "border" "font-label" "text-label-xs"
-   "uppercase"])
+  ["w-10" "h-10" "shrink-0" "object-cover" "border-border-gold"
+   "rounded-full" "border"])
 
 (def ^:private founder-pill-classes
-  (into ["bg-primary-container" "border-border-gold" "text-on-primary-container"]
-        role-pill-base-classes))
+  ["px-2" "py-0.5" "font-label" "text-label-xs" "uppercase"
+   "bg-primary-container" "border-border-gold" "text-on-primary-container"
+   "rounded-full" "border"])
 
 (def ^:private admin-pill-classes
-  (into ["bg-surface-container-high" "border-border" "text-secondary"]
-        role-pill-base-classes))
+  ["px-2" "py-0.5" "font-label" "text-label-xs" "uppercase"
+   "bg-surface-container-high" "border-border" "text-secondary" "rounded-full"
+   "border"])
 
 (def ^:private member-pill-classes
-  (into ["bg-surface-container-lowest" "border-border-subtle"
-         "text-on-surface-variant"]
-        role-pill-base-classes))
+  ["px-2" "py-0.5" "font-label" "text-label-xs" "uppercase"
+   "bg-surface-container-lowest" "border-border-subtle"
+   "text-on-surface-variant" "rounded-full" "border"])
 
 (def ^:private event-date-format
   (DateTimeFormatter/ofPattern "MMM d, uuuu • HH:mm" Locale/US))
@@ -250,7 +246,7 @@
   [{:keys [back-href]}]
   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
    [:a {:href (or back-href "/connect") :class back-link-classes}
-    (layout/icon ["text-[18px]"] "arrow_back")
+    (layout/icon ["text-lg"] "arrow_back")
     "Back to Connect"]])
 
 (defn- role-badge
@@ -270,19 +266,19 @@
 (defn- action-button
   [icon-name label classes]
   [:button {:type "submit" :class classes}
-   (layout/icon ["text-[16px]"] icon-name)
+   (layout/icon ["text-base"] icon-name)
    [:span label]])
 
 (defn- banner-actions
   [{:keys [edit-href can-leave? leave-href signed-in? request-join?
-           join-request? request-join-href cancel-join-request-href
+           join-request? request-join-href
            invitation? accept-invitation-href decline-invitation-href
            login-href]}]
-  [:div {:class ["flex" "flex-col" "sm:flex-row" "items-stretch"
-                 "sm:items-center" "gap-2.5" "shrink-0" "w-full" "sm:w-auto"]}
+  [:div {:class ["flex" "flex-col" "items-stretch" "shrink-0" "w-full"
+                 "gap-2.5" "sm:flex-row" "sm:items-center" "sm:w-auto"]}
    (when edit-href
      [:a {:href edit-href :class edit-action-classes}
-      (layout/icon ["text-[16px]"] "edit")
+      (layout/icon ["text-base"] "edit")
       [:span "Edit Group"]])
    (when can-leave?
      [:form {:method "post" :action leave-href
@@ -290,8 +286,8 @@
       (action-button "logout" "Leave the group" leave-action-classes)])
    (cond
      (not signed-in?)
-     [:a {:href login-href :class (into ["w-full" "sm:w-auto"] edit-action-classes)}
-      (layout/icon ["text-[16px]"] "person_add")
+     [:a {:href login-href :class full-width-edit-action-classes}
+      (layout/icon ["text-base"] "person_add")
       [:span "Request to join"]]
 
      invitation?
@@ -304,15 +300,10 @@
        (action-button "close" "Decline" secondary-action-classes)])
 
      (and request-join? join-request?)
-     (list
-      [:span {:class (into ["w-full" "sm:w-auto"] pending-action-classes)
-              :aria-disabled "true"}
-       (layout/icon ["text-[16px]"] "schedule")
-       [:span "Request sent"]]
-      [:form {:method "post" :action cancel-join-request-href
-              :class ["w-full" "sm:w-auto"]}
-       [:input {:type "hidden" :name "_method" :value "DELETE"}]
-       (action-button "close" "Cancel request" secondary-action-classes)])
+     [:span {:class full-width-pending-action-classes
+             :aria-disabled "true"}
+      (layout/icon ["text-base"] "schedule")
+      [:span "Request sent"]]
 
      request-join?
      [:form {:method "post" :action request-join-href
@@ -330,10 +321,10 @@
        [:img {:src (:avatar-url group)
               :alt (:name group)
               :class group-avatar-classes}]
-       [:div {:class ["space-y-2" "min-w-0"]}
+       [:div {:class ["min-w-0" "space-y-2"]}
         [:div {:class ["flex" "flex-wrap" "items-center" "gap-2.5"]}
-         [:h1 {:class ["font-headline" "text-headline-md" "sm:text-headline-lg"
-                       "text-text-primary" "text-balance"]}
+         [:h1 {:class ["font-headline" "text-headline-md" "text-text-primary"
+                       "text-balance" "sm:text-headline-lg"]}
           (:name group)]
          (deleted-badge model)
          (role-badge model)]
@@ -341,11 +332,11 @@
                        "font-label" "text-label-sm" "text-on-surface-variant"]}
          [:span {:class ["inline-flex" "items-center" "gap-1" "text-secondary"
                          "tabular-nums"]}
-          (layout/icon ["text-[16px]"] "group")
+          (layout/icon ["text-base"] "group")
           [:span (member-label (:member-count group))]]
          (when label
            [:span {:class ["inline-flex" "items-center" "gap-1"]}
-            (layout/icon ["text-[16px]" "text-primary-fixed"] "location_on")
+            (layout/icon ["text-base" "text-primary-fixed"] "location_on")
             [:span label]])]]]
       (banner-actions model)]]))
 
@@ -376,15 +367,15 @@
             :data-subtitle (or (location-label location country-name) "")
             :data-effect "window.GaltLocationMap && window.GaltLocationMap.initView(el)"}]
      [:div {:class coordinates-badge-classes}
-      (layout/icon ["text-[14px]" "text-primary-fixed"] "my_location")
+      (layout/icon ["text-sm" "text-primary-fixed"] "my_location")
       [:span {:class ["font-label" "text-label-xs" "text-secondary"
                       "tabular-nums"]}
        coordinates]]]))
 
 (defn- middle-split
   [model]
-  [:div {:class ["grid" "grid-cols-1" "lg:grid-cols-12" "gap-6"
-                 "items-stretch"]}
+  [:div {:class ["grid" "grid-cols-1" "items-stretch" "gap-6"
+                 "lg:grid-cols-12"]}
    (about-section model)
    (map-section model)])
 
@@ -448,23 +439,26 @@
   [member]
   (str/lower-case (str (:name member) " " (:handle-label member))))
 
+(defn- user-identity
+  [{:keys [href name handle-label avatar-url]}]
+  [:a {:href href :class ["flex" "items-center" "gap-3" "min-w-0" "group"]}
+   [:img {:src avatar-url :alt name :class member-avatar-classes}]
+   [:div {:class ["min-w-0"]}
+    [:span {:class ["block" "truncate" "font-body" "text-body-sm" "font-semibold"
+                    "text-text-primary" "transition-colors"
+                    "group-hover:text-primary-fixed"]}
+     name]
+    (when-not (str/blank? handle-label)
+      [:span {:class ["block" "truncate" "font-label" "text-label-xs"
+                      "text-secondary"]}
+       handle-label])]])
+
 (defn- member-card
-  [{:keys [href name handle-label avatar-url role removable? remove-action]
-    :as member}]
+  [{:keys [role removable? remove-action name] :as member}]
   [:div {:class member-card-classes
          :data-member-search (member-search member)
          :data-show "$membersFilter.trim() === '' || el.dataset.memberSearch.includes($membersFilter.trim().toLowerCase())"}
-   [:a {:href href :class ["flex" "items-center" "gap-3" "min-w-0" "group"]}
-    [:img {:src avatar-url :alt name :class member-avatar-classes}]
-    [:div {:class ["min-w-0"]}
-     [:span {:class ["font-body" "text-body-sm" "font-semibold"
-                     "text-text-primary" "group-hover:text-primary-fixed"
-                     "transition-colors" "block" "truncate"]}
-      name]
-     (when-not (str/blank? handle-label)
-       [:span {:class ["font-label" "text-label-xs" "text-secondary"
-                       "block" "truncate"]}
-        handle-label])]]
+   (user-identity member)
    [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
     [:span {:class (member-role-classes role)}
      (member-role-label role)]
@@ -494,7 +488,7 @@
      [:span {:class member-count-badge-classes} (count members)]]
     (when (seq members)
       [:div {:class search-box-classes}
-       (layout/icon ["text-[16px]" "text-outline" "shrink-0"] "search")
+       (layout/icon ["text-base" "text-outline" "shrink-0"] "search")
        [:input {:id "group-member-filter"
                 :type "text"
                 :placeholder "Filter members..."
@@ -511,19 +505,9 @@
       "This group has no members yet."])])
 
 (defn- join-request-card
-  [{:keys [href name handle-label avatar-url approve-action decline-action]}]
+  [{:keys [name approve-action decline-action] :as request}]
   [:div {:class member-card-classes}
-   [:a {:href href :class ["flex" "items-center" "gap-3" "min-w-0" "group"]}
-    [:img {:src avatar-url :alt name :class member-avatar-classes}]
-    [:div {:class ["min-w-0"]}
-     [:span {:class ["font-body" "text-body-sm" "font-semibold"
-                     "text-text-primary" "group-hover:text-primary-fixed"
-                     "transition-colors" "block" "truncate"]}
-      name]
-     (when-not (str/blank? handle-label)
-       [:span {:class ["font-label" "text-label-xs" "text-secondary"
-                       "block" "truncate"]}
-        handle-label])]]
+   (user-identity request)
    [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
     [:form {:method "post" :action approve-action}
      [:button {:type "submit"
@@ -558,7 +542,7 @@
           :role "search"
           :class ["flex" "flex-col" "sm:flex-row" "gap-2" "w-full" "sm:w-auto"]}
    [:div {:class search-box-classes}
-    (layout/icon ["text-[16px]" "text-outline" "shrink-0"] "person_search")
+    (layout/icon ["text-base" "text-outline" "shrink-0"] "person_search")
     [:input {:id "group-invite-search"
              :type "search"
              :name "invite-query"
@@ -569,24 +553,13 @@
    [:button {:type "submit" :class secondary-action-classes} "Search"]])
 
 (defn- invite-candidate-card
-  [{:keys [id href name handle-label avatar-url invited? invite-action
-           invite-query]}]
+  [{:keys [id name invited? invite-action invite-query] :as candidate}]
   [:div {:class member-card-classes
          :data-invite-candidate (str id)}
-   [:a {:href href :class ["flex" "items-center" "gap-3" "min-w-0" "group"]}
-    [:img {:src avatar-url :alt name :class member-avatar-classes}]
-    [:div {:class ["min-w-0"]}
-     [:span {:class ["font-body" "text-body-sm" "font-semibold"
-                     "text-text-primary" "group-hover:text-primary-fixed"
-                     "transition-colors" "block" "truncate"]}
-      name]
-     (when-not (str/blank? handle-label)
-       [:span {:class ["font-label" "text-label-xs" "text-secondary"
-                       "block" "truncate"]}
-        handle-label])]]
+   (user-identity candidate)
    [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
     (if invited?
-      [:span {:class (into ["w-full" "sm:w-auto"] pending-action-classes)
+      [:span {:class full-width-pending-action-classes
               :aria-disabled "true"}
        "Invited"]
       [:form {:method "post" :action invite-action}
@@ -656,5 +629,5 @@
          :class ["inline-flex" "items-center" "gap-2" "text-secondary"
                  "hover:text-primary-fixed" "transition-colors"
                  "font-label" "text-label-sm" "uppercase" "tracking-wider"]}
-     (layout/icon ["text-[16px]"] "arrow_back")
+     (layout/icon ["text-base"] "arrow_back")
      [:span "Back to Connect"]]]])

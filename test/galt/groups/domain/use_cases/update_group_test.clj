@@ -57,20 +57,22 @@
 
 (deftest only-founders-and-admins-may-edit
   (let [called? (atom false)
-        [status result] (update-group-use-case
-                          (stub-deps :find-membership-by-user (fn [_ _] {:role :member})
-                                     :update-group (fn [g] (reset! called? true) g))
-                          (command))]
+        [status result errors] (update-group-use-case
+                                 (stub-deps :find-membership-by-user (fn [_ _] {:role :member})
+                                            :update-group (fn [g] (reset! called? true) g))
+                                 (command))]
     (is (= :error status))
-    (is (= "User is not allowed to edit this group" (:message result)))
+    (is (nil? result))
+    (is (:forbidden errors))
     (is (false? @called?))))
 
 (deftest editing-a-missing-group-is-an-error
-  (let [[status result] (update-group-use-case
-                          (stub-deps :find-group-by-id (fn [_] nil))
-                          (command))]
+  (let [[status result errors] (update-group-use-case
+                                 (stub-deps :find-group-by-id (fn [_] nil))
+                                 (command))]
     (is (= :error status))
-    (is (= "Group not found" (:message result)))))
+    (is (nil? result))
+    (is (:not-found errors))))
 
 (deftest the-founder-may-update-a-soft-deleted-group
   (let [updated (atom nil)
@@ -87,18 +89,19 @@
 (deftest soft-deleted-groups-are-not-found-for-non-founders
   (doseq [role [:admin :member nil]]
     (let [called? (atom false)
-          [status result] (update-group-use-case
-                            (stub-deps :find-group-by-id
-                                       (fn [_] {:id group-id :name "Old"
-                                                :deleted-at (java.time.LocalDateTime/of
-                                                             2026 12 12 14 0)})
-                                       :find-membership-by-user
-                                       (fn [_ _] (when role {:role role}))
-                                       :update-group
-                                       (fn [g] (reset! called? true) g))
-                            (command))]
+          [status result errors] (update-group-use-case
+                                   (stub-deps :find-group-by-id
+                                              (fn [_] {:id group-id :name "Old"
+                                                       :deleted-at (java.time.LocalDateTime/of
+                                                                    2026 12 12 14 0)})
+                                              :find-membership-by-user
+                                              (fn [_ _] (when role {:role role}))
+                                              :update-group
+                                              (fn [g] (reset! called? true) g))
+                                   (command))]
       (is (= :error status) (pr-str role))
-      (is (= "Group not found" (:message result)))
+      (is (nil? result))
+      (is (:not-found errors))
       (is (false? @called?)))))
 
 (deftest a-group-name-is-trimmed-before-saving
@@ -115,14 +118,14 @@
 (deftest a-group-name-must-be-three-to-sixty-four-characters
   (doseq [name ["ab" "  ab  " "" nil (apply str (repeat 65 "a"))]]
     (let [called? (atom false)
-          [status result] (update-group-use-case
-                            (stub-deps :update-group (fn [_] (reset! called? true)))
-                            (command :group {:id group-id
-                                             :name name
-                                             :description "Updated"}))]
+          [status result errors] (update-group-use-case
+                                   (stub-deps :update-group (fn [_] (reset! called? true)))
+                                   (command :group {:id group-id
+                                                    :name name
+                                                    :description "Updated"}))]
       (is (= :error status) (pr-str name))
-      (is (= group/name-length-error (:message result)))
-      (is (= [group/name-length-error] (:errors result)))
+      (is (nil? result))
+      (is (= [group/name-length-error] errors))
       (is (false? @called?)))))
 
 (deftest a-group-description-is-optional-markdown
@@ -194,18 +197,18 @@
   (let [called? (atom false)
         other-id #uuid "01a20000-0000-7000-8000-000000000009"]
     (testing "another Group already uses the name"
-      (let [[status result] (update-group-use-case
-                              (stub-deps
-                                :list-groups (fn [{:keys [name]}]
-                                               (when (= "Taken" name)
-                                                 [{:id other-id :name "Taken"}]))
-                                :update-group (fn [g] (reset! called? true) g))
-                              (command :group {:id group-id
-                                               :name "  Taken  "
-                                               :description "Updated"}))]
+      (let [[status result errors] (update-group-use-case
+                                     (stub-deps
+                                       :list-groups (fn [{:keys [name]}]
+                                                      (when (= "Taken" name)
+                                                        [{:id other-id :name "Taken"}]))
+                                       :update-group (fn [g] (reset! called? true) g))
+                                     (command :group {:id group-id
+                                                      :name "  Taken  "
+                                                      :description "Updated"}))]
         (is (= :error status))
-        (is (= group/duplicate-name-error (:message result)))
-        (is (= [group/duplicate-name-error] (:errors result)))
+        (is (nil? result))
+        (is (= [group/duplicate-name-error] errors))
         (is (false? @called?))))
     (testing "the Group itself does not count as a duplicate"
       (let [[status _] (update-group-use-case
@@ -217,3 +220,32 @@
                                           :name "Old"
                                           :description "Updated"}))]
         (is (= :ok status))))))
+
+(deftest a-soft-deleted-groups-name-is-still-taken-on-update
+  (let [called? (atom false)
+        queried (atom nil)
+        other-id #uuid "01a20000-0000-7000-8000-000000000009"
+        [status result errors] (update-group-use-case
+                                 (stub-deps
+                                   :list-groups (fn [params]
+                                                  (reset! queried params)
+                                                  (when (:include-deleted? params)
+                                                    [{:id other-id
+                                                      :name (:name params)
+                                                      :deleted-at (java.time.LocalDateTime/of
+                                                                   2026 12 12 14 0)}]))
+                                   :update-group (fn [g] (reset! called? true) g))
+                                 (command :group {:id group-id
+                                                  :name "Taken"
+                                                  :description "Updated"}))]
+    (is (= :error status))
+    (is (nil? result))
+    (is (= [group/duplicate-name-error] errors))
+    (is (true? (:include-deleted? @queried)))
+    (is (false? @called?))))
+
+(deftest a-successful-update-returns-a-three-element-tuple
+  (let [[status result errors] (update-group-use-case (stub-deps) (command))]
+    (is (= :ok status))
+    (is (some? result))
+    (is (nil? errors))))

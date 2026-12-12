@@ -59,6 +59,20 @@
     (is (nil? (:deleted-at found)))
     (is (record? found))))
 
+(deftest a-missing-group-is-nil
+  (let [repository (db-repo/new-group-repository (fake-db [] (atom [])))]
+    (is (nil? (repo/find-group-by-id repository group-id)))))
+
+(deftest a-missing-membership-is-nil
+  (let [repository (db-repo/new-group-repository (fake-db [] (atom [])))]
+    (is (nil? (repo/find-membership-by-user repository group-id alice)))))
+
+(deftest updating-a-missing-group-is-nil
+  (let [repository (db-repo/new-group-repository (fake-db [] (atom [])))]
+    (is (nil? (repo/update-group repository {:id group-id
+                                            :name "Missing"
+                                            :description "A group"})))))
+
 (deftest reading-a-soft-deleted-group-maps-its-deletion-time
   (let [deleted-at (java.sql.Timestamp/valueOf "2026-12-12 15:00:00")
         repository (db-repo/new-group-repository
@@ -74,6 +88,19 @@
     (is (= ["groups/avatar.png"] (mapv :avatar groups)))
     (is (every? record? groups))
     (is (re-find #"groups.deleted_at IS NULL" (formatted queries)))))
+
+(deftest validation-listings-can-include-soft-deleted-groups
+  (testing "the default hides soft-deleted Groups"
+    (let [queries (atom [])
+          repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))]
+      (repo/list-groups repository {:name "Austin Bitcoin"})
+      (is (re-find #"groups.deleted_at IS NULL" (formatted queries)))))
+  (testing "create and update validation includes soft-deleted Groups"
+    (let [queries (atom [])
+          repository (db-repo/new-group-repository (fake-db [(group-row nil)] queries))]
+      (repo/list-groups repository {:name "Austin Bitcoin" :include-deleted? true})
+      (is (not (re-find #"groups.deleted_at IS NULL" (formatted queries))))
+      (is (re-find #"(?i)groups\.name = \?" (formatted queries))))))
 
 (deftest listing-a-users-groups-keeps-their-avatars-and-hides-deleted-groups
   (let [queries (atom [])

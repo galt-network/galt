@@ -477,3 +477,64 @@
       (is (= :error status))
       (is (:not-found errors))
       (is (contains? @invitations [group-id target-id])))))
+
+(def ^:private deleted-group
+  {:id group-id
+   :deleted-at (java.time.LocalDateTime/of 2026 12 12 14 0)})
+
+(defn- deleted-deps
+  [members requests]
+  (deps members requests :find-group-by-id (constantly deleted-group)))
+
+(deftest membership-actions-hide-a-soft-deleted-group-from-non-founders
+  (testing "a non-member cannot request to join"
+    (let [members (members)
+          requests (requests)
+          [status _ errors] (membership/request-to-join-use-case
+                             (deleted-deps members requests)
+                             {:group-id group-id :user-id outsider-id})]
+      (is (= :error status))
+      (is (:not-found errors))
+      (is (empty? @requests))))
+  (testing "an Admin cannot approve or decline a request"
+    (doseq [action [membership/approve-join-request-use-case
+                    membership/decline-join-request-use-case]]
+      (let [members (members)
+            requests (atom {[group-id target-id] {:group-id group-id :user-id target-id}})
+            [status _ errors] (action (deleted-deps members requests)
+                                      {:group-id group-id
+                                       :actor-id admin-id
+                                       :user-id target-id})]
+        (is (= :error status))
+        (is (:not-found errors))
+        (is (contains? @requests [group-id target-id]))
+        (is (not-any? #(= target-id (:user-id %)) @members)))))
+  (testing "an Admin or Member cannot leave"
+    (doseq [user-id [admin-id member-id]]
+      (let [members (members)
+            [status _ errors] (membership/leave-group-use-case
+                               (deleted-deps members (requests))
+                               {:group-id group-id :user-id user-id})]
+        (is (= :error status) (pr-str user-id))
+        (is (:not-found errors))
+        (is (some #(= user-id (:user-id %)) @members)))))
+  (testing "an Admin cannot remove a Member"
+    (let [members (members)
+          [status _ errors] (membership/remove-member-use-case
+                             (deleted-deps members (requests))
+                             {:group-id group-id :actor-id admin-id :user-id member-id})]
+      (is (= :error status))
+      (is (:not-found errors))
+      (is (some #(= member-id (:user-id %)) @members)))))
+
+(deftest the-founder-can-still-manage-a-soft-deleted-group
+  (let [members (members)
+        requests (atom {[group-id target-id] {:group-id group-id :user-id target-id}})
+        [status _ errors] (membership/approve-join-request-use-case
+                           (deleted-deps members requests)
+                           {:group-id group-id
+                            :actor-id founder-id
+                            :user-id target-id})]
+    (is (= :ok status))
+    (is (nil? errors))
+    (is (= :member (:role (some #(when (= target-id (:user-id %)) %) @members))))))
