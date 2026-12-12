@@ -29,3 +29,32 @@
     (is (str/includes? rendered "<strong>Sound</strong>"))
     (is (not (str/includes? rendered "<script>alert(1)</script>")))
     (is (str/includes? rendered "&lt;script>alert(1)&lt;/script>"))))
+
+(deftest safe-markdown-allows-ordinary-links-and-images
+  (let [rendered (str (helpers/render-safe-markdown
+                       (str "[Example](https://example.com) [Relative](/users/1) "
+                            "[Hash](#about) [Mail](mailto:ada@example.com) "
+                            "![Alt](/images/ada.png)")))]
+    (is (str/includes? rendered "href='https://example.com'"))
+    (is (str/includes? rendered "href='/users/1'"))
+    (is (str/includes? rendered "href='#about'"))
+    (is (str/includes? rendered "href='mailto:ada@example.com'"))
+    (is (str/includes? rendered "src=\"/images/ada.png\""))))
+
+(deftest safe-markdown-rejects-dangerous-link-and-image-schemes
+  (let [rendered (str (helpers/render-safe-markdown
+                       (str "[Click](javascript:alert(1)) "
+                            "[VBS](vbscript:msgbox(1)) "
+                            "![Pixel](data:image/svg+xml;base64,PHN2Zz4=)")))]
+    (is (not (str/includes? rendered "javascript:")))
+    (is (not (str/includes? rendered "vbscript:")))
+    (is (not (str/includes? rendered "data:image")))
+    (is (str/includes? rendered "Click"))
+    (is (str/includes? rendered "VBS"))))
+
+(deftest safe-markdown-cannot-inject-attributes-through-link-urls-or-titles
+  (let [rendered (str (helpers/render-safe-markdown
+                       (str "[Quoted](http://a/'onmouseover='alert(1)) "
+                            "[Title](/safe x onmouseover=alert(1))")))]
+    (is (not (re-find #"\sonmouseover=" rendered)))
+    (is (not (str/includes? rendered "javascript:")))))
