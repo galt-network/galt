@@ -225,3 +225,26 @@
     (let [statement (formatted queries)]
       (is (not (re-find #"(?i)viewer_memberships" statement)))
       (is (not (re-find #"(?i)mutual" statement))))))
+
+(deftest adding-a-member-is-safe-to-repeat-and-stores-the-role-as-text
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository (fake-db [] queries))]
+    (repo/add-user-to-group repository group-id alice :member)
+    (let [statement (formatted queries)
+          params (rest (executed-sql queries))]
+      (testing "approving an existing Member never changes their role"
+        (is (re-find #"(?i)insert into group_memberships" statement))
+        (is (re-find #"(?i)on conflict \(group_id, user_id\)" statement))
+        (is (re-find #"(?i)do nothing" statement)))
+      (testing "a keyword role is written as the database stores it"
+        (is (some #{"member"} params))))))
+
+(deftest removing-a-member-targets-the-group-and-user
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository (fake-db [] queries))]
+    (repo/remove-user-from-group repository group-id bob)
+    (let [statement (formatted queries)
+          params (rest (executed-sql queries))]
+      (is (re-find #"(?i)delete from group_memberships" statement))
+      (is (some #{group-id} params))
+      (is (some #{bob} params)))))

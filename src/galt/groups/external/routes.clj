@@ -43,4 +43,28 @@
                                    :name :groups/reestablish-group
                                    :conflicting true
                                    :min-role :user
-                                   :post (with-deps-new-layout groups/reestablish-group)}]])))
+                                   :post (with-deps-new-layout groups/reestablish-group)}]
+       ["/groups/:id/join-request" {:id :groups
+                                    :name :groups/join-request
+                                    :min-role :user
+                                    :post (with-deps-new-layout groups/request-to-join)
+                                    :delete (with-deps-new-layout groups/cancel-join-request)}]
+       ["/groups/:id/join-requests/:user-id/approve"
+        {:id :groups
+         :name :groups/approve-join-request
+         :min-role :user
+         :post (with-deps-new-layout groups/approve-join-request)}]
+       ["/groups/:id/join-requests/:user-id/decline"
+        {:id :groups
+         :name :groups/decline-join-request
+         :min-role :user
+         :post (with-deps-new-layout groups/decline-join-request)}]
+       ["/groups/:id/leave" {:id :groups
+                             :name :groups/leave
+                             :min-role :user
+                             :post (with-deps-new-layout groups/leave-group)}]
+       ["/groups/:id/members/:user-id/remove"
+        {:id :groups
+         :name :groups/remove-member
+         :min-role :user
+         :post (with-deps-new-layout groups/remove-member)}]])))

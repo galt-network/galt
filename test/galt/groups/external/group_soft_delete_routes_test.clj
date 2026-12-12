@@ -127,7 +127,9 @@
                 :find-membership-by-user (partial gr/find-membership-by-user repo)
                 :list-members (partial gr/list-members repo)
                 :list-events (partial er/list-events events)
-                :locations-by-id (partial lr/locations-by-id locations)})
+                :locations-by-id (partial lr/locations-by-id locations)
+                :find-join-request (constantly nil)
+                :list-join-requests (constantly [])})
       :edit-group-use-case
       (partial edit-group/edit-group-use-case
                {:find-group-by-id (partial gr/find-group-by-id repo)

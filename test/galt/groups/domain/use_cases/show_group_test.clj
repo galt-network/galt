@@ -1,68 +1,116 @@
 (ns galt.groups.domain.use-cases.show-group-test
   (:require
    [clojure.test :refer [deftest is testing]]
-   [galt.groups.domain.use-cases.show-group :refer [show-group-use-case]]
+   [galt.groups.domain.entities.group-membership :as membership]
+   [galt.groups.domain.use-cases.show-group :as show-group]
    [java-time.api :as jt]))
 
-(def ^:private group-id #uuid "01a40000-0000-7000-8000-000000000001")
-(def ^:private founder-id #uuid "01a40000-0000-7000-8000-000000000002")
-(def ^:private admin-id #uuid "01a40000-0000-7000-8000-000000000003")
-(def ^:private member-id #uuid "01a40000-0000-7000-8000-000000000004")
+(def ^:private group-id #uuid "01900000-0000-7000-8000-000000000201")
+(def ^:private founder-id #uuid "01900000-0000-7000-8000-000000000301")
+(def ^:private admin-id #uuid "01900000-0000-7000-8000-000000000302")
+(def ^:private member-id #uuid "01900000-0000-7000-8000-000000000303")
+(def ^:private outsider-id #uuid "01900000-0000-7000-8000-000000000304")
+(def ^:private target-id #uuid "01900000-0000-7000-8000-000000000305")
 (def ^:private now (jt/local-date-time 2026 12 12 15 0))
 (def ^:private deleted-at (jt/local-date-time 2026 12 12 14 0))
 
+(def ^:private group
+  {:id group-id :name "Austin Bitcoin" :description "A group" :location-id nil})
+
+(defn- membership-of
+  [user-id]
+  (cond
+    (= user-id founder-id) (membership/new-group-membership user-id group-id :founder)
+    (= user-id admin-id) (membership/new-group-membership user-id group-id :admin)
+    (= user-id member-id) (membership/new-group-membership user-id group-id :member)))
+
 (defn- deps
-  [group membership]
-  {:find-group-by-id (fn [_] group)
-   :find-location-by-id (fn [_] nil)
-   :find-country-by-code (fn [_] nil)
-   :find-membership-by-user (fn [_ _] membership)
-   :list-members (fn [_] [])
-   :list-events (fn [_] [])
-   :locations-by-id (fn [_] [])})
+  [& {:as overrides}]
+  (merge {:find-group-by-id (fn [id] (when (= id group-id) group))
+          :find-location-by-id (constantly nil)
+          :find-country-by-code (constantly nil)
+          :find-membership-by-user (fn [_ user-id] (membership-of user-id))
+          :list-members (constantly [{:id founder-id :name "Ada" :role :founder}])
+          :list-events (constantly [])
+          :locations-by-id (constantly [])
+          :find-join-request (constantly nil)
+          :list-join-requests (constantly [])}
+         overrides))
 
 (defn- show
-  [group membership viewing-user-id]
-  (show-group-use-case (deps group membership)
-                       {:group-id group-id
-                        :viewing-user-id viewing-user-id
-                        :now now}))
+  [deps user-id]
+  (show-group/show-group-use-case deps
+                                  {:group-id group-id
+                                   :viewing-user-id user-id
+                                   :now now}))
+
+(deftest founders-and-admins-see-the-pending-join-requests
+  (doseq [user-id [founder-id admin-id]]
+    (let [requests [{:id target-id :name "Kurt Godel" :handle "KurtGodel"}]
+          [status result errors] (show (deps :list-join-requests (constantly requests))
+                                       user-id)]
+      (is (= :ok status) (pr-str user-id))
+      (is (nil? errors))
+      (is (= requests (:join-requests result))))))
+
+(deftest members-and-non-members-do-not-load-join-requests
+  (doseq [user-id [member-id outsider-id nil]]
+    (let [called? (atom false)
+          [status result _] (show (deps :list-join-requests (fn [_]
+                                                              (reset! called? true)
+                                                              []))
+                                  user-id)]
+      (is (= :ok status) (pr-str user-id))
+      (is (empty? (:join-requests result)))
+      (is (false? @called?) (pr-str user-id)))))
+
+(deftest a-non-member-sees-their-own-pending-request
+  (let [request {:group-id group-id :user-id outsider-id}
+        [status result _] (show (deps :find-join-request (fn [_ user-id]
+                                                           (when (= user-id outsider-id)
+                                                             request)))
+                                outsider-id)]
+    (is (= :ok status))
+    (is (= request (:join-request result)))))
+
+(deftest members-do-not-load-a-join-request
+  (doseq [user-id [founder-id admin-id member-id]]
+    (let [called? (atom false)
+          [_ result _] (show (deps :find-join-request (fn [& _]
+                                                        (reset! called? true)
+                                                        nil))
+                             user-id)]
+      (is (nil? (:join-request result)) (pr-str user-id))
+      (is (false? @called?) (pr-str user-id)))))
 
 (deftest the-founder-may-open-a-soft-deleted-group
-  (let [group {:id group-id :name "Circle" :deleted-at deleted-at}
-        [status result error] (show group
-                                    {:user-id founder-id :group-id group-id
-                                     :role :founder}
+  (let [deleted-group (assoc group :deleted-at deleted-at)
+        [status result error] (show (deps :find-group-by-id
+                                          (constantly deleted-group))
                                     founder-id)]
     (is (= :ok status))
     (is (nil? error))
-    (is (= group (:group result)))))
+    (is (= deleted-group (:group result)))))
 
 (deftest everyone-else-gets-not-found-for-a-soft-deleted-group
-  (let [group {:id group-id :name "Circle" :deleted-at deleted-at}]
-    (doseq [[membership viewing-user-id]
-            [[nil nil]
-             [{:user-id admin-id :group-id group-id :role :admin} admin-id]
-             [{:user-id member-id :group-id group-id :role :member} member-id]]]
-      (let [[status result error] (show group membership viewing-user-id)]
-        (is (= :error status) (pr-str membership))
+  (let [deleted-group (assoc group :deleted-at deleted-at)]
+    (doseq [user-id [nil admin-id member-id outsider-id]]
+      (let [[status result error] (show (deps :find-group-by-id
+                                              (constantly deleted-group))
+                                        user-id)]
+        (is (= :error status) (pr-str user-id))
         (is (nil? result))
         (is (= {:not-found true} error))))))
 
 (deftest an-active-group-still-renders-for-everyone
-  (let [group {:id group-id :name "Circle"}]
-    (doseq [[membership viewing-user-id]
-            [[nil nil]
-             [{:user-id founder-id :group-id group-id :role :founder} founder-id]
-             [{:user-id admin-id :group-id group-id :role :admin} admin-id]
-             [{:user-id member-id :group-id group-id :role :member} member-id]]]
-      (let [[status result error] (show group membership viewing-user-id)]
-        (is (= :ok status) (pr-str membership))
-        (is (= group (:group result)))
-        (is (nil? error))))))
+  (doseq [user-id [nil founder-id admin-id member-id outsider-id]]
+    (let [[status result error] (show (deps) user-id)]
+      (is (= :ok status) (pr-str user-id))
+      (is (= group (:group result)))
+      (is (nil? error)))))
 
 (deftest a-missing-group-is-not-found
-  (let [[status result error] (show nil nil founder-id)]
+  (let [[status result errors] (show (deps :find-group-by-id (constantly nil)) nil)]
     (is (= :error status))
     (is (nil? result))
-    (is (= {:not-found true} error))))
+    (is (= {:not-found true} errors))))
