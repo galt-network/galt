@@ -140,20 +140,6 @@
                          :create-group-url create-group-url)
      :create-group-url create-group-url}))
 
-(defn profile-view-model
-  "Deprecated profile shape kept for the legacy Users directory tests."
-  [{:keys [user groups location edit-href]}]
-  {:edit-href edit-href
-   :name (:name user)
-   :description (:description user)
-   :avatar (:avatar user)
-   :handle (:handle user)
-   :groups (map :name groups)
-   :location-name (str (:name location) (when (:country-code location) (str ", " (:country-code location))))
-   :latitude (:latitude location)
-   :longitude (:longitude location)})
-
-; :tabs [{:name "All" :href (add-query-params (link-for-route :users/search))}]
 (defn users-search-view-model
   [{:keys [users groups locations link-for-route active-tab initial-signals offset asset-url]}]
   (let [search-link (link-for-route :users)]

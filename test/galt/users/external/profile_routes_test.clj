@@ -166,6 +166,20 @@
     (is (tailwind-page? (:body missing)))
     (is (str/includes? (:body missing) "Profile not found"))))
 
+(deftest the-me-directory-uses-the-session-user
+  (let [stores (support/stores)
+        user-id (seeded-user stores "Ada Lovelace" "AdaLovelace" false)
+        deps (deps stores nil)]
+    (testing "signed-in Users get their own directory"
+      (let [response (call deps user-id (mock/request :get "/users/me/connections"))]
+        (is (= 200 (:status response)))
+        (is (str/includes? (str (h/html (:body response)))
+                           "connections-groups-tab"))))
+    (testing "anonymous visitors are sent to login"
+      (let [response (call deps nil (mock/request :get "/users/me/connections"))]
+        (is (= 302 (:status response)))
+        (is (str/includes? (get-in response [:headers "Location"]) "/login"))))))
+
 (deftest the-groups-directory-endpoint-serves-search-and-tailwind-errors
   (let [stores (support/stores)
         owner-id (seeded-user stores "Ada Lovelace" "AdaLovelace" false)

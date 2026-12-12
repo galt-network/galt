@@ -222,7 +222,7 @@
   [req]
   (let [raw (or (directory-signal req :connectionsTab :connections-tab :tab)
                 (get-in req [:query-params "tab"]))]
-    (if (= "groups" (some-> raw name))
+    (if (= "groups" (str raw))
       :groups
       :people)))
 
