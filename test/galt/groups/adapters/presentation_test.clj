@@ -1,7 +1,17 @@
 (ns galt.groups.adapters.presentation-test
   (:require
    [clojure.test :refer [deftest is testing]]
-   [galt.groups.adapters.presentation :as presentation]))
+   [galt.groups.adapters.presentation :as presentation]
+   [galt.groups.adapters.presentation.group-view :as group-view]))
+
+(deftest a-group-location-label-joins-the-name-and-country
+  (is (= "Austin • United States"
+         (group-view/location-label {:name "Austin"} "United States")))
+  (testing "either part is enough on its own"
+    (is (= "Austin" (group-view/location-label {:name "Austin"} nil)))
+    (is (= "United States" (group-view/location-label {} "United States"))))
+  (testing "without a Location there is no label"
+    (is (nil? (group-view/location-label nil nil)))))
 
 (deftest the-default-group-avatar-is-a-static-public-asset
   (is (= "/assets/images/avatar-128x128.png" presentation/default-group-avatar)))

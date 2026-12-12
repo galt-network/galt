@@ -89,6 +89,28 @@
       (is (re-find #"(?i)update groups" statement))
       (is (re-find #"(?i)returning \*" statement)))))
 
+(deftest listing-group-members-carries-each-role
+  (let [queries (atom [])
+        repository (db-repo/new-group-repository
+                    (fake-db [{:users/id alice
+                               :users/name "Alan"
+                               :users/handle "Alan"
+                               :role "member"}
+                              {:users/id bob
+                               :users/name "Grace"
+                               :users/handle "Grace"
+                               :role "founder"}]
+                             queries))
+        members (repo/list-members repository group-id)
+        statement (formatted queries)]
+    (testing "Founders come first and every Member keeps their role"
+      (is (= [[bob :founder] [alice :member]]
+             (mapv (juxt :id :role) members))))
+    (testing "the membership role is selected and joined for the Group"
+      (is (re-find #"(?i)join group_memberships" statement))
+      (is (re-find #"(?i)group_memberships\.role" statement))
+      (is (re-find #"(?i)group_memberships\.group_id = \?" statement)))))
+
 (deftest user-groups-carry-role-member-count-and-mutual-flags
   (let [queries (atom [])
         repository (db-repo/new-group-repository
