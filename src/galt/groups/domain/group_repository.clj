@@ -16,6 +16,10 @@
     [this params]
     "The number of Groups matching the same filters as list-user-groups
     (without pagination).")
+  (list-members
+    [this group-id]
+    "Every Member of the Group with the Group role they hold, ordered Founder
+    first, then Admin, then Member, and by name within each role.")
   (list-users [this group-id params])
   (list-groups [this params])
   (find-membership-by-user [this group-id user-id])

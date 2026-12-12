@@ -25,7 +25,7 @@
        ["/groups/:id" {:id :groups
                        :name :groups/by-id
                        :conflicting true
-                       :get {:handler (with-deps-layout groups/show-group)}
+                       :get (with-deps-new-layout groups/show-group)
                        :put {:handler (with-deps-new-layout groups/update-group)
                              :min-role :user}
                        :delete {:handler (with-deps-layout groups/delete-group)

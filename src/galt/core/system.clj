@@ -630,18 +630,18 @@
 
      :show-group-use-case
      #::ds{:start
-           (fn [{{:keys [location-repo group-repo post-repo]} ::ds/config}]
+           (fn [{{:keys [location-repo group-repo event-repo]} ::ds/config}]
              (partial show-group-use-case
                       {:find-group-by-id (partial gr/find-group-by-id group-repo)
                        :find-location-by-id (partial lr/find-location-by-id location-repo)
-                       :list-posts (partial po-re/list-posts post-repo)
-                       :list-users (partial gr/list-users group-repo)}))
+                       :find-country-by-code (partial lr/find-country-by-code location-repo)
+                       :find-membership-by-user (partial gr/find-membership-by-user group-repo)
+                       :list-members (partial gr/list-members group-repo)
+                       :list-events (partial er/list-events event-repo)
+                       :locations-by-id (partial lr/locations-by-id location-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])
-            :post-repo (ds/ref [:storage :post])
-            :lesson-repo (ds/ref [:storage :lesson])
-            :module-repo (ds/ref [:storage :module])
-            :curriculum-repo (ds/ref [:storage :curriculum])
+            :event-repo (ds/ref [:storage :event])
             :location-repo (ds/ref [:storage :location])}}
 
      :list-groups-use-case

@@ -1,15 +1,15 @@
 (ns galt.groups.adapters.handlers
   (:require
-    [clojure.string :as str]
+   [clojure.string :as str]
+   [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
-   [galt.core.adapters.time-helpers :as time-helpers]
-   [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.adapters.presentation.group-form :as presentation.group-form]
+   [galt.groups.adapters.presentation.group-view :as presentation.group-view]
    [galt.groups.adapters.presentation.list-groups :as presentation.list-groups]
-   [galt.groups.adapters.presentation.show-group :as presentation.show-group]
    [galt.groups.domain.entities.group :as group]
+   [galt.groups.domain.entities.group-membership :as group-membership]
    [galt.groups.domain.group-repository :as gr]
    [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
@@ -31,7 +31,10 @@
   [value]
   (cond
     (uuid? value) value
-    (and (string? value) (not (str/blank? value))) (parse-uuid (str/trim value))
+    (and (string? value) (not (str/blank? value)))
+    (try
+      (parse-uuid (str/trim value))
+      (catch Exception _ nil))
     :else nil))
 
 (defn- sorted-countries
@@ -296,41 +299,98 @@
       {:status http-status/ok
        :body (-> model presentation.list-groups/present layout render)})))
 
-(defn shorten
-  [limit s]
-  (if (> (count s) limit)
-    (str (subs s 0 limit) "... (continues)")
-    s))
+(def ^:private default-event-picture
+  "/assets/images/default-event-picture.png")
+
+(defn- has-map?
+  [{:keys [latitude longitude]}]
+  (and (number? latitude) (number? longitude)))
+
+(defn- handle-label
+  [handle]
+  (when-not (str/blank? handle)
+    (str "@" handle)))
+
+(defn- member-view
+  [{:keys [asset-url link-for-route]} member]
+  {:id (:id member)
+   :name (:name member)
+   :handle-label (handle-label (:handle member))
+   :avatar-url (presentation-helpers/user-avatar-url asset-url (:avatar member))
+   :role (:role member)
+   :href (link-for-route :users/by-id {:id (:id member)})})
+
+(defn- event-picture-url
+  [asset-url picture]
+  (if (str/blank? picture)
+    default-event-picture
+    (or (when asset-url (asset-url picture)) picture default-event-picture)))
+
+(defn- event-location-label
+  [{:keys [type location]}]
+  (if (= "online" type)
+    "Online"
+    (not-empty (:name location))))
+
+(defn- event-view
+  [{:keys [asset-url link-for-route]} event]
+  {:id (:id event)
+   :name (:name event)
+   :start-time (:start-time event)
+   :upcoming? (boolean (:upcoming? event))
+   :picture-url (event-picture-url asset-url (:picture event))
+   :location-label (event-location-label event)
+   :href (link-for-route :events/by-id {:id (:id event)})})
+
+(defn- event-counts
+  [events]
+  {:all (count events)
+   :upcoming (count (filter :upcoming? events))
+   :past (count (remove :upcoming? events))})
+
+(defn- group-view-model
+  [{:keys [asset-url link-for-route] :as deps}
+   {:keys [group location country membership members events]}]
+  (let [id (:id group)]
+    {:group {:id id
+             :name (:name group)
+             :description (:description group)
+             :avatar-url (group-presentation/group-avatar-url asset-url (:avatar group))
+             :member-count (count members)}
+     :location location
+     :country-name (:name country)
+     :has-map? (has-map? location)
+     :viewer-role (:role membership)
+     :edit-href (when (group-membership/allowed-action? membership :edit)
+                  (link-for-route :groups/edit-group {:id id}))
+     :members (mapv #(member-view deps %) members)
+     :events (mapv #(event-view deps %) events)
+     :event-counts (event-counts events)
+     :back-href (or (link-for-route :connect) "/connect")}))
 
 (defn show-group
-  [{:keys [layout render show-group-use-case] :as deps} req]
-  (let [group-id (get-in req [:path-params :id])
-        viewing-user-id (get-in req [:session :user-id])
-        [_status result] (show-group-use-case {:viewing-user-id viewing-user-id
-                                              :group-id (parse-uuid group-id)})
-        users-to-show 3
-        activity-content-to-show 300
-        {:keys [group location users]} result
-        model {:name (:name group)
-               :description (:description group)
-               :avatar (group-presentation/group-avatar-url (:asset-url deps) (:avatar group))
-               :languages ["Spanish" "English"]
-               :location-name (:name location)
-               :latitude (:latitude location)
-               :longitude (:longitude location)
-               :founded-at (time-helpers/relative-with-short (:created-at group))
-               :new-post-href (-> ((:link-for-route deps) :posts/new)
-                                  (add-query-params ,,, {:target-id group-id :target-type "group"}))
-               :users (take users-to-show
-                              (map (fn [u] {:name (:name u)
-                                            :href ((:link-for-route deps) :users/by-id {:id (:id u)})})
-                                   users))
-               :more-users? (> (count users) users-to-show)
-               :more-users-message (str "And " (- (count users) users-to-show) " more")
-               :activity (->> (:posts result)
-                              (map (fn [p] (assoc p
-                                                  :content (shorten activity-content-to-show (:content p))
-                                                  :shortened? (> (count (:content p)) activity-content-to-show))) ,,,)
-                              (map (fn [p] (assoc p :href ((:link-for-route deps) :posts/by-id {:id (:id p)}))) ,,,))}]
-    {:status 200 :body (render (layout {:content (presentation.show-group/present model)
-                                        :head-tags head-tags-for-maps}))}))
+  [{:keys [layout render show-group-use-case clock] :as deps} req]
+  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+        [status result] (if group-id
+                          (show-group-use-case
+                           {:viewing-user-id (get-in req [:session :user-id])
+                            :group-id group-id
+                            :now (clock)})
+                          [:error nil {:not-found true}])]
+    (if (= :ok status)
+      (let [model (group-view-model deps result)
+            name (get-in result [:group :name])]
+        {:status http-status/ok
+         :body (-> {:page-title name
+                    :document-title (str name " — GALT")
+                    :content (presentation.group-view/present model)
+                    :head-tags (when (has-map? (:location result))
+                                 (location-picker/head-tags))}
+                   layout
+                   render)})
+      {:status http-status/not-found
+       :body (-> {:page-title "Group not found"
+                  :document-title "Group not found — GALT"
+                  :content (presentation.group-view/present-error 404 "Group not found")}
+                 layout
+                 render)})))
