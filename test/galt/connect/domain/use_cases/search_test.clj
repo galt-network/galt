@@ -109,6 +109,14 @@
 (deftest query-matching-ignores-case
   (is (= ["Bitcoin Meetup"] (map :title (search-hits text-hits {:query "BITCOIN MEETUP"})))))
 
+(deftest a-user-handle-matches-with-or-without-a-leading-at
+  (let [hits [{:type :user :id 1 :title "Ada" :handle "SpotlessSource"
+               :description "Engineer" :location-label "Zurich, CH" :activity-at 1}
+              {:type :group :id 2 :title "Builders" :description "A local circle"
+               :location-label "Zurich, CH" :activity-at 2}]]
+    (doseq [query ["@SpotlessSource" "spotlesssource" "SPOTLESSSOURCE"]]
+      (is (= ["Ada"] (map :title (search-hits hits {:query query}))) query))))
+
 (deftest a-word-does-not-match-inside-another-word
   (is (empty? (search-hits text-hits {:query "bit"}))))
 

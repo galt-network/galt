@@ -30,8 +30,13 @@
 (defn- searchable-words
   [hit]
   (into #{} (concat (words (:title hit))
+                    (words (:handle hit))
                     (words (:description hit))
                     (words (:location-label hit)))))
+
+(defn- title-text
+  [hit]
+  (str (:title hit) " " (:handle hit)))
 
 (defn- matches-query?
   [hit query]
@@ -51,8 +56,8 @@
 
 (defn- annotate
   [hit q]
-  (assoc hit :match (cond (in-text? (:title hit) q) :title
-                          (fuzzy-in-text? (:title hit) q) :title-fuzzy
+  (assoc hit :match (cond (in-text? (title-text hit) q) :title
+                          (fuzzy-in-text? (title-text hit) q) :title-fuzzy
                           :else :body)))
 
 (def all-types #{:user :group :event})

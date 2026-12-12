@@ -12,6 +12,7 @@
    :posts/content defaults
    :users/author defaults
    :users/author_avatar defaults
+   :users/author_handle defaults
    :users/author_id defaults
    :posts/target_type defaults
    :posts/target_id defaults
@@ -31,7 +32,7 @@
                           [:users.name :author]
                           [:users.avatar :author-avatar]
                           [:users.id :author-id]
-                          [:users.slug :author-slug]]
+                          [:users.handle :author-handle]]
               :from [:posts]
               :join [:users [:= :users.id :posts.author-id]]
               :where [:= :posts.id post-id]}
@@ -52,7 +53,7 @@
                           [:users.name :author]
                           [:users.avatar :author-avatar]
                           [:users.id :author-id]
-                          [:users.slug :author-slug]]
+                          [:users.handle :author-handle]]
                  :from [:posts]
                  :join [:users [:= :users.id :posts.author-id]]
                  :where [:and [:= 1 1]]

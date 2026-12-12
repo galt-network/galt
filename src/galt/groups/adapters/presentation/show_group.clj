@@ -14,7 +14,7 @@
               :alt "Placeholder image"}]]]
      [:div {:class "media-content"}
       [:p {:class "title is-4"} (:author activity)]
-      [:p {:class "subtitle is-6"} (:slug activity)]]]
+      [:p {:class "subtitle is-6"} (:handle activity)]]]
     [:div {:class "content"}
      (render-markdown (:content activity))
     [:a {:href (:href activity)} "Read the full text"]

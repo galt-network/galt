@@ -9,7 +9,7 @@
    :name (:name user)
    :description (:description user)
    :avatar (:avatar user)
-   :slug (:slug user)
+   :handle (:handle user)
    :groups (map :name groups)
    :location-name (str (:name location) (when (:country-code location) (str ", " (:country-code location))))
    :latitude (:latitude location)
