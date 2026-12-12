@@ -23,6 +23,70 @@
    :group_memberships/group_id defaults
    :group_memberships/role [(first defaults) keyword]})
 
+(defn- group-members-count
+  []
+  {:select [[[:count :*] :members]]
+   :from [[:group_memberships :all_memberships]]
+   :where [:= :all_memberships.group_id :groups.id]})
+
+(defn- viewer-membership-expr
+  [viewer-id]
+  [:exists {:select [[[:inline 1]]]
+            :from [[:group_memberships :viewer_memberships]]
+            :where [:and
+                    [:= :viewer_memberships.group_id :groups.id]
+                    [:= :viewer_memberships.user_id viewer-id]]}])
+
+(defn- viewer-can-see-mutual?
+  [{:keys [user-id viewer-id]}]
+  (boolean (and viewer-id (not= viewer-id user-id))))
+
+(defn- user-groups-from-where
+  [{:keys [user-id viewer-id query common-only?]}]
+  (let [search-pattern (when query (str "%" query "%"))
+        conditions (cond-> [:and
+                            [:= :group_memberships.user_id user-id]]
+                     search-pattern
+                     (conj [:or
+                            [:ilike :groups.name search-pattern]
+                            [:ilike :group_memberships.role search-pattern]])
+
+                     (and common-only? (viewer-can-see-mutual?
+                                        {:user-id user-id :viewer-id viewer-id}))
+                     (conj (viewer-membership-expr viewer-id)))]
+    {:from [[:groups :groups]]
+     :join [[:group_memberships :group_memberships]
+            [:= :group_memberships.group_id :groups.id]]
+     :where conditions}))
+
+(defn- list-user-groups-query
+  [{:keys [viewer-id offset limit] :or {offset 0 limit 6} :as params}]
+  (cond-> (assoc (user-groups-from-where params)
+                 :select (cond-> [[:groups.id :id]
+                                  [:groups.name :name]
+                                  [:groups.avatar :avatar]
+                                  [:group_memberships.role :role]
+                                  [(group-members-count) :members]]
+                           (viewer-can-see-mutual? params)
+                           (conj [(viewer-membership-expr viewer-id) :mutual]))
+                 :order-by [[[:lower :groups.name] :asc] [:groups.id :asc]]
+                 :limit limit
+                 :offset offset)))
+
+(defn- count-user-groups-query
+  [params]
+  (assoc (user-groups-from-where params)
+         :select [[[:count :*] :total]]))
+
+(defn- row->user-group
+  [row]
+  {:id (:groups/id row)
+   :name (:groups/name row)
+   :avatar (:groups/avatar row)
+   :role (some-> (:group_memberships/role row) keyword)
+   :members (long (or (:members row) 0))
+   :mutual? (boolean (:mutual row))})
+
 (defrecord DbGroupRepository [db-access]
   GroupRepository
   (add-group [_ founder-id group]
@@ -65,6 +129,18 @@
          (db-access/query db-access ,,,)
          (map #(transform-row group-spec %) ,,,)
          (map map->Group)))
+
+  (list-user-groups [_ params]
+    (->> (list-user-groups-query params)
+         (db-access/query db-access ,,,)
+         (map row->user-group)
+         vec))
+
+  (count-user-groups [_ params]
+    (->> (count-user-groups-query params)
+         (db-access/query-one db-access ,,,)
+         :total
+         long))
 
   (list-users [_ group-id {:keys [limit]}]
     (let [sql {:select [:users.*]
