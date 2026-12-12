@@ -52,6 +52,7 @@
    [galt.posts.external.routes]
    [galt.locations.adapters.db-location-repository :refer [new-db-location-repository]]
    [galt.locations.domain.location-repository :as lr]
+   [galt.locations.domain.resolve-location :as resolve-location]
    [galt.locations.external.routes]
    [galt.design.routes]
    [galt.world-map.adapters.placeables :as wp-placeables]
@@ -497,7 +498,9 @@
                       {:add-location (partial lr/add-location location-repo)
                        :find-user-by-id (partial ur/find-user-by-id user-repo)
                        :update-location (partial lr/update-location location-repo)
-                       :update-user (partial ur/update-user user-repo)}))
+                       :update-user (partial ur/update-user user-repo)
+                       :resolve-location (partial resolve-location/resolve-location location-repo)
+                       :handle-available? (partial ur/handle-available? user-repo)}))
            :config
            {:user-repo (ds/ref [:storage :user])
             :location-repo (ds/ref [:storage :location])}}
