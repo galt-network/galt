@@ -103,7 +103,7 @@ A link between two **Users** that exists only once each of them has asked to con
 _Avoid_: friend, follower, contact, link
 
 **Connection request**:
-A pending ask from one **User** to connect with another who has not yet connected back.
+A pending ask from one **User** to connect with another who has not yet connected back. It carries a short note from the requester.
 _Avoid_: invite, friend request, follow
 
 ### Connect

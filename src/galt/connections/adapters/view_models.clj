@@ -86,7 +86,7 @@
         exhausted? (if (some? exhausted?)
                      exhausted?
                      (>= (+ offset limit) (or total 0)))
-        requests (mapv (fn [{:keys [id name handle avatar requester-id created-at]}]
+        requests (mapv (fn [{:keys [id name handle avatar requester-id note created-at]}]
                          (let [requester-id (or requester-id id)]
                            {:id id
                             :requester-id requester-id
@@ -97,6 +97,7 @@
                                              {:id id}
                                              (str "/users/" id))
                             :avatar-url (user-avatar-url asset-url avatar)
+                            :note (when-not (str/blank? note) note)
                             :time-label (when-let [relative (th/relative-time-short created-at now)]
                                           (str "• " relative))
                             :accept-url (route-url

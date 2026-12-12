@@ -42,8 +42,8 @@
                          :connect-url "/users/01900000-0000-7000-8000-000000000102/connect"}))]
       (is (str/includes? markup "profile-connection-action"))
       (is (str/includes? markup "Connect"))
-      (is (str/includes? markup "/users/01900000-0000-7000-8000-000000000102/connect"))
-      (is (str/includes? markup "@post("))
+      (is (str/includes? markup "$connectModalOpen = true"))
+      (is (not (str/includes? markup "@post(")))
       (is (not (str/includes? markup "Pending")))))
   (testing "the viewer already asked"
     (let [markup (html (presentation/connection-action {:state :pending-outgoing}))]
@@ -66,6 +66,30 @@
     (is (nil? (presentation/connection-action {:state :anonymous}))))
   (testing "an unknown state renders nothing"
     (is (nil? (presentation/connection-action {:state :surprise})))))
+
+(deftest the-connect-modal-renders-only-when-a-request-can-be-sent
+  (is (nil? (presentation/connect-modal {:banner {:state :anonymous}
+                                         :user {:name "Marcus Vance"}})))
+  (is (nil? (presentation/connect-modal {:banner {:state :pending-outgoing}
+                                         :user {:name "Marcus Vance"}})))
+  (let [markup (html (presentation/connect-modal
+                      {:banner {:state :none
+                                :connect-url "/users/01900000-0000-7000-8000-000000000102/connect"}
+                       :user {:name "Marcus Vance"
+                              :handle-label "@marcusv"
+                              :avatar-url "/assets/images/default-user-avatar.png"}
+                       :location-label "Zurich, Switzerland"}))]
+    (is (str/includes? markup "<dialog"))
+    (is (str/includes? markup "id=\"connect-modal\""))
+    (is (str/includes? markup "Connect with Marcus Vance"))
+    (is (str/includes? markup "@marcusv • Zurich, Switzerland"))
+    (is (str/includes? markup "Personal note"))
+    (is (str/includes? markup "Hello. I would like to connect with you"))
+    (is (str/includes? markup "maxlength=\"256\""))
+    (is (str/includes? markup "Send Request"))
+    (is (str/includes? markup "Cancel"))
+    (is (str/includes? markup "/users/01900000-0000-7000-8000-000000000102/connect"))
+    (is (str/includes? markup "@post("))))
 
 (deftest the-people-tab-shows-the-count
   (let [markup (html (presentation/people-tab (people-model nil)))]

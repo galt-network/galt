@@ -67,6 +67,10 @@
 (def ^:private time-classes
   ["font-label" "text-label-xs" "text-text-muted"])
 
+(def ^:private note-classes
+  ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"
+   "leading-relaxed"])
+
 (def ^:private row-actions-classes
   ["flex" "items-center" "gap-2" "shrink-0" "sm:self-center"])
 
@@ -115,7 +119,7 @@
 
 (defn request-row
   "One pending incoming Connection request. Display text is Hiccup-escaped."
-  [{:keys [requester-id name handle-label href avatar-url time-label
+  [{:keys [requester-id name handle-label href avatar-url note time-label
            accept-url decline-url]}]
   [:div {:id (str "connection-request-" requester-id)
          :class row-classes}
@@ -127,7 +131,9 @@
       (when handle-label
         [:span {:class handle-classes} handle-label])
       (when time-label
-        [:span {:class time-classes} time-label])]]]
+        [:span {:class time-classes} time-label])]
+     (when note
+       [:p {:class note-classes} note])]]
    [:div {:class row-actions-classes}
     [:button {:type "button"
               :class decline-button-classes

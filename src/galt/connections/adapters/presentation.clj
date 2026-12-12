@@ -1,5 +1,7 @@
 (ns galt.connections.adapters.presentation
   (:require
+   [clojure.string :as str]
+   [galt.connections.domain.entities.connection :as connection]
    [galt.core.views.datastar-helpers :refer [js-literal]]
    [galt.core.views.new-layout :as layout]))
 
@@ -57,16 +59,60 @@
              :aria-label "Common connection"}
       "handshake"])])
 
+(def ^:private modal-dialog-classes
+  ["overflow-hidden" "w-[calc(100%-2rem)]" "max-w-lg" "m-auto" "p-0"
+   "bg-surface-container-low" "text-text-primary" "border" "border-border-gold"
+   "rounded-xl" "shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
+   "backdrop:bg-canvas-base/75" "backdrop:backdrop-blur-md"])
+
+(def ^:private modal-close-classes
+  ["flex" "items-center" "justify-center" "shrink-0" "w-8" "h-8" "rounded-lg"
+   "bg-surface-container" "border" "border-border-subtle" "text-text-muted"
+   "transition-colors" "hover:bg-surface-container-high"
+   "hover:text-text-primary" "cursor-pointer"])
+
+(def ^:private modal-textarea-classes
+  ["w-full" "px-3.5" "py-2.5" "font-body" "text-body-sm" "leading-relaxed"
+   "bg-surface-container-lowest" "text-on-surface"
+   "placeholder:text-text-muted" "border" "border-border-subtle" "rounded-lg"
+   "focus:border-primary" "focus:outline-none" "focus-visible:ring-2"
+   "focus-visible:ring-primary"])
+
+(def ^:private modal-cancel-classes
+  ["px-4" "py-2.5" "min-h-10" "font-label" "text-label-xs" "uppercase"
+   "tracking-wider" "bg-surface-container" "text-text-primary" "border"
+   "border-border-subtle" "rounded-lg" "transition-colors"
+   "hover:bg-surface-container-high" "cursor-pointer"])
+
+(def ^:private modal-submit-classes
+  ["inline-flex" "items-center" "justify-center" "gap-2" "px-5" "py-2.5"
+   "min-h-10" "font-label" "text-label-xs" "uppercase" "tracking-wider"
+   "bg-primary" "text-on-primary" "rounded-lg" "transition-colors"
+   "hover:bg-primary-fixed" "cursor-pointer" "disabled:opacity-40"
+   "disabled:cursor-not-allowed" "disabled:hover:bg-primary"])
+
+(def ^:private modal-error-classes
+  ["hidden" "flex" "items-center" "gap-1.5" "font-label" "text-label-xs"
+   "text-status-error"])
+
+(defn- recipient-meta
+  [handle-label location-label]
+  (let [parts (remove str/blank? [handle-label location-label])]
+    (when (seq parts)
+      (str/join " • " parts))))
+
 (defn connection-action
   "The banner control for another User's Profile. Returns nil for :self and
   :anonymous so the caller can render Edit Profile or nothing."
-  [{:keys [state connect-url accept-url]}]
+  [{:keys [state accept-url]}]
   (case state
     :none
     [:div {:id "profile-connection-action" :class ["shrink-0"]}
      [:button {:type "button"
-               :class primary-action-classes
-               :data-on:click (str "@post('" connect-url "')")}
+               :class (conj primary-action-classes "cursor-pointer")
+               :data-on:click (str "$connectNote = "
+                                   (js-literal connection/default-note)
+                                   "; $connectNoteError = ''; $connectModalOpen = true")}
       (layout/icon ["text-[16px]"] "person_add")
       [:span "Connect"]]]
 
@@ -80,7 +126,7 @@
     :pending-incoming
     [:div {:id "profile-connection-action" :class ["shrink-0"]}
      [:button {:type "button"
-               :class primary-action-classes
+               :class (conj primary-action-classes "cursor-pointer")
                :data-on:click (str "@post('" accept-url "')")}
       (layout/icon ["text-[16px]"] "handshake")
       [:span "Accept connection"]]]
@@ -92,6 +138,110 @@
       [:span "Connected"]]]
 
     nil))
+
+(defn connect-modal
+  "Native dialog for composing the personal note on a Connection request.
+  Rendered only when the viewer can send a new request (:state :none)."
+  [{:keys [banner user location-label]}]
+  (when (= :none (:state banner))
+    (let [{:keys [name handle-label avatar-url]} user
+          connect-url (:connect-url banner)
+          min-len connection/min-note-length
+          max-len connection/max-note-length
+          default-note connection/default-note]
+      [:dialog {:id "connect-modal"
+                :aria-labelledby "connect-modal-title"
+                :class modal-dialog-classes
+                :data-signals (js-literal {:connect-modal-open false
+                                           :connect-note default-note
+                                           :connect-note-error ""})
+                :data-effect "$connectModalOpen ? (el.open || el.showModal()) : (el.open && el.close())"
+                :data-on:close "$connectModalOpen = false; $connectNoteError = ''"
+                :data-on:click "evt.target === el && ($connectModalOpen = false)"}
+       [:div {:class ["flex" "items-center" "justify-between" "gap-3"
+                      "px-5" "py-4" "border-b" "border-border-subtle" "sm:px-6"]}
+        [:div {:class ["flex" "items-center" "gap-2.5" "min-w-0"]}
+         (layout/icon ["shrink-0" "text-[20px]" "text-primary-fixed"] "person_add")
+         [:h2 {:id "connect-modal-title"
+               :class ["truncate" "font-headline" "text-headline-sm"
+                       "text-text-primary"]}
+          (str "Connect with " name)]]
+        [:button {:type "button"
+                  :aria-label "Close dialog"
+                  :class modal-close-classes
+                  :data-on:click "$connectModalOpen = false"}
+         (layout/icon ["text-[18px]"] "close")]]
+       [:form {:method "POST"
+               :action connect-url
+               :class ["p-5" "space-y-4" "sm:p-6"]
+               :data-on:submit__prevent
+               (str "$connectNoteError = ''; "
+                    "$connectNote.trim().length >= " min-len " && "
+                    "$connectNote.trim().length <= " max-len " && "
+                    "@post('" connect-url "')")}
+        [:div {:class ["flex" "items-center" "gap-3" "p-3"
+                       "bg-surface-container" "border" "border-border-subtle"
+                       "rounded-lg"]}
+         [:img {:src avatar-url
+                :alt name
+                :class ["shrink-0" "w-11" "h-11" "object-cover" "rounded-full"
+                        "border" "border-border-gold"]}]
+         [:div {:class ["min-w-0"]}
+          [:span {:class ["block" "truncate" "font-body" "text-body-sm"
+                          "font-semibold" "text-text-primary"]}
+           name]
+          (when-let [meta-line (recipient-meta handle-label location-label)]
+            [:span {:class ["block" "truncate" "font-label" "text-label-xs"
+                            "text-secondary"]}
+             meta-line])]]
+        [:p {:class ["font-body" "text-body-sm" "text-pretty"
+                     "text-on-surface-variant"]}
+         "Add a small message to your connection request so "
+         [:strong {:class ["text-text-primary"]} name]
+         " has a better idea who is contacting them."]
+        [:div {:class ["space-y-2"]}
+         [:div {:class ["flex" "items-center" "justify-between" "gap-2"]}
+          [:label {:for "connect-message-input"
+                   :class ["font-label" "text-label-xs" "uppercase"
+                           "tracking-wider" "text-on-surface-variant"]}
+           "Personal note"]
+          [:span {:id "connect-message-count"
+                  :class ["font-label" "text-label-xs" "tabular-nums"
+                          "text-text-muted"]
+                  :data-text (str "`${$connectNote.trim().length} / " max-len "`")}
+           (str (count default-note) " / " max-len)]]
+         [:textarea {:id "connect-message-input"
+                     :name "note"
+                     :rows 4
+                     :minlength min-len
+                     :maxlength max-len
+                     :required true
+                     :data-bind "connectNote"
+                     :data-on:input "$connectNoteError = ''"
+                     :class modal-textarea-classes}
+          default-note]
+         [:p {:id "connect-note-hint"
+              :class ["hidden" "font-label" "text-label-xs" "text-text-muted"]
+              :data-class:hidden (str "$connectNote.trim().length >= " min-len)}
+          (str "Minimum " min-len " characters required.")]
+         [:p {:id "connect-note-error"
+              :role "alert"
+              :class modal-error-classes
+              :data-class:hidden "!$connectNoteError"}
+          (layout/icon ["shrink-0" "text-[15px]"] "error")
+          [:span {:data-text "$connectNoteError"}]]]
+        [:div {:class ["flex" "flex-col-reverse" "items-stretch" "justify-end"
+                       "gap-2.5" "pt-2" "sm:flex-row" "sm:items-center"]}
+         [:button {:type "button"
+                   :class modal-cancel-classes
+                   :data-on:click "$connectModalOpen = false"}
+          "Cancel"]
+         [:button {:type "submit"
+                   :class modal-submit-classes
+                   :data-attr:disabled (str "$connectNote.trim().length < " min-len
+                                            " || $connectNote.trim().length > " max-len)}
+          (layout/icon ["text-[16px]"] "send")
+          [:span "Send Request"]]]]])))
 
 (defn people-tab
   "The reusable People tab button. Place it in the Connections tablist next to

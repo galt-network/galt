@@ -55,8 +55,16 @@
       (is (str/includes? markup "Accept"))
       (is (str/includes? markup "data-on:click=\"@post(&apos;/users/me/connection-requests/01900000-0000-7000-8000-000000000102/accept&apos;)\""))
       (is (str/includes? markup "data-on:click=\"@post(&apos;/users/me/connection-requests/01900000-0000-7000-8000-000000000102/decline&apos;)\"")))
-    (testing "Connection requests carry no message line"
+    (testing "requests without a note omit the note paragraph"
       (is (not (str/includes? markup "text-pretty"))))))
+
+(deftest requests-with-a-personal-note-render-and-escape-it
+  (let [markup (html (presentation/section
+                      (model {:requests [(assoc (first (:requests (model nil)))
+                                                :note "Hello <script>alert(1)</script> let's connect!")]})))]
+    (is (str/includes? markup "text-pretty"))
+    (is (str/includes? markup "Hello &lt;script&gt;alert(1)&lt;/script&gt; let"))
+    (is (not (str/includes? markup "<script>alert(1)</script>")))))
 
 (deftest the-queue-is-hidden-when-empty-on-initial-load
   (is (nil? (presentation/section (model {:visible? false :total 0 :requests []})))))

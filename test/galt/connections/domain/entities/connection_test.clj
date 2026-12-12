@@ -16,11 +16,25 @@
 (deftest a-connection-has-a-requester-an-addressee-and-a-status
   (is (s/valid? ::connection/connection (row :pending)))
   (is (s/valid? ::connection/connection (row :accepted)))
+  (is (s/valid? ::connection/connection
+                (assoc (row :pending) :note connection/default-note)))
   (is (not (s/valid? ::connection/connection (row :blocked))))
   (is (not (s/valid? ::connection/connection
                      (connection/map->Connection {:requester-id alice
                                                   :addressee-id alice
                                                   :status :pending})))))
+
+(deftest connection-notes-are-trimmed-and-bounded-to-10-to-256-characters
+  (is (= "Hello there" (connection/normalize-note "  Hello there  ")))
+  (is (nil? (connection/normalize-note nil)))
+  (is (= :note-required (connection/validate-note nil)))
+  (is (= :note-required (connection/validate-note "   ")))
+  (is (= :note-too-short (connection/validate-note "123456789")))
+  (is (= :note-too-short (connection/validate-note "   123456789   ")))
+  (is (nil? (connection/validate-note "1234567890")))
+  (is (nil? (connection/validate-note connection/default-note)))
+  (is (nil? (connection/validate-note (apply str (repeat 256 "a")))))
+  (is (= :note-too-long (connection/validate-note (apply str (repeat 257 "a"))))))
 
 (deftest the-banner-state-depends-on-the-viewer
   (testing "anonymous visitors have no connection control"

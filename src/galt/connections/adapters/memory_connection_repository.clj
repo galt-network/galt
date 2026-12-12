@@ -45,6 +45,34 @@
                    (pair-match? viewer-id person-id %))
              connections)))
 
+(defn- save-request!
+  [connections clock requester-id addressee-id note]
+  (let [result (atom nil)]
+    (swap! connections
+           (fn [rows]
+             (if-let [existing (first (filter #(pair-match? requester-id addressee-id %) rows))]
+               (if (and (= :pending (:status existing))
+                        (= requester-id (:addressee-id existing))
+                        (= addressee-id (:requester-id existing)))
+                 (let [updated (assoc existing
+                                      :status :accepted
+                                      :updated-at (clock))]
+                   (reset! result updated)
+                   (mapv #(if (pair-match? requester-id addressee-id %) updated %) rows))
+                 (do
+                   (reset! result existing)
+                   rows))
+               (let [now (clock)
+                     created {:requester-id requester-id
+                              :addressee-id addressee-id
+                              :status :pending
+                              :note note
+                              :created-at now
+                              :updated-at now}]
+                 (reset! result created)
+                 (conj rows created)))))
+    @result))
+
 (defrecord MemoryConnectionRepository [connections users-by-id clock]
   ConnectionRepository
 
@@ -52,29 +80,10 @@
     (first (filter #(pair-match? user-id other-user-id %) @connections)))
 
   (request-connection [_ requester-id addressee-id]
-    (let [result (atom nil)]
-      (swap! connections
-             (fn [rows]
-               (if-let [existing (first (filter #(pair-match? requester-id addressee-id %) rows))]
-                 (if (and (= :pending (:status existing))
-                          (= requester-id (:addressee-id existing))
-                          (= addressee-id (:requester-id existing)))
-                   (let [updated (assoc existing
-                                        :status :accepted
-                                        :updated-at (clock))]
-                     (reset! result updated)
-                     (mapv #(if (pair-match? requester-id addressee-id %) updated %) rows))
-                   (do
-                     (reset! result existing)
-                     rows))
-                 (let [created (assoc {:requester-id requester-id
-                                       :addressee-id addressee-id
-                                       :status :pending}
-                                      :created-at (clock)
-                                      :updated-at (clock))]
-                   (reset! result created)
-                   (conj rows created)))))
-      @result))
+    (save-request! connections clock requester-id addressee-id nil))
+
+  (request-connection [_ requester-id addressee-id note]
+    (save-request! connections clock requester-id addressee-id note))
 
   (accept-connection [_ requester-id addressee-id]
     (let [result (atom nil)]
@@ -186,6 +195,7 @@
                        {:requester-id (:requester-id connection)
                         :addressee-id (:addressee-id connection)
                         :status (:status connection)
+                        :note (:note connection)
                         :created-at (:created-at connection)})))
          vec))
 

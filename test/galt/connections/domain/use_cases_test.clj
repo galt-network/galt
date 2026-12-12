@@ -56,34 +56,57 @@
   {:list-incoming-requests (partial repo/list-incoming-requests repository)
    :count-incoming-requests (partial repo/count-incoming-requests repository)})
 
+(def sample-note "Hello. I would like to connect with you")
+
 (deftest connect-rejects-unauthenticated-and-self-connections
   (let [repository (repository)]
     (is (= [:error nil {:error :unauthenticated}]
            (connect/connect-use-case (connect-deps repository)
-                                     {:requester-id nil :addressee-id bob})))
+                                     {:requester-id nil :addressee-id bob :note sample-note})))
     (is (= [:error nil {:error :self-connection}]
            (connect/connect-use-case (connect-deps repository)
-                                     {:requester-id alice :addressee-id alice})))
+                                     {:requester-id alice :addressee-id alice :note sample-note})))
     (is (nil? (repo/find-connection repository alice bob)))))
 
-(deftest connect-creates-a-pending-request
+(deftest connect-validates-the-personal-note
+  (let [repository (repository)]
+    (is (= [:error nil {:error :note-required}]
+           (connect/connect-use-case (connect-deps repository)
+                                     {:requester-id alice :addressee-id bob :note "   "})))
+    (is (= [:error nil {:error :note-too-short}]
+           (connect/connect-use-case (connect-deps repository)
+                                     {:requester-id alice :addressee-id bob :note "Too short"})))
+    (is (= [:error nil {:error :note-too-long}]
+           (connect/connect-use-case (connect-deps repository)
+                                     {:requester-id alice
+                                      :addressee-id bob
+                                      :note (apply str (repeat 257 "x"))})))
+    (is (nil? (repo/find-connection repository alice bob)))))
+
+(deftest connect-creates-a-pending-request-with-a-trimmed-note
   (let [repository (repository)
         [status result errors] (connect/connect-use-case (connect-deps repository)
                                                          {:requester-id alice
-                                                          :addressee-id bob})]
+                                                          :addressee-id bob
+                                                          :note (str "  " sample-note "  ")})]
     (is (= :ok status))
     (is (nil? errors))
     (is (= :pending-outgoing (get-in result [:state])))
-    (is (= :pending (get-in result [:connection :status])))))
+    (is (= :pending (get-in result [:connection :status])))
+    (is (= sample-note (get-in result [:connection :note])))))
 
 (deftest simultaneous-mutual-connect-promotes-the-pair-to-accepted
   (let [repository (repository)]
-    (connect/connect-use-case (connect-deps repository) {:requester-id alice :addressee-id bob})
+    (connect/connect-use-case (connect-deps repository)
+                              {:requester-id alice :addressee-id bob :note sample-note})
     (let [[status result] (connect/connect-use-case (connect-deps repository)
-                                                    {:requester-id bob :addressee-id alice})]
+                                                    {:requester-id bob
+                                                     :addressee-id alice
+                                                     :note "Second note from Bob"})]
       (is (= :ok status))
       (is (= :connected (:state result)))
-      (is (= :accepted (get-in result [:connection :status]))))))
+      (is (= :accepted (get-in result [:connection :status])))
+      (is (= sample-note (get-in result [:connection :note]))))))
 
 (deftest only-the-addressee-can-accept-a-request
   (let [repository (repository)]

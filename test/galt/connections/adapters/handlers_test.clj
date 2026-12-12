@@ -95,11 +95,12 @@
   ([method uri owner-id session]
    (datastar-request method uri owner-id session {}))
   ([method uri owner-id session signals]
-   (-> (mock/request method uri)
-       (mock/header "datastar-request" "true")
-       (assoc :session session
-              :path-params {:id (str owner-id)}
-              :query-params {"datastar" (charred/write-json-str signals)}))))
+   (cond-> (-> (mock/request method uri)
+               (mock/header "datastar-request" "true")
+               (assoc :session session
+                      :path-params {:id (str owner-id)}))
+     (= :get method) (assoc :query-params {"datastar" (charred/write-json-str signals)})
+     (not= :get method) (mock/json-body signals))))
 
 (defn- request
   ([method uri owner-id session]
@@ -133,27 +134,54 @@
   [response]
   (some-> (patch-html response "#connections-people-count") str/trim parse-long))
 
+(def sample-note "Hello. I would like to connect with you")
+
 (deftest connect-creates-a-pending-request-and-patches-the-banner
   (let [repository (repository)
         response (with-redefs [sse/with-sse capture-sse]
                    (handlers/connect-profile (deps repository)
                                              (datastar-request :post "/users/x/connect" bob
-                                                               {:user-id alice})))]
+                                                               {:user-id alice}
+                                                               {:connectNote sample-note})))]
     (is (= 200 (:status response)))
     (is (= :pending (:status (repo/find-connection repository alice bob))))
+    (is (= sample-note (:note (repo/find-connection repository alice bob))))
+    (is (= {:connectModalOpen false :connectNoteError ""} (sent-signals response)))
     (let [banner (patch-html response "#profile-connection-action")]
       (is (str/includes? banner "Pending"))
       (is (not (str/includes? banner "Connect</span>"))))
     (is (nil? (patch-html response "#connections-people-results")))))
 
+(deftest connect-rejects-an-invalid-note-with-an-inline-error
+  (let [repository (repository)]
+    (testing "Datastar request sets connectNoteError and keeps the modal open"
+      (let [response (with-redefs [sse/with-sse capture-sse]
+                       (handlers/connect-profile (deps repository)
+                                                 (datastar-request :post "/users/x/connect" bob
+                                                                   {:user-id alice}
+                                                                   {:connectNote "short"})))]
+        (is (= 200 (:status response)))
+        (is (nil? (repo/find-connection repository alice bob)))
+        (is (= "Personal note must be at least 10 characters."
+               (:connectNoteError (sent-signals response))))))
+    (testing "plain HTTP request returns 400"
+      (let [response (handlers/connect-profile (deps repository)
+                                               (assoc (request :post "/users/x/connect" bob
+                                                               {:user-id alice})
+                                                      :form-params {"note" "   "}))]
+        (is (= 400 (:status response)))
+        (is (nil? (repo/find-connection repository alice bob)))))))
+
 (deftest connecting-to-a-user-who-already-asked-promotes-the-pair
   (let [repository (repository)]
-    (repo/request-connection repository bob alice)
+    (repo/request-connection repository bob alice "Original note from Bob")
     (let [response (with-redefs [sse/with-sse capture-sse]
                      (handlers/connect-profile (deps repository)
                                                (datastar-request :post "/users/x/connect" bob
-                                                                 {:user-id alice})))]
+                                                                 {:user-id alice}
+                                                                 {:connectNote sample-note})))]
       (is (= :accepted (:status (repo/find-connection repository alice bob))))
+      (is (= "Original note from Bob" (:note (repo/find-connection repository alice bob))))
       (is (str/includes? (patch-html response "#profile-connection-action") "Connected"))
       (testing "the owner's People list and count are refreshed"
         (is (str/includes? (patch-html response "#connections-people-results") "Alice Adams"))
@@ -393,11 +421,13 @@
 (deftest connection-actions-redirect-browsers-that-do-not-use-datastar
   (let [repository (repository)
         response (handlers/connect-profile (deps repository)
-                                           (request :post "/users/x/connect" bob
-                                                    {:user-id alice}))]
+                                           (assoc (request :post "/users/x/connect" bob
+                                                           {:user-id alice})
+                                                  :form-params {"note" sample-note}))]
     (is (= 303 (:status response)))
     (is (= (str "/users/" bob) (get-in response [:headers "Location"])))
-    (is (= :pending (:status (repo/find-connection repository alice bob))))))
+    (is (= :pending (:status (repo/find-connection repository alice bob))))
+    (is (= sample-note (:note (repo/find-connection repository alice bob))))))
 
 (defn- requests-request
   ([session] (requests-request {} "inner" session))
@@ -432,7 +462,7 @@
 (deftest the-requests-page-renders-the-queue-with-links-and-bulk-actions
   (let [repository (repository)]
     (seed-pending! repository alice bob)
-    (seed-pending! repository carol bob)
+    (repo/request-connection repository carol bob "Would love to connect about sovereign tech!")
     (let [response (handlers/show-connection-requests (deps repository)
                                                       (plain-requests-request {:user-id bob}))
           body (str (h/html (:body response)))]
@@ -447,7 +477,7 @@
       (is (str/includes? body "/assets/images/default-user-avatar.png"))
       (is (str/includes? body (str "/users/me/connection-requests/" alice "/accept")))
       (is (str/includes? body (str "/users/me/connection-requests/" alice "/decline")))
-      (is (not (str/includes? body "text-pretty"))))))
+      (is (str/includes? body "Would love to connect about sovereign tech!")))))
 
 (deftest incoming-request-pages-append-three-at-a-time
   (let [repository (repository)

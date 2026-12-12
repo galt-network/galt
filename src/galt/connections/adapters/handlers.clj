@@ -3,6 +3,7 @@
    [galt.connections.adapters.presentation :as presentation]
    [galt.connections.adapters.presentation.connection-requests :as requests-presentation]
    [galt.connections.adapters.view-models :as view-models]
+   [galt.connections.domain.entities.connection :as connection]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.url-helpers :refer [route-url]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
@@ -33,7 +34,17 @@
    :self-connection {:status 403 :message "You cannot connect with yourself."}
    :not-found {:status 404 :message "Profile not found."}
    :not-addressee {:status 403 :message "That Connection request is not yours to accept."}
+   :note-required {:status 400 :message "Please enter a personal note."}
+   :note-too-short {:status 400
+                    :message (str "Personal note must be at least "
+                                  connection/min-note-length " characters.")}
+   :note-too-long {:status 400
+                   :message (str "Personal note must be "
+                                 connection/max-note-length " characters or fewer.")}
    :connection-failed {:status 409 :message "The Connection could not be saved."}})
+
+(def ^:private note-errors
+  #{:note-required :note-too-short :note-too-long})
 
 (defn- failure
   [req error]
@@ -48,6 +59,14 @@
       {:status status
        :headers {"content-type" "text/plain; charset=utf-8"}
        :body message})))
+
+(defn- connect-failure
+  [req error]
+  (if (and (d*/datastar-request? req) (contains? note-errors error))
+    (with-sse req
+      (fn [send!]
+        (send! :signals {:connectNoteError (get-in errors [error :message])})))
+    (failure req error)))
 
 (defn- find-owner
   [deps owner-id]
@@ -181,11 +200,21 @@
            {:selector "#profile-connection-action"
             :patch-mode "outer"})))
 
+(defn- connect-note
+  [req]
+  (or (request-signal req :connectNote :connect-note :note)
+      (get-in req [:form-params "note"])
+      (get-in req [:params :note])
+      (get-in req [:params "note"])))
+
 (defn- action-success
-  [deps req {:keys [viewer-id owner-id connection state]}]
+  [deps req {:keys [viewer-id owner-id connection state close-modal?]}]
   (if (d*/datastar-request? req)
     (with-sse req
       (fn [send!]
+        (when close-modal?
+          (send! :signals {:connectModalOpen false
+                           :connectNoteError ""}))
         (send-banner! send! (banner-model deps viewer-id owner-id connection))
         (when (= :connected state)
           (refresh-people! send! deps req owner-id viewer-id))))
@@ -201,10 +230,14 @@
         (failure req :not-found)
         (let [[status result errors] ((:request-connection-use-case deps)
                                       {:requester-id viewer-id
-                                       :addressee-id owner-id})]
+                                       :addressee-id owner-id
+                                       :note (connect-note req)})]
           (if (= :ok status)
-            (action-success deps req (assoc result :viewer-id viewer-id :owner-id owner-id))
-            (failure req (:error errors))))))))
+            (action-success deps req (assoc result
+                                            :viewer-id viewer-id
+                                            :owner-id owner-id
+                                            :close-modal? true))
+            (connect-failure req (:error errors))))))))
 
 (defn accept-profile-connection
   [deps req]

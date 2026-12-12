@@ -7,9 +7,10 @@
     nil when they have no relationship.")
   (request-connection
     [this requester-id addressee-id]
-    "Create a pending Connection request. If the addressee already has a pending
-    request to the requester, promote that existing row to accepted instead of
-    inserting a duplicate. Returns the resulting Connection row.")
+    [this requester-id addressee-id note]
+    "Create a pending Connection request with an optional note. If the addressee
+    already has a pending request to the requester, promote that existing row to
+    accepted instead of inserting a duplicate. Returns the resulting Connection row.")
   (accept-connection
     [this requester-id addressee-id]
     "Accept a pending request from requester-id to addressee-id. Returns the
