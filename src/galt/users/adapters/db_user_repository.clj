@@ -8,8 +8,9 @@
                                                          map-without-nils]]
    [galt.core.infrastructure.name-generator :as name-generator]
    [galt.users.domain.entities.user :as user]
-   [galt.users.domain.user-repository :refer [UserRepository]]
-   [honey.sql.helpers :refer [where]]))
+   [galt.users.domain.user-repository :as users :refer [UserRepository]]
+   [honey.sql.helpers :refer [where]])
+  (:import [java.sql SQLException]))
 
 (def user-spec
   {:users/id defaults
@@ -81,6 +82,7 @@
   (->> (cond-> {:select [:*]
                 :from [:users]
                 :where [:and
+                        [:is :deleted_at nil]
                         [:is-not :handle nil]
                         [:= [:lower :handle] [:lower handle]]]
                 :limit 1}
@@ -94,26 +96,53 @@
                    (cond-> {:select [[:id :id]]
                             :from [:users]
                             :where [:and
+                                    [:is :deleted_at nil]
                                     [:is-not :handle nil]
                                     [:= [:lower :handle] [:lower handle]]]
                             :limit 1}
                      exclude-user-id (where [:<> :id exclude-user-id])))))
 
+(defn- handle-conflict?
+  [exception]
+  (loop [error exception]
+    (cond
+      (nil? error)
+      false
+
+      (and (instance? SQLException error)
+           (= "23505" (.getSQLState ^SQLException error))
+           (str/includes? (str (ex-message error)) "users_handle_lower_key"))
+      true
+
+      :else
+      (recur (ex-cause error)))))
+
+(defn- write-user
+  [operation]
+  (try
+    (operation)
+    (catch Exception exception
+      (if (handle-conflict? exception)
+        users/handle-conflict
+        (throw exception)))))
+
 (defrecord DbUserRepository [db-access]
   UserRepository
 
   (add-user [_ user]
-    (->> {:insert-into [:users] :values [(map-without-nils user)] :returning [:*]}
-         (query-one db-access ,,,)
-         row->user))
+    (write-user
+     #(->> {:insert-into [:users] :values [(map-without-nils user)] :returning [:*]}
+           (query-one db-access ,,,)
+           row->user)))
 
   (update-user [_ user-id attributes]
-    (->> {:update [:users]
-          :set (dissoc attributes :id)
-          :where [:= :id user-id]
-          :returning [:*]}
-         (query-one db-access ,,,)
-         row->user))
+    (write-user
+     #(->> {:update [:users]
+            :set (dissoc attributes :id)
+            :where [:= :id user-id]
+            :returning [:*]}
+           (query-one db-access ,,,)
+           row->user)))
 
   (find-user-by-id [_ id]
     (->> {:select [:*]

@@ -1,16 +1,10 @@
 (ns galt.connections.adapters.view-models
   (:require
    [clojure.string :as str]
-   [galt.connections.domain.connection-repository :as repo]
    [galt.connections.domain.entities.connection :as connection]
-   [galt.connections.domain.use-cases.people :as people-use-case]
    [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]
-   [galt.core.adapters.time-helpers :as th]))
-
-(defn- route-url
-  [link-for-route route-name params fallback]
-  (or (when link-for-route (link-for-route route-name params))
-      fallback))
+   [galt.core.adapters.time-helpers :as th]
+   [galt.core.adapters.url-helpers :refer [route-url]]))
 
 (defn banner-view-model
   "The viewer-dependent Connect control for a Profile banner.
@@ -25,10 +19,7 @@
                              (str "/users/" profile-user-id "/connect"))
      :accept-url (route-url link-for-route :users.connections/accept
                             {:id profile-user-id}
-                            (str "/users/" profile-user-id "/connection/accept"))
-     :deny-url (route-url link-for-route :users.connections/deny
-                          {:id profile-user-id}
-                          (str "/users/" profile-user-id "/connection/deny"))}))
+                            (str "/users/" profile-user-id "/connection/accept"))}))
 
 (defn- people-summary
   [{:keys [total shown exhausted?]}]
@@ -50,7 +41,8 @@
                      (>= (+ offset limit) (or total 0)))
         people-url (route-url link-for-route :users.connections/people
                               {:id owner-id}
-                              (str "/users/" owner-id "/connections/people"))]
+                              (str "/users/" owner-id "/connections/people"))
+        show-common? (boolean (and viewer-id (not= viewer-id owner-id)))]
     {:owner-id owner-id
      :viewer-id viewer-id
      :people-url people-url
@@ -61,7 +53,8 @@
                                              (str "/users/" (:id person)))
                             :avatar-url (user-avatar-url asset-url (:avatar person))
                             :handle-label (when-not (str/blank? (:handle person))
-                                            (str "@" (:handle person)))))
+                                            (str "@" (:handle person)))
+                            :mutual? (boolean (and (:mutual? person) show-common?))))
                    people)
      :total (or total 0)
      :shown shown
@@ -70,9 +63,8 @@
      :common-only? (boolean common-only?)
      :exhausted? exhausted?
      :empty? (zero? (or total 0))
-     :show-common? (boolean (and viewer-id (not= viewer-id owner-id)))
-     :summary (people-summary {:total total :shown shown :exhausted? exhausted?})
-     :tab-label (str "People (" (or total 0) ")")}))
+     :show-common? show-common?
+     :summary (people-summary {:total total :shown shown :exhausted? exhausted?})}))
 
 (defn- requests-summary
   [{:keys [total shown exhausted?]}]
@@ -137,31 +129,3 @@
      :exhausted? exhausted?
      :empty? (zero? (or total 0))
      :summary (requests-summary {:total total :shown shown :exhausted? exhausted?})}))
-
-(defn profile-connections-view-model
-  "Convenience model for mounting the Connection banner and People tab on a
-  Profile View. Pass `{:connection-repo ...}` as deps and the Profile owner,
-  optional viewer, paging/search options, plus `:asset-url` and
-  `:link-for-route`."
-  [{:keys [connection-repo]} {:keys [viewer-id profile-user-id query offset
-                                     limit common-only? asset-url link-for-route]}]
-  (let [connection (when (and viewer-id (not= viewer-id profile-user-id))
-                     (repo/find-connection connection-repo viewer-id profile-user-id))
-        [_ people-result] (people-use-case/people-use-case
-                           {:list-people (partial repo/list-people connection-repo)
-                            :count-people (partial repo/count-people connection-repo)}
-                           {:profile-user-id profile-user-id
-                            :viewer-id viewer-id
-                            :query query
-                            :offset offset
-                            :limit limit
-                            :common-only? common-only?})]
-    {:banner (banner-view-model {:viewer-id viewer-id
-                                 :profile-user-id profile-user-id
-                                 :connection connection
-                                 :link-for-route link-for-route})
-     :people (people-view-model {:owner-id profile-user-id
-                                 :viewer-id viewer-id
-                                 :result people-result
-                                 :asset-url asset-url
-                                 :link-for-route link-for-route})}))

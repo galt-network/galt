@@ -1,5 +1,10 @@
 (ns galt.users.domain.user-repository)
 
+(def handle-conflict
+  "Returned by a repository write that collided with another User's Handle.
+  Adapters translate their storage-specific unique violation into this marker."
+  ::handle-conflict)
+
 (defprotocol UserRepository
   (add-user [this user])
   (update-user [this user-id attributes])

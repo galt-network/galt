@@ -53,6 +53,7 @@
     (is (= id (:id user)))
     (is (re-find #"(?i)lower\(handle\) = lower\(\?\)" statement))
     (is (re-find #"(?i)handle is not null" statement))
+    (is (re-find #"(?i)deleted_at is null" statement))
     (is (= "spotlesssource" (second (executed-sql queries))))))
 
 (deftest a-handle-lookup-can-exclude-the-user-being-edited
@@ -72,6 +73,7 @@
       (is (re-find #"(?i)from users" statement))
       (is (re-find #"(?i)lower\(handle\) = lower\(\?\)" statement))
       (is (re-find #"(?i)handle is not null" statement))
+      (is (re-find #"(?i)deleted_at is null" statement))
       (is (re-find #"(?i)limit \?" statement)))))
 
 (deftest handle-availability-can-exclude-the-user-being-edited
@@ -114,6 +116,49 @@
       (is (re-find #"(?i)deleted_at is null" statement))
       (is (re-find #"(?i)id = \?" statement))
       (is (= [#uuid "01900000-0000-7000-8000-000000000036" 1] params)))))
+
+(defn- throwing-db
+  [exception]
+  (reify db/DbAccess
+    (query [_ _] (throw exception))
+    (query-one [_ _] (throw exception))
+    (in-transaction [_ _] (throw exception))))
+
+(defn- handle-conflict-exception
+  []
+  (java.sql.SQLException.
+   "duplicate key value violates unique constraint \"users_handle_lower_key\""
+   "23505"))
+
+(deftest a-handle-unique-conflict-becomes-a-domain-marker
+  (let [id #uuid "01900000-0000-7000-8000-000000000037"]
+    (testing "insert"
+      (is (= repo/handle-conflict
+             (repo/add-user (db-repo/new-db-user-repository
+                             (throwing-db (handle-conflict-exception)))
+                            {:id id :handle "SpotlessSource"}))))
+    (testing "update"
+      (is (= repo/handle-conflict
+             (repo/update-user (db-repo/new-db-user-repository
+                                (throwing-db (handle-conflict-exception)))
+                               id {:handle "SpotlessSource"}))))
+    (testing "a wrapped driver exception is still recognised"
+      (is (= repo/handle-conflict
+             (repo/update-user (db-repo/new-db-user-repository
+                                (throwing-db (ex-info "wrapped" {}
+                                                      (handle-conflict-exception))))
+                               id {:handle "SpotlessSource"}))))))
+
+(deftest another-unique-violation-is-not-a-handle-conflict
+  (let [id #uuid "01900000-0000-7000-8000-000000000038"
+        exception (java.sql.SQLException.
+                   "duplicate key value violates unique constraint \"users_pkey\""
+                   "23505")
+        repository (db-repo/new-db-user-repository (throwing-db exception))]
+    (is (thrown? java.sql.SQLException
+                 (repo/update-user repository id {:handle "SpotlessSource"})))
+    (is (thrown? java.sql.SQLException
+                 (repo/add-user repository {:id id})))))
 
 (deftest clearing-a-users-avatar-and-location-writes-null
   (let [queries (atom [])

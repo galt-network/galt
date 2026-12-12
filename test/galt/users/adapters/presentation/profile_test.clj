@@ -36,16 +36,14 @@
                                  :next-offset 0
                                  :summary "0 connections"
                                  :people-url (str "/users/" alice "/connections")
-                                 :show-common? false
-                                 :tab-label "People (0)"}
+                                 :show-common? false}
                         :groups {:total 0
                                  :groups []
                                  :empty? true
                                  :exhausted? true
                                  :next-offset 0
                                  :summary "0 connections"
-                                 :groups-url (str "/users/" alice "/connections")
-                                 :tab-label "Groups (0)"}}}
+                                 :groups-url (str "/users/" alice "/connections")}}}
          overrides))
 
 (deftest the-identity-banner-shows-the-profile-details

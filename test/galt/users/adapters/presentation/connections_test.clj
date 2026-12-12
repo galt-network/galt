@@ -42,7 +42,6 @@
           :common-only? false
           :show-common? false
           :people-url directory-url
-          :tab-label "People (1)"
           :people [{:id bob
                     :name "Bob Brown"
                     :handle "bob"
@@ -66,7 +65,6 @@
           :common-only? false
           :show-common? false
           :groups-url directory-url
-          :tab-label "Groups (1)"
           :groups [(group-card nil)]}
          overrides))
 

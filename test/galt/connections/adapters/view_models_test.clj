@@ -66,10 +66,10 @@
                 :link-for-route link-for-route})]
     (is (= 8 (:total model)))
     (is (= 1 (:shown model)))
-    (is (= "People (8)" (:tab-label model)))
     (is (= "Showing 1 of 8 — scroll for more" (:summary model)))
     (is (false? (:exhausted? model)))
     (is (true? (:show-common? model)))
+    (is (true? (get-in model [:people 0 :mutual?])))
     (is (= "/users/01900000-0000-7000-8000-000000000102"
            (get-in model [:people 0 :href])))
     (is (= "/assets/images/default-user-avatar.png"
@@ -91,16 +91,27 @@
                          :common-only? false :exhausted? true}
                 :link-for-route link-for-route})]
     (is (= "0 connections" (:summary model)))
-    (is (true? (:empty? model)))
-    (is (= "People (0)" (:tab-label model)))))
+    (is (true? (:empty? model)))))
 
 (deftest common-connections-are-hidden-on-own-profiles-and-for-anonymous-visitors
-  (let [result {:people [] :total 0 :offset 0 :limit 6 :next-offset 0
+  (let [result {:people [{:id bob :name "Bob" :handle "bob" :mutual? true}]
+                :total 1 :offset 0 :limit 6 :next-offset 1
                 :common-only? false :exhausted? true}]
-    (is (false? (:show-common? (view-models/people-view-model
-                                {:owner-id alice :viewer-id alice :result result}))))
-    (is (false? (:show-common? (view-models/people-view-model
-                                {:owner-id alice :viewer-id nil :result result}))))))
+    (testing "the owner sees no mutual marker even when a repository returns one"
+      (let [model (view-models/people-view-model
+                   {:owner-id alice :viewer-id alice :result result})]
+        (is (false? (:show-common? model)))
+        (is (false? (get-in model [:people 0 :mutual?])))))
+    (testing "an anonymous visitor sees no mutual marker"
+      (let [model (view-models/people-view-model
+                   {:owner-id alice :viewer-id nil :result result})]
+        (is (false? (:show-common? model)))
+        (is (false? (get-in model [:people 0 :mutual?])))))
+    (testing "another signed-in viewer sees the mutual marker"
+      (let [model (view-models/people-view-model
+                   {:owner-id alice :viewer-id carol :result result})]
+        (is (true? (:show-common? model)))
+        (is (true? (get-in model [:people 0 :mutual?])))))))
 
 (defn- requests-result
   [overrides]

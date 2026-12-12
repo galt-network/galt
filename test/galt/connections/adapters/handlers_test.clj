@@ -40,7 +40,6 @@
   (case route
     :users.connections/connect (str "/users/" (:id params) "/connect")
     :users.connections/accept (str "/users/" (:id params) "/connection/accept")
-    :users.connections/deny (str "/users/" (:id params) "/connection/deny")
     :users.connections/people (str "/users/" (:id params) "/connections/people")
     :users.connections/requests "/users/me/connection-requests"
     :users.connections/request-accept
@@ -211,25 +210,6 @@
                                                   :path-params {:id "nope"}))]
     (is (= 400 (:status response)))))
 
-(deftest denying-a-request-deletes-it-and-returns-the-connect-control
-  (let [repository (repository)]
-    (repo/request-connection repository alice bob)
-    (let [response (with-redefs [sse/with-sse capture-sse]
-                     (handlers/deny-profile-connection
-                      (deps repository)
-                      (datastar-request :post "/users/x/connection/deny" alice
-                                        {:user-id bob})))]
-      (is (nil? (repo/find-connection repository alice bob)))
-      (is (str/includes? (patch-html response "#profile-connection-action") "Connect"))))
-  (testing "a non-datastar decline redirects to the profile"
-    (let [repository (repository)]
-      (repo/request-connection repository alice bob)
-      (let [response (handlers/deny-profile-connection
-                      (deps repository)
-                      (request :post "/users/x/connection/deny" alice {:user-id bob}))]
-        (is (= 303 (:status response)))
-        (is (= (str "/users/" alice) (get-in response [:headers "Location"])))))))
-
 (deftest bulk-actions-resolve-incoming-requests
   (let [repository (repository)]
     (repo/request-connection repository alice bob)
@@ -334,6 +314,38 @@
                                           {:user-id alice} {})))]
         (is (not (str/includes? (patch-html response "#connections-people-results") "handshake")))
         (is (nil? (patch-html response "#common-connections-switch")))))))
+
+(deftest people-hide-mutual-markers-on-own-and-anonymous-profiles
+  (let [repository (repository)
+        result {:people [{:id bob :name "Bob Brown" :handle "bob" :mutual? true}]
+                :total 1 :offset 0 :limit 6 :next-offset 1
+                :query nil :common-only? false :exhausted? true}
+        fake-deps (assoc (deps repository)
+                         :list-people-use-case (fn [_] [:ok result nil]))]
+    (testing "a repository mutual flag never reaches the owner's view"
+      (let [response (with-redefs [sse/with-sse capture-sse]
+                       (handlers/show-profile-people
+                        fake-deps
+                        (datastar-request :get "/users/x/connections/people" alice
+                                          {:user-id alice} {})))]
+        (is (not (str/includes? (patch-html response "#connections-people-results")
+                                "handshake")))))
+    (testing "a repository mutual flag never reaches an anonymous view"
+      (let [response (with-redefs [sse/with-sse capture-sse]
+                       (handlers/show-profile-people
+                        fake-deps
+                        (datastar-request :get "/users/x/connections/people" alice
+                                          {} {})))]
+        (is (not (str/includes? (patch-html response "#connections-people-results")
+                                "handshake")))))
+    (testing "another signed-in viewer still sees the mutual marker"
+      (let [response (with-redefs [sse/with-sse capture-sse]
+                       (handlers/show-profile-people
+                        fake-deps
+                        (datastar-request :get "/users/x/connections/people" alice
+                                          {:user-id carol} {})))]
+        (is (str/includes? (patch-html response "#connections-people-results")
+                           "handshake"))))))
 
 (deftest people-paginate-six-at-a-time
   (let [repository (repository)]
@@ -482,6 +494,51 @@
       (is (= 1 (patch-count response)))
       (is (str/includes? (patch-html response "#connections-people-results")
                          "Alice Adams")))))
+
+(defn- request-action-request-with-signals
+  [action requester-id session signals]
+  (-> (mock/request :post (str "/users/me/connection-requests/" requester-id "/" action))
+      (mock/header "datastar-request" "true")
+      (assoc :session session
+             :path-params {:requester-id (str requester-id)}
+             :body (java.io.ByteArrayInputStream.
+                    (.getBytes (charred/write-json-str signals) "UTF-8")))))
+
+(defn- patch-opts
+  [response selector]
+  (some (fn [[type data opts]]
+          (when (and (= :html type) (= selector (:selector opts)))
+            (assoc opts :data (str (h/html data)))))
+        (:body response)))
+
+(deftest accepting-a-page-two-request-removes-only-that-row-and-keeps-paging
+  (let [repository (repository)
+        _ (doseq [requester [alice carol dave eve frank grace]]
+            (seed-pending! repository requester bob))
+        response (with-redefs [sse/with-sse capture-sse]
+                   (handlers/accept-connection-request
+                    (deps repository)
+                    (request-action-request-with-signals
+                     "accept" eve {:user-id bob}
+                     {"connectionRequestsOffset" 5
+                      "connectionRequestsExhausted" false})))]
+    (is (= :accepted (:status (repo/find-connection repository eve bob))))
+    (testing "only the acted-on row is removed from the DOM"
+      (let [remove (patch-opts response (str "#connection-request-" eve))]
+        (is (= "remove" (:patch-mode remove)))
+        (is (= "" (:data remove))))
+      (is (nil? (patch-opts response "#connection-requests-section"))
+          "the loaded list is not re-rendered from page 1"))
+    (testing "the badge and summary show the remaining queue"
+      (is (= "5" (:data (patch-opts response "#connection-requests-count"))))
+      (is (= "Showing 4 of 5 — scroll for more"
+             (:data (patch-opts response "#connection-requests-summary")))))
+    (testing "paging signals keep the already-loaded window"
+      (is (= 4 (:connectionRequestsOffset (sent-signals response))))
+      (is (false? (:connectionRequestsExhausted (sent-signals response)))))
+    (testing "accepting still refreshes the People list"
+      (is (str/includes? (patch-html response "#connections-people-results")
+                         "Eve Evans")))))
 
 (deftest declining-a-request-deletes-it-and-allows-a-new-request-later
   (let [repository (repository)]

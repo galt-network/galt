@@ -2,7 +2,8 @@
   (:require
    [clojure.test :refer [deftest is testing]]
    [galt.users.domain.profile :as profile]
-   [galt.users.domain.use-cases.update-user :as update-user]))
+   [galt.users.domain.use-cases.update-user :as update-user]
+   [galt.users.domain.user-repository :as ur]))
 
 (def ^:private user-id
   #uuid "01900000-0000-7000-8000-000000000055")
@@ -155,11 +156,9 @@
     (is (= profile/handle-taken-error (first (:handle errors))))
     (is (empty? (filter #{:update :add-location :update-location} (call-kinds @calls))))))
 
-(deftest a-unique-index-conflict-becomes-a-handle-error
+(deftest a-repository-handle-conflict-becomes-a-handle-error
   (let [{:keys [call]}
-        (harness {:update-user (fn [_ _]
-                                 (throw (java.sql.SQLException.
-                                         "duplicate key value violates unique constraint \"users_handle_lower_key\"")))}) 
+        (harness {:update-user (fn [_ _] ur/handle-conflict)})
         [status result errors]
         (call {:user-id user-id
                :user {:name "Ada" :handle "SpotlessSource"}

@@ -4,14 +4,9 @@
    [galt.connections.adapters.view-models :as connection-view-models]
    [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]
    [galt.core.adapters.time-helpers :as th]
-   [galt.core.adapters.url-helpers :refer [add-query-params]]))
+   [galt.core.adapters.url-helpers :refer [add-query-params route-url]]))
 
 (def default-group-avatar "/assets/images/avatar-128x128.png")
-
-(defn- route-url
-  [link-for-route route-name params fallback]
-  (or (when link-for-route (link-for-route route-name params))
-      fallback))
 
 (defn- connections-summary
   [{:keys [total shown exhausted?]}]
@@ -71,8 +66,7 @@
      :exhausted? exhausted?
      :empty? (zero? (or total 0))
      :show-common? show-common?
-     :summary (connections-summary {:total total :shown shown :exhausted? exhausted?})
-     :tab-label (str "Groups (" (or total 0) ")")}))
+     :summary (connections-summary {:total total :shown shown :exhausted? exhausted?})}))
 
 (defn connections-view-model
   "The Profile Connections card data: People and Groups tabs, both counts and

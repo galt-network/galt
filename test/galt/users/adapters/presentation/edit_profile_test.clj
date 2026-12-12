@@ -8,6 +8,7 @@
 
 (def ^:private model
   {:action-url "/users/me"
+   :profile-url "/users/me"
    :name "Spotless Source"
    :handle "SpotlessSource"
    :description "Sound money reader."
@@ -37,6 +38,8 @@
       (is (str/includes? html "Your location is shown with your name on the Connect map."))
       (is (str/includes? html "id=\"profile-edit-map\""))
       (is (str/includes? html "Clear location")))
+    (testing "the form posts to the model's action URL"
+      (is (str/includes? html "action=\"/users/me\"")))
     (testing "the actions replace the old first-login card"
       (is (str/includes? html "Save Profile"))
       (is (str/includes? html "Cancel"))

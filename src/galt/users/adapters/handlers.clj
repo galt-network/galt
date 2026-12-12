@@ -53,17 +53,11 @@
 
 (def ^:private connections-limit 6)
 
-(defn- route-url
-  [deps route-name params fallback]
-  (or (when-let [link-for-route (:link-for-route deps)]
-        (link-for-route route-name params))
-      fallback))
-
 (defn- profile-directory-url
   [deps owner-id]
-  (route-url deps :users.connections/directory
-             {:id owner-id}
-             (str "/users/" owner-id "/connections")))
+  (url-helpers/route-url (:link-for-route deps) :users.connections/directory
+                         {:id owner-id}
+                         (str "/users/" owner-id "/connections")))
 
 (defn- empty-people-result
   [query offset]
@@ -174,9 +168,11 @@
                     :asset-url (:asset-url deps)
                     :link-for-route (:link-for-route deps)
                     :directory-url directory-url
-                    :edit-href (route-url deps :users.me/edit {} "/users/me/edit")
+                    :edit-href (url-helpers/route-url
+                                (:link-for-route deps) :users.me/edit {} "/users/me/edit")
                     :create-group-url (when is-owner?
-                                        (route-url deps :groups/new {} "/groups/new"))})]
+                                        (url-helpers/route-url
+                                         (:link-for-route deps) :groups/new {} "/groups/new"))})]
         {:status 200
          :body (-> {:content (presentation.profile/present model)
                     :page-title (:name user)
@@ -461,6 +457,10 @@
        :avatar-value (:value avatar)
        :countries (lr/all-countries location-repo)
        :location-values (location-values params location)
+       :action-url (url-helpers/route-url (:link-for-route deps) :users/me
+                                          {} "/users/me")
+       :profile-url (url-helpers/route-url (:link-for-route deps) :users/me
+                                           {} "/users/me")
        :errors errors})))
 
 (defn edit-my-profile
@@ -544,7 +544,10 @@
           :description (:user-description params)})]
     (if (= :ok status)
       {:status 303
-       :headers {"Location" (or (url-helpers/safe-return-to (:return_to params)) "/")}}
+       :headers {"Location" (or (url-helpers/safe-return-to (:return_to params))
+                                (url-helpers/safe-return-to
+                                 (get-in req [:query-params "return_to"]))
+                                "/")}}
       {:status 422
        :body (-> {:content (presentation.profile-completion/present
                             (completion-model deps req params errors))
