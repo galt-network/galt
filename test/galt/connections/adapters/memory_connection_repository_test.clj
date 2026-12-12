@@ -25,21 +25,26 @@
 
 (deftest connecting-creates-a-single-pending-request
   (let [repository (new-repo)
-        connection (repo/request-connection repository alice bob)]
+        connection (repo/request-connection repository alice bob "Hello Bob! Let us connect.")]
     (is (= alice (:requester-id connection)))
     (is (= bob (:addressee-id connection)))
     (is (= :pending (:status connection)))
+    (is (= "Hello Bob! Let us connect." (:note connection)))
     (is (= 1 (count (rows repository))))
-    (testing "asking again is idempotent"
-      (repo/request-connection repository alice bob)
+    (is (= "Hello Bob! Let us connect."
+           (:note (first (repo/list-incoming-requests repository {:addressee-id bob :limit 3 :offset 0})))))
+    (testing "asking again is idempotent and keeps the original note"
+      (repo/request-connection repository alice bob "Different note")
       (is (= 1 (count (rows repository))))
-      (is (= :pending (:status (repo/find-connection repository bob alice)))))))
+      (is (= :pending (:status (repo/find-connection repository bob alice))))
+      (is (= "Hello Bob! Let us connect." (:note (repo/find-connection repository bob alice)))))))
 
 (deftest simultaneous-reverse-requests-promote-the-existing-pair
   (let [repository (new-repo)]
-    (repo/request-connection repository alice bob)
-    (let [connection (repo/request-connection repository bob alice)]
+    (repo/request-connection repository alice bob "First note from Alice")
+    (let [connection (repo/request-connection repository bob alice "Second note from Bob")]
       (is (= :accepted (:status connection)))
+      (is (= "First note from Alice" (:note connection)))
       (is (= 1 (count (rows repository))))
       (is (= :accepted (:status (repo/find-connection repository alice bob))))
       (is (= :accepted (:status (repo/find-connection repository bob alice)))))))

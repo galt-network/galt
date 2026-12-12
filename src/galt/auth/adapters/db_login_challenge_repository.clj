@@ -55,6 +55,12 @@
          (query-one db-access ,,,)
          row->challenge))
 
+  (set-challenge-user! [_ challenge-id user-id]
+    (query-one db-access {:update :login_challenges
+                          :set {:user_id user-id}
+                          :where [:= :id challenge-id]})
+    nil)
+
   (claim-challenge! [_ session-key now-ms]
     (->> {:update :login_challenges
           :set {:completed_at now-ms}

@@ -235,6 +235,9 @@
                           (assoc rows challenge-id @claimed))
                       rows)))
       @claimed))
+  (set-challenge-user! [_ challenge-id user-id]
+    (swap! rows update challenge-id assoc :user-id user-id)
+    nil)
   (claim-challenge! [_ session-key now-ms]
     (let [claimed (volatile! nil)]
       (swap! rows (fn [rows]

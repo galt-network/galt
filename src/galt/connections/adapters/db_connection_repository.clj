@@ -10,6 +10,7 @@
   {:user_connections/requester_id defaults
    :user_connections/addressee_id defaults
    :user_connections/status [(first defaults) keyword]
+   :user_connections/note defaults
    :user_connections/created_at [(first defaults) ->local-date-time]
    :user_connections/updated_at [(first defaults) ->local-date-time]})
 
@@ -20,14 +21,14 @@
            connection/map->Connection))
 
 (defn- request-connection-query
-  [requester-id addressee-id]
+  [requester-id addressee-id note]
   (let [promote-condition [:and
                            [:= :user_connections.status "pending"]
                            [:= :user_connections.requester_id :excluded.addressee_id]
                            [:= :user_connections.addressee_id :excluded.requester_id]]]
     {:insert-into [:user_connections]
-     :columns [:requester_id :addressee_id :status]
-     :values [[requester-id addressee-id "pending"]]
+     :columns [:requester_id :addressee_id :status :note]
+     :values [[requester-id addressee-id "pending" note]]
      :on-conflict [[:least :requester_id :addressee_id]
                    [:greatest :requester_id :addressee_id]]
      :do-update-set {:status [:case promote-condition "accepted" :else :user_connections.status]
@@ -114,6 +115,7 @@
             [:user_connections.requester_id :requester_id]
             [:user_connections.addressee_id :addressee_id]
             [:user_connections.status :status]
+            [:user_connections.note :note]
             [:user_connections.created_at :created_at]]
    :from [[:user_connections :user_connections]]
    :join [[:users :users] [:= :users.id :user_connections.requester_id]]
@@ -135,6 +137,7 @@
      :requester-id (:user_connections/requester_id row)
      :addressee-id (:user_connections/addressee_id row)
      :status (some-> (:user_connections/status row) keyword)
+     :note (:user_connections/note row)
      :created-at (when created-at (->local-date-time created-at))}))
 
 (defrecord DbConnectionRepository [db-access]
@@ -153,7 +156,12 @@
          row->connection))
 
   (request-connection [_ requester-id addressee-id]
-    (->> (request-connection-query requester-id addressee-id)
+    (->> (request-connection-query requester-id addressee-id nil)
+         (db-access/query-one db-access ,,,)
+         row->connection))
+
+  (request-connection [_ requester-id addressee-id note]
+    (->> (request-connection-query requester-id addressee-id note)
          (db-access/query-one db-access ,,,)
          row->connection))
 

@@ -117,10 +117,29 @@
 
 (deftest connect-route-creates-a-pending-connection
   (let [repository (repository)
+        note "Hello. I would like to connect with you"
         response (call repository alice
-                       (mock/request :post (str "/users/" bob "/connect")))]
+                       (-> (mock/request :post (str "/users/" bob "/connect"))
+                           (mock/body {:note note})))]
     (is (= 303 (:status response)))
-    (is (= :pending (:status (repo/find-connection repository alice bob))))))
+    (is (= :pending (:status (repo/find-connection repository alice bob))))
+    (is (= note (:note (repo/find-connection repository alice bob))))))
+
+(deftest datastar-connect-route-reads-the-note-signal-and-saves-it
+  (let [repository (repository)
+        note "Hello Bob, great meeting you!"
+        capture (fn [_req send-cb]
+                  (let [sent (atom [])]
+                    (send-cb (fn [& args] (swap! sent conj (vec args))))
+                    {:status 200 :body @sent}))
+        response (with-redefs [sse/with-sse capture]
+                   (call repository alice
+                         (-> (mock/request :post (str "/users/" bob "/connect"))
+                             (mock/header "datastar-request" "true")
+                             (mock/json-body {:connectNote note}))))]
+    (is (= 200 (:status response)))
+    (is (= :pending (:status (repo/find-connection repository alice bob))))
+    (is (= note (:note (repo/find-connection repository alice bob))))))
 
 (deftest anonymous-datastar-connect-is-sent-to-login
   (let [repository (repository)

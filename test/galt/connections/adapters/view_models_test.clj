@@ -120,6 +120,7 @@
                       :handle "carol"
                       :avatar nil
                       :requester-id carol
+                      :note "Hello! Saw your talk at the summit."
                       :created-at (jt/local-date-time 2026 12 10 12 0)}]
           :total 5
           :offset 0
@@ -152,6 +153,8 @@
       (is (= "/assets/images/default-user-avatar.png"
              (get-in model [:requests 0 :avatar-url])))
       (is (= "• 2d ago" (get-in model [:requests 0 :time-label])))
+      (is (= "Hello! Saw your talk at the summit."
+             (get-in model [:requests 0 :note])))
       (is (= (str "/users/me/connection-requests/" carol "/accept")
              (get-in model [:requests 0 :accept-url])))
       (is (= (str "/users/me/connection-requests/" carol "/decline")

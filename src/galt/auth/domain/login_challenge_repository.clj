@@ -5,4 +5,5 @@
   (find-challenge [this challenge])
   (add-challenge! [this challenge])
   (consume-challenge! [this challenge-id {:keys [user-id used-at created-user]}])
+  (set-challenge-user! [this challenge-id user-id])
   (claim-challenge! [this session-key now-ms]))

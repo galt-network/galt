@@ -85,12 +85,15 @@
                                          :connect-url "/users/x/connect"
                                          :accept-url "/users/x/connection/accept"}})))]
       (is (not (str/includes? markup "Edit Profile")))
-      (is (str/includes? markup "Connect"))))
+      (is (str/includes? markup "Connect"))
+      (is (str/includes? markup "id=\"connect-modal\""))
+      (is (str/includes? markup "Connect with Ada Lovelace"))))
   (testing "an anonymous visitor gets no action"
     (let [markup (html (profile/present
                         (model {:banner {:state :anonymous}})))]
       (is (not (str/includes? markup "Edit Profile")))
-      (is (not (str/includes? markup "profile-connection-action"))))))
+      (is (not (str/includes? markup "profile-connection-action")))
+      (is (not (str/includes? markup "id=\"connect-modal\""))))))
 
 (deftest about-renders-markdown-and-is-omitted-when-blank
   (let [markup (html (profile/present

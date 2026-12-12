@@ -85,12 +85,16 @@
 (defn present
   "The Profile View: Identity Banner, Markdown About, the own-Profile
   Connection requests queue and the Connections card."
-  [{:keys [description connections connection-requests] :as model}]
+  [{:keys [user location-label banner description connections connection-requests]
+    :as model}]
   [:div {:class page-classes}
    (identity-banner model)
    (about-section description)
    (connection-requests/section connection-requests)
-   (connections/section connections)])
+   (connections/section connections)
+   (connections-presentation/connect-modal {:banner banner
+                                            :user user
+                                            :location-label location-label})])
 
 (defn present-error
   "A Tailwind error page for a malformed (400) or missing (404) Profile."

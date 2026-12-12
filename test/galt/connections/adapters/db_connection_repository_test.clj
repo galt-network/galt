@@ -37,26 +37,28 @@
   (let [queries (atom [])]
     (repo/request-connection (repository [{:user_connections/requester_id alice
                                            :user_connections/addressee_id bob
-                                           :user_connections/status "pending"}]
+                                           :user_connections/status "pending"
+                                           :user_connections/note "Hello Bob! Let us connect."}]
                                          queries)
-                             alice bob)
+                             alice bob "Hello Bob! Let us connect.")
     (let [statement (formatted queries)]
       (testing "the insert"
         (is (re-find #"(?i)insert into user_connections" statement))
-        (is (re-find #"(?i)\(requester_id, addressee_id, status\)" statement))
-        (is (re-find #"(?i)values \(\?, \?, \?\)" statement)))
+        (is (re-find #"(?i)\(requester_id, addressee_id, status, note\)" statement))
+        (is (re-find #"(?i)values \(\?, \?, \?, \?\)" statement)))
       (testing "the canonical unordered pair is the conflict target"
         (is (re-find #"(?i)on conflict \(\(least\(requester_id, addressee_id\)\), \(greatest\(requester_id, addressee_id\)\)\)" statement)))
-      (testing "a reverse pending request is promoted instead of duplicated"
+      (testing "a reverse pending request is promoted instead of duplicated and keeps its original note"
         (is (re-find #"(?i)do update set" statement))
         (is (re-find #"(?i)case when" statement))
         (is (re-find #"(?i)status = \?" statement))
         (is (re-find #"(?i)requester_id = excluded.addressee_id" statement))
         (is (re-find #"(?i)addressee_id = excluded.requester_id" statement))
-        (is (re-find #"(?i)then \? else user_connections.status" statement)))
+        (is (re-find #"(?i)then \? else user_connections.status" statement))
+        (is (not (re-find #"(?i)note\s*=" statement))))
       (testing "the resulting row is returned"
         (is (re-find #"(?i)returning \*" statement)))
-      (is (= [alice bob "pending" "pending" "accepted" "pending"]
+      (is (= [alice bob "pending" "Hello Bob! Let us connect." "pending" "accepted" "pending"]
              (vec (params queries)))))))
 
 (deftest finding-a-connection-uses-the-unordered-pair
@@ -166,6 +168,7 @@
     (let [statement (formatted queries)]
       (is (re-find #"(?i)from user_connections" statement))
       (is (re-find #"(?i)join users" statement))
+      (is (re-find #"(?i)user_connections.note" statement))
       (is (re-find #"(?i)user_connections.addressee_id = \?" statement))
       (is (re-find #"(?i)user_connections.status = \?" statement))
       (is (re-find #"(?i)order by user_connections.created_at desc" statement))
@@ -184,9 +187,11 @@
                     {:user_connections/requester_id alice
                      :user_connections/addressee_id bob
                      :user_connections/status "pending"
+                     :user_connections/note "Hello. I would like to connect with you"
                      :user_connections/created_at (java.sql.Timestamp/valueOf "2026-12-12 12:00:00")
                      :user_connections/updated_at (java.sql.Timestamp/valueOf "2026-12-12 12:00:00")})]
     (is (= alice (:requester-id connection)))
     (is (= bob (:addressee-id connection)))
     (is (= :pending (:status connection)))
+    (is (= "Hello. I would like to connect with you" (:note connection)))
     (is (some? (:created-at connection)))))
