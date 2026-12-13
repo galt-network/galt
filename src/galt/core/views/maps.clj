@@ -70,3 +70,29 @@
       (layout/icon ["text-sm" "text-primary-fixed"] "my_location")
       [:span {:class ["font-label" "text-label-xs" "text-secondary" "tabular-nums"]}
        coordinates]])))
+
+(def ^:private globe-js
+  {:url "https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js"
+   :integrity "sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT"})
+
+(defn globe-head-tags
+  "Head tags for every page with a 3D globe: the shared globe core, which loads
+  globe.gl pinned and SRI-checked from the URL on its own script tag, then the
+  page's map scripts."
+  [& page-scripts]
+  (into [[:script {:src "/assets/js/galt-globe.js"
+                   :data-globe-url (:url globe-js)
+                   :data-globe-integrity (:integrity globe-js)}]]
+        (map #(vector :script {:src %}))
+        page-scripts))
+
+(defn globe
+  "A 3D globe container for a page script to mount into. The fallback text shows
+  until the globe is drawn, and for good when WebGL or globe.gl is unavailable.
+  The caller gives the container a `relative` class."
+  [{:keys [id class aria-label data-effect fallback-text]}]
+  [:div {:id id :class class :role "region" :aria-label aria-label :data-effect data-effect}
+   [:div {:data-globe-fallback true
+          :class ["pointer-events-none" "absolute" "inset-0" "flex" "items-center" "justify-center"]}
+    [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-widest" "text-text-muted"]}
+     fallback-text]]])

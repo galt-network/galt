@@ -37,6 +37,7 @@ The running system is the source of truth for structure: inspect it instead of t
 - Clean Architecture per module: `domain/` is pure (protocols, entities with `clojure.spec`, use cases), `adapters/` holds records + HoneySQL and a `new-*-repository` constructor, `external/routes.clj` holds Reitit routes. Wire new components in `src/galt/core/system.clj`.
 - Session keys: `:user-id`, `:member-id`, `:admin`. `db_session_store.clj` is unused: don't wire it without a `session_storage` migration.
 - Datastar attributes use `:` delimiters (`data-bind:foo`, not `data-bind-foo`); SSE at `/datastar-sse`. Comments are shared by posts and events.
+- Maps go through `galt.core.views.maps`: `leaflet-head-tags` + `location-map` (or the Location picker) for 2D, `globe-head-tags` + `globe` with a small page script on `window.GaltGlobe` for 3D. Never add per-page map code, pin a map library in JS, or load one another way.
 - Store asset keys, not URLs; compose URLs with `:asset-url`.
 - `config/*.edn` and `.env` can hold live credentials: never print them.
 

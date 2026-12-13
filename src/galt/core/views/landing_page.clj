@@ -5,6 +5,7 @@
    [galt.core.views.landing-buttons :as buttons]
    [galt.core.views.landing-dialogs :as dialogs]
    [galt.core.views.landing-map :as landing-map]
+   [galt.core.views.maps :as maps]
    [galt.core.views.new-layout :as layout])
   (:import
    (java.net URLEncoder)
@@ -209,7 +210,7 @@
       (discovery-map-legend))]
    [:div {:id "galt-flat-map"
           :class ["relative" "w-full" "aspect-video" "overflow-hidden" "bg-canvas-base"]
-          :data-effect "window.GaltMaps && window.GaltMaps.initFlat(el)"}
+          :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.initFlat(el)"}
     [:svg {:viewBox "0 -11.25 360 202.5"
            :preserveAspectRatio "xMidYMid meet"
            :role "img"
@@ -463,16 +464,13 @@
                     "border-border-gold/40" "font-label" "text-label-sm" "uppercase"
                     "text-primary-fixed" "whitespace-nowrap"]}
      "Liberty Signals"]]
-   [:div {:id "galt-globe"
-          :class ["relative" "w-full" "h-72" "sm:h-80" "overflow-hidden"
-                  "bg-surface-container-lowest" "flex" "items-center" "justify-center"]
-          :data-effect "window.GaltMaps && window.GaltMaps.initGlobe(el)"}
-    [:div {:data-globe-fallback true
-           :class ["pointer-events-none" "absolute" "inset-0" "flex" "items-center"
-                   "justify-center" "opacity-0" "transition-opacity" "duration-300"]}
-     [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-widest"
-                     "text-text-muted"]}
-      "Interactive 3D Atlas"]]]
+   (maps/globe
+    {:id "galt-globe"
+     :class ["relative" "w-full" "h-72" "sm:h-80" "overflow-hidden"
+             "bg-surface-container-lowest" "flex" "items-center" "justify-center"]
+     :aria-label "Interactive 3D map of GALT cities and Events"
+     :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.initGlobe(el)"
+     :fallback-text "Interactive 3D Atlas"})
    [:div {:class ["px-5" "py-3" "border-t" "border-border-subtle" "bg-surface-container"
                   "flex" "items-center" "justify-between" "gap-3"]}
     [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
@@ -504,5 +502,5 @@
      (how-it-works-section)
      (founding-phase-section signed-in?)
      (dialogs/dialogs signed-in?)
-     [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setPoints($mapPoints)"}]
-     [:div {:class ["hidden"] :data-effect "window.GaltMaps && window.GaltMaps.setArcs($mapArcs)"}]]))
+     [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setPoints($mapPoints)"}]
+     [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setArcs($mapArcs)"}]]))

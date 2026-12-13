@@ -50,3 +50,28 @@
 (deftest a-location-without-coordinates-has-no-map
   (is (nil? (maps/location-map {:id "event-view-map" :location {:name "Nowhere"}})))
   (is (nil? (maps/location-map {:id "event-view-map" :latitude 1 :longitude 2}))))
+
+(deftest globe-head-tags-pin-globe-gl-on-the-core-script
+  (let [html (web-helpers/render-html (into [:div] (maps/globe-head-tags "/assets/js/landing-maps.js")))
+        core "/assets/js/galt-globe.js"
+        page "/assets/js/landing-maps.js"]
+    (is (str/includes? html (str "src=\"" core "\"")))
+    (is (str/includes? html "data-globe-url=\"https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js\""))
+    (is (str/includes? html "data-globe-integrity=\"sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT\""))
+    (is (str/includes? html (str "src=\"" page "\"")))
+    (is (< (str/index-of html core) (str/index-of html page)))))
+
+(deftest globe-container-says-what-it-is-until-the-globe-is-drawn
+  (let [html (web-helpers/render-html
+              (maps/globe {:id "galt-globe"
+                           :class ["relative"]
+                           :aria-label "Interactive 3D map"
+                           :data-effect "GaltLandingMaps.initGlobe(el)"
+                           :fallback-text "Interactive 3D Atlas"}))]
+    (is (str/includes? html "id=\"galt-globe\""))
+    (is (str/includes? html "class=\"relative\""))
+    (is (str/includes? html "role=\"region\""))
+    (is (str/includes? html "aria-label=\"Interactive 3D map\""))
+    (is (str/includes? html "data-effect=\"GaltLandingMaps.initGlobe(el)\""))
+    (is (str/includes? html "data-globe-fallback=\"data-globe-fallback\""))
+    (is (str/includes? html "Interactive 3D Atlas"))))
