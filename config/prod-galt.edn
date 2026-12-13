@@ -16,5 +16,4 @@
                                 :model-max-bytes 104857600
                                 :archive-max-bytes 104857600}}
  :web-server-port 8080
- :globo-mount-path "/world-map"
 }

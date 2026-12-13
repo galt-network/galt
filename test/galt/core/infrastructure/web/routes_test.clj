@@ -9,13 +9,11 @@
             [galt.connect.external.routes :as connect-routes]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as sut]
-            [galt.design.routes :as design-routes]
             [galt.events.domain.event-repository :as er]
             [galt.events.external.routes :as event-routes]
             [galt.groups.external.routes :as group-routes]
             [galt.learn.domain.lesson-repository :as lesson-repo]
             [galt.learn.domain.use-cases.recent-published-lessons :as recent-lessons]
-            [galt.locations.domain.location-repository :as lr]
             [galt.posts.domain.post-repository :as pr]
             [galt.posts.external.routes :as post-routes]
             [galt.users.domain.user-repository :as ur]
@@ -742,13 +740,3 @@
     (is (str/includes? body "controls.enableZoom = false"))
     (is (str/includes? body "(prefers-reduced-motion: reduce)"))
     (is (str/includes? body "Interactive 3D Atlas"))))
-
-(deftest design-landing-preview-is-gone-and-group-previews-remain
-  (let [deps (assoc (shell-deps nil)
-                    :location-repo (reify lr/LocationRepository
-                                     (all-countries [_] [])))
-        router (sut/merge-routers (sut/router deps)
-                                  (design-routes/router deps))]
-    (is (nil? (reitit.core/match-by-path router "/design/landing")))
-    (is (some? (reitit.core/match-by-path router "/design/edit-group")))
-    (is (some? (reitit.core/match-by-path router "/design/show-group")))))

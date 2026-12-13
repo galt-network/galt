@@ -68,11 +68,6 @@
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.domain.resolve-location :as resolve-location]
    [galt.locations.external.routes]
-   [galt.design.routes]
-   [galt.world-map.adapters.placeables :as wp-placeables]
-   [galt.world-map.domain.use-cases.publish-placeables :refer [publish-placeables-use-case]]
-   [galt.world-map.domain.use-cases.send-globo-message :refer [send-globo-message-use-case]]
-   [galt.world-map.external.routes]
    [galt.users.adapters.db-user-repository :refer [new-db-user-repository]]
    [galt.payments.adapters.db-payment-repository :refer [new-db-payment-repository]]
    [galt.payments.domain.payment-repository :as pr]
@@ -119,9 +114,7 @@
    [galt.connect.external.routes]
    [galt.learn.external.routes]
    [galt.events.external.routes]
-   [is.galt.globo.server :as globo-server]
-   [reitit.ring]
-   [taoensso.telemere :as tel])
+   [reitit.ring])
   (:import
    [com.zaxxer.hikari HikariDataSource]))
 
@@ -362,23 +355,7 @@
             (fn [{:keys [::ds/config]}] (set (map str/lower-case (remove nil? (:learn-admin-pubkeys config)))))
             :config
             {:learn-admin-pubkeys (ds/ref [:env :learn-admin-pubkeys])}}
-
-     :globo-sse
-     #::ds{:start
-           (fn [{{:keys [mount-path placeables]} ::ds/config}]
-             (globo-server/create-globo
-              {:mount-path mount-path
-               :placeables placeables
-               :log-fn (fn [& args]
-                         (tel/log! {:level :warn
-                                    :msg (str (first args))
-                                    :data (second args)}))}))
-           :config
-           {:mount-path (ds/ref [:env :globo-mount-path])
-            :placeables (ds/ref [:storage :globo-placeables])}}
-
-     :globo-placeables
-     #::ds{:start (fn [_] (wp-placeables/per-user-placeables))}}
+    }
 
     :gateways
     {:payment
@@ -898,20 +875,6 @@
            :config
            {:event-repo (ds/ref [:storage :event])}}
 
-     :publish-placeables-use-case
-     #::ds{:start
-           (fn [{{:keys [globo]} ::ds/config}]
-             (partial publish-placeables-use-case {:globo globo}))
-           :config
-           {:globo (ds/ref [:storage :globo-sse])}}
-
-     :send-globo-message-use-case
-     #::ds{:start
-           (fn [{{:keys [globo]} ::ds/config}]
-             (partial send-globo-message-use-case {:globo globo}))
-           :config
-           {:globo (ds/ref [:storage :globo-sse])}}
-
      :map-points-use-case
      #::ds{:start
            (fn [{{:keys [map-points-repo]} ::ds/config}]
@@ -980,8 +943,6 @@
                :gen-uuid clj-uuid/v7
                :clock (fn [] (java.time.LocalDateTime/now))
                :find-user-by-id (partial ur/find-user-by-id (config :user-repo))
-               :globo-mount-path (config :globo-mount-path)
-               :globo (config :globo-sse)
                :live-connections (config :live-connections)
                 :root-url (:galt-root-url config)
                 :nostr-relays (:nostr-relays config)
@@ -1012,8 +973,6 @@
              :login-challenge (ds/ref [:storage :login-challenge])
              :galt-root-url (ds/ref [:env :galt-root-url])
              :nostr-relays (ds/ref [:env :nostr-relays])
-            :globo-mount-path (ds/ref [:env :globo-mount-path])
-            :globo-sse (ds/ref [:storage :globo-sse])
             :live-connections (ds/ref [:storage :live-connections])
             :use-cases (ds/ref [:use-cases])}}
       :auth/routes
@@ -1076,18 +1035,6 @@
              (galt.comments.external.routes/router (:route-deps config)))
            :config
            {:route-deps (ds/ref [:app :route-deps])}}
-     :design/routes
-     #::ds{:start
-           (fn [{:keys [::ds/config]}]
-             (galt.design.routes/router (:route-deps config)))
-           :config
-           {:route-deps (ds/ref [:app :route-deps])}}
-     :world-map/routes
-     #::ds{:start
-           (fn [{:keys [::ds/config]}]
-             (galt.world-map.external.routes/router (:route-deps config)))
-           :config
-           {:route-deps (ds/ref [:app :route-deps])}}
      :connect/routes
      #::ds{:start
            (fn [{:keys [::ds/config]}]
@@ -1112,8 +1059,6 @@
                    posts-router (get-in config [:posts/routes])
                    events-router (get-in config [:events/routes])
                    comments-router (get-in config [:comments/routes])
-                   design-router (get-in config [:design/routes])
-                   world-map-router (get-in config [:world-map/routes])
                    connect-router (get-in config [:connect/routes])
                     learn-router (get-in config [:learn/routes])
                     auth-router (get-in config [:auth/routes])
@@ -1130,8 +1075,6 @@
                              events-router
                              core-router
                              comments-router
-                             design-router
-                             world-map-router
                              connect-router
                               learn-router
                               auth-router)]
@@ -1148,8 +1091,6 @@
             :posts/routes (ds/ref [:app :posts/routes])
             :events/routes (ds/ref [:app :events/routes])
             :comments/routes (ds/ref [:app :comments/routes])
-            :design/routes (ds/ref [:app :design/routes])
-            :world-map/routes (ds/ref [:app :world-map/routes])
             :connect/routes (ds/ref [:app :connect/routes])
              :learn/routes (ds/ref [:app :learn/routes])
              :auth/routes (ds/ref [:app :auth/routes])}}

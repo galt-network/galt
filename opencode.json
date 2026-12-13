@@ -1,9 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "permissions": [
-    { "action": "external_directory", "resource": "~/code/madis/globo/*", "effect": "allow" },
-    { "action": "read", "resource": "~/code/madis/globo/*", "effect": "allow" },
-    { "action": "edit", "resource": "~/code/madis/globo/*", "effect": "allow" }
   ],
   "mcp": {
     "servers": {
