@@ -4,7 +4,13 @@
   (:import (java.time LocalDateTime)))
 
 (def ^:private item-tables
-  #{:learn_lessons :learn_modules :learn_curricula})
+  #{:learn_lessons :learn_modules :learn_curricula
+    :learn_quizzes :learn_quiz_questions :learn_quiz_answers})
+
+(def ^:private cascade-children
+  {:learn_lessons [[:learn_quizzes :lesson_id]]
+   :learn_quizzes [[:learn_quiz_questions :quiz_id]]
+   :learn_quiz_questions [[:learn_quiz_answers :question_id]]})
 
 (def ^:private link-tables
   {:learn_lesson_topics {:parent :lesson_id}
@@ -18,6 +24,9 @@
   {:learn_lessons {}
    :learn_modules {}
    :learn_curricula {}
+   :learn_quizzes {}
+   :learn_quiz_questions {}
+   :learn_quiz_answers {}
    :learn_topics {}
    :learn_lesson_topics #{}
    :learn_module_topics #{}
@@ -76,6 +85,17 @@
       (contains? link-tables table) (insert-link! state table rows)
       :else (throw (ex-info (str "Unsupported insert table: " table) {:query q})))))
 
+(defn- cascade-delete-item!
+  [state table id]
+  (swap! state update table dissoc id)
+  (doseq [[link-table {:keys [parent]}] link-tables]
+    (swap! state update link-table
+           (fn [rows] (into #{} (remove #(= id (get % parent))) rows))))
+  (doseq [[child-table fk] (get cascade-children table)]
+    (doseq [child-id (->> (get @state child-table)
+                          (keep (fn [[cid row]] (when (= id (get row fk)) cid))))]
+      (cascade-delete-item! state child-table child-id))))
+
 (defn- delete!
   [state q]
   (let [table (first (:delete-from q))
@@ -88,10 +108,7 @@
       (contains? item-tables table)
       (doseq [id (->> (get @state table)
                       (keep (fn [[id row]] (when (eval-where row where) id))))]
-        (swap! state update table dissoc id)
-        (doseq [[link-table {:keys [parent]}] link-tables]
-          (swap! state update link-table
-                 (fn [rows] (into #{} (remove #(= id (get % parent))) rows)))))
+        (cascade-delete-item! state table id))
 
       :else (throw (ex-info (str "Unsupported delete table: " table) {:query q})))
     []))

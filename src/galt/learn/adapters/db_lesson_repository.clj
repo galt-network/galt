@@ -7,14 +7,122 @@
     [java-time.api :as jt])
   (:import (java.sql Timestamp)))
 
-(defn- row->lesson
+(defn- row->map
   [row]
   (when row
-    (-> (into {}
-              (map (fn [[k v]]
-                     [(keyword (csk/->kebab-case (name k)))
-                      (if (instance? Timestamp v) (.toLocalDateTime v) v)]))
-              row))))
+    (into {}
+          (map (fn [[k v]]
+                 [(keyword (csk/->kebab-case (name k)))
+                  (if (instance? Timestamp v) (.toLocalDateTime v) v)]))
+          row)))
+
+(defn- load-quiz
+  [q-fn lesson-id]
+  (when-let [quiz-row (row->map (first (q-fn {:select [:*]
+                                              :from [:learn_quizzes]
+                                              :where [:= :lesson_id lesson-id]})))]
+    (let [questions (mapv row->map (q-fn {:select [:*]
+                                          :from [:learn_quiz_questions]
+                                          :where [:= :quiz_id (:id quiz-row)]
+                                          :order-by [[:position :asc] [:created_at :asc]]}))
+          answers-by-q (if (seq questions)
+                         (->> (q-fn {:select [:*]
+                                     :from [:learn_quiz_answers]
+                                     :where [:in :question_id (mapv :id questions)]
+                                     :order-by [[:position :asc] [:created_at :asc]]})
+                              (map row->map)
+                              (group-by :question-id))
+                         {})]
+      {:id (:id quiz-row)
+       :disabled (boolean (:disabled quiz-row))
+       :questions (mapv (fn [{:keys [id prompt]}]
+                          {:id id
+                           :prompt prompt
+                           :answers (mapv (fn [{:keys [id body is-correct]}]
+                                            {:id id :body body :correct? (boolean is-correct)})
+                                          (get answers-by-q id []))})
+                        questions)})))
+
+(defn- with-quiz
+  [lesson q-fn]
+  (if-let [quiz (and lesson (load-quiz q-fn (:id lesson)))]
+    (assoc lesson :quiz quiz)
+    lesson))
+
+(defn- row-id
+  [row]
+  (:id (row->map row)))
+
+(defn- save-quiz-answers!
+  [q question-id answers]
+  (let [existing-ids (set (map row-id (q {:select [:id]
+                                          :from [:learn_quiz_answers]
+                                          :where [:= :question_id question-id]})))
+        kept-ids (set (keep #(when (contains? existing-ids (:id %)) (:id %)) answers))]
+    (cond
+      (seq kept-ids)
+      (q {:delete-from [:learn_quiz_answers]
+          :where [:and [:= :question_id question-id] [:not-in :id (vec kept-ids)]]})
+
+      (seq existing-ids)
+      (q {:delete-from [:learn_quiz_answers]
+          :where [:= :question_id question-id]}))
+    (doseq [[idx {:keys [id body correct?]}] (map-indexed vector answers)]
+      (if (contains? kept-ids id)
+        (q {:update [:learn_quiz_answers]
+            :set {:body body :is_correct (boolean correct?) :position idx :updated_at (jt/local-date-time)}
+            :where [:and [:= :id id] [:= :question_id question-id]]})
+        (q {:insert-into [:learn_quiz_answers]
+            :values [{:question_id question-id :body body :is_correct (boolean correct?) :position idx}]
+            :returning [:id]})))))
+
+(defn- save-quiz-questions!
+  [q quiz-id questions]
+  (let [existing-ids (set (map row-id (q {:select [:id]
+                                          :from [:learn_quiz_questions]
+                                          :where [:= :quiz_id quiz-id]})))
+        kept-ids (set (keep #(when (contains? existing-ids (:id %)) (:id %)) questions))]
+    (cond
+      (seq kept-ids)
+      (q {:delete-from [:learn_quiz_questions]
+          :where [:and [:= :quiz_id quiz-id] [:not-in :id (vec kept-ids)]]})
+
+      (seq existing-ids)
+      (q {:delete-from [:learn_quiz_questions]
+          :where [:= :quiz_id quiz-id]}))
+    (doseq [[idx {:keys [id prompt answers]}] (map-indexed vector questions)]
+      (let [question-id (if (contains? kept-ids id)
+                          (do
+                            (q {:update [:learn_quiz_questions]
+                                :set {:prompt prompt :position idx :updated_at (jt/local-date-time)}
+                                :where [:and [:= :id id] [:= :quiz_id quiz-id]]})
+                            id)
+                          (row-id (first (q {:insert-into [:learn_quiz_questions]
+                                             :values [{:quiz_id quiz-id :prompt prompt :position idx}]
+                                             :returning [:id]}))))]
+        (save-quiz-answers! q question-id answers)))))
+
+(defn- save-quiz!
+  [q lesson-id {:keys [disabled questions] :as quiz}]
+  (when quiz
+    (let [existing-id (row-id (first (q {:select [:id]
+                                         :from [:learn_quizzes]
+                                         :where [:= :lesson_id lesson-id]})))]
+      (if disabled
+        (when existing-id
+          (q {:update [:learn_quizzes]
+              :set {:disabled true :updated_at (jt/local-date-time)}
+              :where [:= :id existing-id]}))
+        (let [quiz-id (if existing-id
+                        (do
+                          (q {:update [:learn_quizzes]
+                              :set {:disabled false :updated_at (jt/local-date-time)}
+                              :where [:= :id existing-id]})
+                          existing-id)
+                        (row-id (first (q {:insert-into [:learn_quizzes]
+                                           :values [{:lesson_id lesson-id :disabled false}]
+                                           :returning [:id]}))))]
+          (save-quiz-questions! q quiz-id questions))))))
 
 (def ^:private update-columns
   [:title :slug :summary :content :thumbnail-key
@@ -39,23 +147,29 @@
                          :values [(insert-row lesson)]
                          :returning [:*]})
                      first
-                     row->lesson)]
+                     row->map)]
          (topic-links/save-topic-links! q :lesson (:id row) (:topics lesson))
-         (topic-links/with-topics q :lesson row)))))
+         (save-quiz! q (:id row) (:quiz lesson))
+         (-> (topic-links/with-topics q :lesson row)
+             (with-quiz q))))))
 
   (find-lesson-by-id [_ id]
     (when-let [lesson (-> (query-one db-access {:select [:*] :from [:learn_lessons] :where [:= :id id]})
-                          row->lesson)]
-      (topic-links/with-topics (partial query db-access) :lesson lesson)))
+                          row->map)]
+      (let [q-fn (partial query db-access)]
+        (-> (topic-links/with-topics q-fn :lesson lesson)
+            (with-quiz q-fn)))))
 
   (find-lesson-by-slug [_ slug]
     (when-let [lesson (-> (query-one db-access {:select [:*] :from [:learn_lessons] :where [:= :slug slug]})
-                          row->lesson)]
-      (topic-links/with-topics (partial query db-access) :lesson lesson)))
+                          row->map)]
+      (let [q-fn (partial query db-access)]
+        (-> (topic-links/with-topics q-fn :lesson lesson)
+            (with-quiz q-fn)))))
 
   (find-lesson-title-by-slug [_ slug]
     (some-> (query-one db-access {:select [:title] :from [:learn_lessons] :where [:= :slug slug]})
-            row->lesson
+            row->map
             :title))
 
   (update-lesson [_ id attrs]
@@ -67,10 +181,13 @@
                          :returning [:*]
                          :where [:= :id id]})
                      first
-                     row->lesson)]
+                     row->map)]
          (when (contains? attrs :topics)
            (topic-links/save-topic-links! q :lesson id (:topics attrs)))
-         (topic-links/with-topics q :lesson row)))))
+         (when (contains? attrs :quiz)
+           (save-quiz! q id (:quiz attrs)))
+         (-> (topic-links/with-topics q :lesson row)
+             (with-quiz q))))))
 
   (delete-lesson [_ id]
     (query db-access {:delete-from [:learn_lessons] :where [:= :id id]}))
@@ -83,7 +200,7 @@
                          (nil? published-before)
                          (assoc :order-by [[:created_at :desc]] :limit limit :offset offset))
                        (query db-access)
-                       (mapv row->lesson))
+                       (mapv row->map))
           topics (topic-links/topics-by-item (partial query db-access) :lesson (mapv :id lessons))]
       (mapv #(assoc % :topics (get topics (:id %) [])) lessons)))
 

@@ -17,6 +17,23 @@
 (s/def ::publish-at (s/nilable some?))
 (s/def ::reward-obj (s/and int? #(<= 0 %)))
 
+(def min-quiz-questions 1)
+(def max-quiz-questions 5)
+(def min-quiz-answers 2)
+(def max-quiz-answers 5)
+(def max-quiz-prompt-length 500)
+(def max-quiz-answer-length 300)
+
+(s/def ::disabled boolean?)
+(s/def ::prompt (s/and string? #(<= 1 (count %) max-quiz-prompt-length)))
+(s/def ::body (s/and string? #(<= 1 (count %) max-quiz-answer-length)))
+(s/def ::correct? boolean?)
+(s/def ::answer (s/keys :req-un [::body ::correct?] :opt-un [::id]))
+(s/def ::answers (s/coll-of ::answer :min-count min-quiz-answers :max-count max-quiz-answers))
+(s/def ::question (s/keys :req-un [::prompt ::answers] :opt-un [::id]))
+(s/def ::questions (s/coll-of ::question :max-count max-quiz-questions))
+(s/def ::quiz (s/nilable (s/keys :req-un [::disabled ::questions] :opt-un [::id])))
+
 (s/def ::lesson
   (s/keys :req-un [::title ::slug ::topics ::content ::reward-obj]
-          :opt-un [::id ::summary ::thumbnail-key ::video-url ::video-key ::publish-at]))
+          :opt-un [::id ::summary ::thumbnail-key ::video-url ::video-key ::publish-at ::quiz]))

@@ -1177,3 +1177,103 @@
                                      {:user-id 1 :admin true} state request)]
     (is (= 403 status))
     (is (= 1 (count @suggestions)))))
+
+(defn- quiz-json
+  [payload]
+  (charred/write-json-str payload))
+
+(defn- valid-quiz-payload
+  []
+  {:enabled true
+   :questions [{:prompt "What gives an economic good its value?"
+                :correctIndex 1
+                :answers [{:body "Labor hours spent producing it"}
+                          {:body "Marginal utility to an acting individual"}]}]})
+
+(deftest lesson-form-renders-optional-quiz-section
+  (let [{:keys [status body]} (full-page "/learn/admin/lesson/new" {:user-id 1 :admin true})]
+    (is (= 200 status))
+    (is (str/includes? body "id=\"quiz-section\""))
+    (is (str/includes? body "Lesson Quiz"))
+    (is (str/includes? body "OPTIONAL"))
+    (is (str/includes? body "Quiz disabled for this lesson"))
+    (is (str/includes? body "Enable to attach 1–5 multiple-choice questions (2–5 answers each) below the lesson."))
+    (is (str/includes? body "Include Quiz"))
+    (is (str/includes? body "name=\"quiz-json\""))
+    (is (str/includes? body "&quot;quizEnabled&quot;:false"))))
+
+(deftest create-and-edit-lesson-with-enabled-quiz
+  (let [rows (atom [])
+        {:keys [status]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                                    (mock/request :post "/learn/admin/lesson"
+                                                  (lesson-params {:quiz-json (quiz-json (valid-quiz-payload))})))
+        saved (first @rows)]
+    (is (= 303 status))
+    (is (false? (get-in saved [:quiz :disabled])))
+    (is (= ["What gives an economic good its value?"]
+           (mapv :prompt (get-in saved [:quiz :questions]))))
+    (is (= [{:id nil :body "Labor hours spent producing it" :correct? false}
+            {:id nil :body "Marginal utility to an acting individual" :correct? true}]
+           (get-in saved [:quiz :questions 0 :answers])))
+    (let [{:keys [status body]} (full-page (str "/learn/admin/lesson/" (:id saved) "/edit")
+                                           {:user-id 1 :admin true} rows)]
+      (is (= 200 status))
+      (is (str/includes? body "&quot;quizEnabled&quot;:true"))
+      (is (str/includes? body "What gives an economic good its value?"))
+      (is (str/includes? body "Marginal utility to an acting individual")))))
+
+(deftest disabled-quiz-skips-validation-and-preserves-saved-questions-on-edit
+  (let [rows (atom [])
+        {:keys [status]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                                    (mock/request :post "/learn/admin/lesson"
+                                                  (lesson-params {:quiz-json (quiz-json {:enabled false
+                                                                                         :questions [{:prompt "" :correctIndex 0 :answers []}]})})))
+        saved-disabled (assoc (stored-lesson 2)
+                              :quiz {:id (random-uuid)
+                                     :disabled true
+                                     :questions [{:id (random-uuid)
+                                                  :prompt "Saved disabled question?"
+                                                  :answers [{:id (random-uuid) :body "Yes" :correct? true}
+                                                            {:id (random-uuid) :body "No" :correct? false}]}]})
+        edit-response (full-page (str "/learn/admin/lesson/" (:id saved-disabled) "/edit")
+                                 {:user-id 1 :admin true} (atom [saved-disabled]))]
+    (is (= 303 status))
+    (is (true? (get-in (first @rows) [:quiz :disabled])))
+    (is (= 200 (:status edit-response)))
+    (is (str/includes? (:body edit-response) "&quot;quizEnabled&quot;:false"))
+    (is (str/includes? (:body edit-response) "Saved disabled question?"))))
+
+(deftest invalid-enabled-quiz-returns-422-and-preserves-entries
+  (doseq [[payload expected-error]
+          [[{:enabled true :questions []}
+            "Quiz must have 1 to 5 questions."]
+           [{:enabled true
+             :questions (vec (repeat 6 {:prompt "Q?" :correctIndex 0 :answers [{:body "A"} {:body "B"}]}))}
+            "Quiz must have 1 to 5 questions."]
+           [{:enabled true
+             :questions [{:prompt "   " :correctIndex 0 :answers [{:body "A"} {:body "B"}]}]}
+            "Question 1 prompt must be 1 to 500 characters."]
+           [{:enabled true
+             :questions [{:prompt (apply str (repeat 501 "x")) :correctIndex 0 :answers [{:body "A"} {:body "B"}]}]}
+            "Question 1 prompt must be 1 to 500 characters."]
+           [{:enabled true
+             :questions [{:prompt "Only one?" :correctIndex 0 :answers [{:body "A"}]}]}
+            "Question 1 must have 2 to 5 answers."]
+           [{:enabled true
+             :questions [{:prompt "Too many?" :correctIndex 0 :answers (vec (repeat 6 {:body "A"}))}]}
+            "Question 1 must have 2 to 5 answers."]
+           [{:enabled true
+             :questions [{:prompt "Blank answer?" :correctIndex 0 :answers [{:body "A"} {:body "  "}]}]}
+            "Question 1 answers must each be 1 to 300 characters."]
+           [{:enabled true
+             :questions [{:prompt "Long answer?" :correctIndex 0 :answers [{:body "A"} {:body (apply str (repeat 301 "y"))}]}]}
+            "Question 1 answers must each be 1 to 300 characters."]
+           [{:enabled true
+             :questions [{:prompt "No correct?" :correctIndex 5 :answers [{:body "A"} {:body "B"}]}]}
+            "Question 1 must mark exactly 1 correct answer."]]]
+    (let [{:keys [status body]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom [])
+                                           (mock/request :post "/learn/admin/lesson"
+                                                         (lesson-params {:quiz-json (quiz-json payload)})))]
+      (is (= 422 status) (pr-str payload))
+      (is (str/includes? body expected-error) (pr-str payload))
+      (is (str/includes? body "&quot;quizEnabled&quot;:true") (pr-str payload)))))
