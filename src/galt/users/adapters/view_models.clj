@@ -3,8 +3,7 @@
    [clojure.string :as str]
    [galt.connections.adapters.view-models :as connection-view-models]
    [galt.core.adapters.presentation-helpers :refer [user-avatar-url]]
-   [galt.core.adapters.time-helpers :as th]
-   [galt.core.adapters.url-helpers :refer [add-query-params route-url]]
+   [galt.core.adapters.url-helpers :refer [route-url]]
    [galt.groups.adapters.presentation :as group-presentation]))
 
 (defn- connections-summary
@@ -137,31 +136,3 @@
                            :directory-url directory-url})
                          :create-group-url create-group-url)
      :create-group-url create-group-url}))
-
-(defn users-search-view-model
-  [{:keys [users groups locations link-for-route active-tab initial-signals offset asset-url]}]
-  (let [search-link (link-for-route :users)]
-    {:active-tab (keyword active-tab)
-     :offset offset
-     :initial-signals initial-signals
-     :tabs
-     [{:name "All" :href (add-query-params search-link {:tab "all"}) :active? (= "all" active-tab)}
-      {:name "Near you" :href (add-query-params search-link {:tab "nearby"}) :active? (= "nearby" active-tab)}]
-     :locations locations
-     :users
-     (map
-       (fn [u]
-          {:name (:name u)
-           :avatar (asset-url (:avatar u))
-          :user-since (str (th/relative-time (:created-at u))
-                           " ("
-                           (th/short-format (:created-at u))
-                           ")")
-          :location (get locations (:location-id u))
-          :groups (map (fn [g]
-                         {:name (:name g)
-                          :href (link-for-route :groups/by-id {:id (:id g)})})
-                       (get groups (:id u)))
-          :groups-count (count (get groups (:id u)))
-          :link-to-profile (link-for-route :users/by-id {:id (:id u)})})
-       users)}))

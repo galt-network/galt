@@ -80,7 +80,6 @@
 (defn- link-for-route
   [route & [params]]
   (case route
-    :users "/users"
     :groups/new "/groups/new"
     :posts/new "/posts/new"
     :events/new "/events/new"
@@ -117,8 +116,6 @@
                    (count-going [_ _] 0)
                    (list-events [_ _] []))
      :clock (constantly fixed-now)
-     :search-users-use-case (fn [_] [:ok {:users [] :groups {} :locations {}}])
-     :list-groups-use-case (fn [_] [:ok {:groups [] :locations {}}])
      :list-events-use-case (fn [_] [:ok []])
      :link-for-route link-for-route}))
 
@@ -210,8 +207,8 @@
     (is (str/includes? body "Escape"))
     (is (str/includes? body "data-on:click__outside"))))
 
-(deftest the-four-old-pages-still-answer
-  (doseq [path ["/users" "/groups" "/posts" "/events"]]
+(deftest the-legacy-pages-still-answer
+  (doseq [path ["/posts" "/events"]]
     (let [{:keys [status body]} (shell-page path nil)]
       (is (= 200 status) path)
       (is (str/includes? body "aria-label=\"Mobile Navigation\"") path))))

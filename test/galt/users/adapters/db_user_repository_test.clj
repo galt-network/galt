@@ -26,14 +26,6 @@
   [queries]
   (first (executed-sql queries)))
 
-(deftest list-users-returns-the-users-it-is-given
-  (let [id #uuid "01900000-0000-7000-8000-000000000029"
-        rows [{:users/id id :users/name "Ada"}]
-        users (repo/list-users (db-repo/new-db-user-repository (fake-db rows))
-                               {:query "Ada"})]
-    (is (= [{:id id :name "Ada"}]
-           (map #(select-keys % [:id :name]) users)))))
-
 (deftest a-row-handle-becomes-a-user-handle
   (let [id #uuid "01900000-0000-7000-8000-000000000030"
         user (db-repo/row->user {:users/id id

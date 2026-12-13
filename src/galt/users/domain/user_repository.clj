@@ -19,11 +19,8 @@
     [this handle exclude-user-id]
     "True when no other User holds `handle`, compared case-insensitively.
     Pass the edited User's id to keep their own Handle available to them.")
-  (find-users-by-name [this s] [this s group-id])
   (search-users-for-invitation
     [this group-id query]
     "Up to ten Users whose name or Handle matches `query` case-insensitively,
     excluding Members of `group-id` and deleted Users. An optional leading @
-    is ignored, so @handle searches by Handle.")
-  (list-users [this] [this params])
-  (fuzzy-find-user [this s] [this s group-id]))
+    is ignored, so @handle searches by Handle."))

@@ -5,18 +5,9 @@
 
 (defn router
   [deps]
-  (let [with-layout (:with-layout deps)
-        with-deps-layout (partial with-layout deps)
-        with-deps-new-layout (partial (:with-new-layout deps) deps)]
+  (let [with-deps-new-layout (partial (:with-new-layout deps) deps)]
     (rr/router
-      [["/users" {:id :users
-                  :name :users
-                  :get (with-deps-layout users/show-users-list)}]
-       ["/users/search" {:id :users
-                         :name :users/search
-                         :conflicting true
-                         :get (with-deps-layout users/search-users)}]
-       ["/users/me" {:id :users
+      [["/users/me" {:id :users
                      :name :users/me
                      :conflicting true
                      :get (with-deps-new-layout users/show-my-profile)

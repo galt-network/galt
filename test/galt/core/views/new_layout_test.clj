@@ -42,7 +42,6 @@
         fontawesome-at (str/index-of html "kit.fontawesome.com")]
     (is (str/includes? html "/assets/css/style.css"))
     (is (str/includes? html "/assets/galt_js_helpers.js"))
-    (is (str/includes? html "scittle.js"))
     (is (str/includes? html "name=\"leaflet-css\""))
     (is (and tailwind-at bulma-at fontawesome-at))
     (is (< tailwind-at bulma-at))

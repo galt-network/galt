@@ -5,14 +5,10 @@
 
 (defn router
   [deps]
-  (let [with-layout (:with-layout deps)
-        with-new-layout (:with-new-layout deps)
-        with-deps-layout (partial with-layout deps)
-        with-deps-new-layout (partial with-new-layout deps)]
+  (let [with-deps-new-layout (partial (:with-new-layout deps) deps)]
     (rr/router
       [["/groups" {:id :groups
                    :name :groups
-                   :get (with-deps-layout groups/list-groups)
                    :post {:handler (with-deps-new-layout groups/create-group)
                           :min-role :user}}]
        ["/groups/new" {:id :groups

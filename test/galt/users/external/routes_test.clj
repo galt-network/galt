@@ -10,7 +10,6 @@
    [galt.locations.domain.resolve-location :as resolve-location]
    [galt.users.adapters.db-user-repository :as db-repo]
    [galt.users.domain.use-cases.complete-profile :as complete-profile]
-   [galt.users.domain.use-cases.search-users :refer [search-users-use-case]]
    [galt.users.domain.use-cases.update-user :as update-user]
    [galt.users.domain.user-repository :as ur]
    [galt.users.external.routes :as users-routes]
@@ -53,21 +52,8 @@
     {:user-repo user-repo
      :asset-url identity
      :render web-helpers/render-html
-     :with-layout web-helpers/with-layout
      :with-new-layout web-helpers/with-new-layout
-     :link-for-route (fn [_ & _] "/users")
-     :search-users-use-case (partial search-users-use-case
-                                     {:list-users (partial ur/list-users user-repo)
-                                      :locations-by-id (constantly [])
-                                      :find-groups-by-user (constantly [])})}))
-
-(deftest users-page-answers-200
-  (let [handler (core-routes/handler (memory/memory-store)
-                                     (users-routes/router (deps))
-                                     {})
-        response (handler (mock/request :get "/users"))]
-    (is (= 200 (:status response)))
-    (is (str/includes? (:body response) "Search"))))
+     :link-for-route (fn [_ & _] "/users")}))
 
 (defn- asset-key
   [value]

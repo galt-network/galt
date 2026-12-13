@@ -175,7 +175,7 @@
   (fn [_gid query]
     (let [term (str/lower-case (str/replace-first (str/trim (or query "")) #"^@" ""))
           member-ids (into #{} (map :id) @members)]
-      (->> (ur/list-users (:users stores))
+      (->> (vals @(:rows (:users stores)))
            (remove #(contains? member-ids (:id %)))
            (filter (fn [user]
                      (or (str/includes? (str/lower-case (or (:name user) "")) term)

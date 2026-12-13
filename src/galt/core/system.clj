@@ -35,7 +35,6 @@
    [galt.groups.adapters.db-group-join-request-repository :refer [new-group-join-request-repository]]
    [galt.groups.adapters.db-group-repository :refer [new-group-repository]]
    [galt.events.adapters.db-event-repository :refer [new-db-event-repository]]
-   [galt.groups.adapters.handlers]
    [galt.groups.domain.group-invitation-repository :as gir]
    [galt.groups.domain.group-join-request-repository :as gjrr]
    [galt.groups.domain.group-repository :as gr]
@@ -54,13 +53,11 @@
    [galt.groups.domain.use-cases.reestablish-group :refer [reestablish-group-use-case]]
    [galt.groups.domain.use-cases.update-group :refer [update-group-use-case]]
    [galt.groups.domain.use-cases.show-group :refer [show-group-use-case]]
-   [galt.groups.domain.use-cases.list-groups :refer [list-groups-use-case]]
    [galt.groups.domain.use-cases.user-groups :refer [user-groups-use-case]]
    [galt.groups.external.routes]
    [galt.invitations.adapters.db-invitation-repository :refer [new-db-invitation-repository]]
    [galt.invitations.domain.invitation-repository :as ir]
    [galt.invitations.domain.use-cases.create-invitation :refer [create-invitation-use-case]]
-   [galt.invitations.domain.use-cases.create-invitation-request :refer [create-invitation-request-use-case]]
    [galt.invitations.domain.use-cases.invitation-dashboard :refer [invitation-dashboard-use-case]]
    [galt.invitations.external.routes]
    [galt.posts.external.routes]
@@ -71,7 +68,6 @@
    [galt.users.adapters.db-user-repository :refer [new-db-user-repository]]
    [galt.payments.adapters.db-payment-repository :refer [new-db-payment-repository]]
    [galt.payments.domain.payment-repository :as pr]
-   [galt.users.domain.use-cases.search-users :refer [search-users-use-case]]
    [galt.users.domain.use-cases.show-profile :refer [show-profile-use-case]]
    [galt.users.domain.use-cases.complete-profile :refer [complete-profile-use-case]]
    [galt.users.domain.use-cases.update-user :refer [update-user-use-case]]
@@ -366,19 +362,7 @@
            {:url (ds/ref [:env :btcpay-url]) :store-id (ds/ref [:env :btcpay-store-id]) :api-key (ds/ref [:env :btcpay-api-key])}}}
 
     :use-cases
-    {:create-invitation-request-use-case
-     #::ds{:start
-           (fn [{{:keys [user-repo invitation-repo]} ::ds/config}]
-             (partial
-              create-invitation-request-use-case
-              {:find-user-by-id (partial ur/find-user-by-id user-repo)
-               :user-invitation-requests (partial ir/user-invitation-requests invitation-repo)
-               :add-invitation-request (partial ir/add-invitation-request invitation-repo)}))
-           :config
-           {:user-repo (ds/ref [:storage :user])
-            :invitation-repo (ds/ref [:storage :invitation])}}
-
-     :invitation-dashboard-use-case
+    {:invitation-dashboard-use-case
      #::ds{:start
            (fn [{{:keys [db group-repo]} ::ds/config}]
              (partial
@@ -518,18 +502,6 @@
                                                  connection-repo)}))
            :config
            {:connection-repo (ds/ref [:storage :connection])}}
-
-     :search-users-use-case
-     #::ds{:start
-           (fn [{{:keys [user-repo group-repo location-repo]} ::ds/config}]
-             (partial search-users-use-case
-                      {:list-users (partial ur/list-users user-repo)
-                       :locations-by-id (partial lr/locations-by-id location-repo)
-                       :find-groups-by-user (partial gr/find-groups-by-user group-repo)}))
-           :config
-           {:user-repo (ds/ref [:storage :user])
-            :location-repo (ds/ref [:storage :location])
-            :group-repo (ds/ref [:storage :group])}}
 
       :issue-challenge-use-case
       #::ds{:start
@@ -758,16 +730,6 @@
                        :remove-user-from-group (partial gr/remove-user-from-group group-repo)}))
            :config
            {:group-repo (ds/ref [:storage :group])}}
-
-     :list-groups-use-case
-     #::ds{:start
-           (fn [{{:keys [location-repo group-repo]} ::ds/config}]
-             (partial list-groups-use-case
-                      {:list-groups (partial gr/list-groups group-repo)
-                       :locations-by-id (partial lr/locations-by-id location-repo)}))
-           :config
-           {:group-repo (ds/ref [:storage :group])
-            :location-repo (ds/ref [:storage :location])}}
 
      :delete-group-use-case
      #::ds{:start
