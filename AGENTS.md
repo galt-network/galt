@@ -18,10 +18,11 @@ Agents work this way by default. Start clj-contain only when asked: it is the ma
 The running system is the source of truth for structure: inspect it instead of trusting a written map.
 
 - `clojure -M:nrepl` starts a REPL. `clojure_eval` connects through the project's `.nrepl-port`; if it reports no port, call `list_nrepl_ports` and pass `port`.
-- A `clojure_eval` session starts bare in `user`: `require` what you use (`clojure.string`, galt namespaces) and call vars fully qualified.
+- `clojure_eval` runs in `user`, where `dev/user.clj` is auto-loaded on REPL startup (`dev` is on `:nrepl` and `:repl`). Require any other namespaces you use and call vars fully qualified.
 - Start the system once per JVM with `(galt.main/start-system!)` — only when `@galt.main/running-system` is nil. It starts the system named by `GALT_ENV`, `:local` when unset.
-- Dev loop: save the file, then `(user/go!)` (after `(load-file "dev/user.clj")` in a fresh session). clj-reload reloads the changed namespaces; `galt.main/before-ns-unload` stops the running system and `after-ns-reload` starts it again, so the live system matches the saved code without a JVM restart.
-- Inspect before writing: `(clj-mcp.repl-tools/find-symbols "lnurl")`, then `doc-symbol`, `source-symbol`, `list-vars`, `list-ns`.
+- Dev loop: save the file, then call `(user/go!)` directly. Never call `(load-file "dev/user.clj")` — `user` is `:no-reload`, so re-evaluating its `ns` form throws an alias conflict after any `clj-reload` reload. `clj-reload` reloads the changed namespaces; `galt.main/before-ns-unload` stops the running system and `after-ns-reload` starts it again, so the live system matches the saved code without a JVM restart.
+- Ad-hoc DB queries: `(require '[galt.core.adapters.db-access :as db])` then `(db/query (get-in @galt.main/running-system [:donut.system/instances :storage :db-access]) {:select [...] :from [...]})` (or `db/query-one`).
+- Inspect before writing: don't guess namespace names in `require` — verify with `(clj-reload.core/find-namespaces ...)` or `glob` first. Use `(clj-mcp.repl-tools/find-symbols "lnurl")`, then `doc-symbol`, `source-symbol`, `list-vars`, `list-ns`.
 - Structure, read from the live system:
   - files: `glob src/galt/**/*.clj`; deps: `deps.edn`; migrations: `resources/migrations/`
   - namespaces: `(clj-reload.core/find-namespaces #"galt\.connect.*")`
