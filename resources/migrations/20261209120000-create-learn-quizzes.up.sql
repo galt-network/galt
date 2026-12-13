@@ -12,7 +12,8 @@ CREATE TABLE learn_quiz_questions (
   prompt TEXT NOT NULL,
   position INTEGER NOT NULL,
   created_at timestamp NOT NULL DEFAULT current_timestamp,
-  updated_at timestamp NOT NULL DEFAULT current_timestamp
+  updated_at timestamp NOT NULL DEFAULT current_timestamp,
+  CONSTRAINT uq_learn_quiz_questions_position UNIQUE (quiz_id, position) DEFERRABLE INITIALLY DEFERRED
 )
 --;;
 CREATE TABLE learn_quiz_answers (
@@ -24,3 +25,10 @@ CREATE TABLE learn_quiz_answers (
   created_at timestamp NOT NULL DEFAULT current_timestamp,
   updated_at timestamp NOT NULL DEFAULT current_timestamp
 )
+--;;
+CREATE INDEX idx_learn_quiz_answers_question_id
+  ON learn_quiz_answers (question_id)
+--;;
+CREATE UNIQUE INDEX idx_learn_quiz_answers_one_correct
+  ON learn_quiz_answers (question_id)
+  WHERE is_correct

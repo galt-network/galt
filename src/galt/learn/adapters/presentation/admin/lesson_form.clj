@@ -330,6 +330,9 @@
    "data-[active=true]:bg-primary-container" "data-[active=true]:border-primary"
    "data-[active=true]:text-on-primary-container"])
 
+(def ^:private quiz-pill-base-classes
+  ["px-2" "py-0.5" "font-label" "text-label-xs" "border" "rounded"])
+
 (def ^:private quiz-action-button-classes
   ["flex" "items-center" "gap-1" "px-3" "py-1.5" "font-label" "text-label-xs"
    "uppercase" "tracking-wider" "bg-surface-container-high" "border" "border-border-gold"
@@ -381,19 +384,18 @@
             :class ["flex" "items-center" "justify-between" "gap-3" "px-4" "py-3"
                     "cursor-pointer" "transition-colors" "hover:bg-surface-container/60"]}
       [:div {:class ["flex" "items-center" "gap-3" "min-w-0"]}
-       [:span {:class ["shrink-0" "px-2" "py-0.5" "font-label" "text-label-xs" "font-bold"
-                       "bg-surface-container" "border" "border-border-gold" "text-primary" "rounded"]}
+       [:span {:class (into quiz-pill-base-classes
+                            ["shrink-0" "font-bold" "bg-surface-container" "border-border-gold" "text-primary"])}
         (str "Q" (inc q))]
        [:span {:data-text (str "(" q-ref "?.prompt?.trim()) ? " q-ref ".prompt : 'Untitled question...'")
                :class ["font-body" "text-body-sm" "text-text-primary" "truncate"]}]]
       [:div {:class ["flex" "items-center" "gap-2.5" "shrink-0"]}
        [:span {:data-text (str "(" q-ref "?.answers?.length || 0) + ' Answers'")
-               :class ["hidden" "px-2" "py-0.5" "font-label" "text-label-xs"
-                       "bg-surface-container" "border" "border-border" "text-text-muted" "rounded"
-                       "sm:inline-flex"]}]
+               :class (into quiz-pill-base-classes
+                            ["hidden" "bg-surface-container" "border-border" "text-text-muted" "sm:inline-flex"])}]
        [:span {:data-text (str "'✓ ' + (['A','B','C','D','E'][" q-ref "?.correctIndex ?? 0] || 'A')")
-               :class ["px-2" "py-0.5" "font-label" "text-label-xs"
-                       "bg-primary-container" "border" "border-border-gold" "text-on-primary-container" "rounded"]}]
+               :class (into quiz-pill-base-classes
+                            ["bg-primary-container" "border-border-gold" "text-on-primary-container"])}]
        [:button {:type "button"
                  :title "Delete question"
                  :aria-label "Delete question"
@@ -420,7 +422,7 @@
          (answer-row-slot q a))]
       [:div {:class ["flex" "items-center" "justify-between" "pt-1"]}
        [:span {:class ["font-label" "text-label-xs" "uppercase" "tracking-wider" "text-text-muted"]}
-        "2–5 choices • Mark 1 correct"]
+        (str lesson-entity/min-quiz-answers "–" lesson-entity/max-quiz-answers " choices • Mark 1 correct")]
        [:button {:type "button"
                  :data-attr:disabled (str "(" q-ref "?.answers?.length || 0) >= " lesson-entity/max-quiz-answers)
                  :data-on:click (add-answer-js q)
@@ -488,7 +490,9 @@
      [:span {:class ["font-label" "text-label-xs" "font-semibold" "text-text-primary"]}
       "Quiz disabled for this lesson"]
      [:span {:class ["font-label" "text-label-xs" "text-text-muted"]}
-      "Enable to attach 1–5 multiple-choice questions (2–5 answers each) below the lesson."]]
+      (str "Enable to attach " lesson-entity/min-quiz-questions "–" lesson-entity/max-quiz-questions
+           " multiple-choice questions (" lesson-entity/min-quiz-answers "–" lesson-entity/max-quiz-answers
+           " answers each) below the lesson.")]]
     [:button {:id "include-quiz-btn"
               :type "button"
               :data-on:click enable-quiz-js

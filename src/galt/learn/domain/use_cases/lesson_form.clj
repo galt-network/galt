@@ -42,8 +42,8 @@
 
 (defn- parse-quiz-question
   [question]
-  (let [raw-correct (get question "correctIndex")
-        correct-index (when (number? raw-correct) (long raw-correct))
+  (let [correct-index (when (number? (get question "correctIndex"))
+                        (long (get question "correctIndex")))
         answers (get question "answers")]
     {:id (parse-optional-uuid (get question "id"))
      :prompt (str/trim (str (get question "prompt")))
@@ -53,13 +53,14 @@
 
 (defn- parse-quiz
   [raw]
-  (when (and (string? raw) (not (str/blank? raw)))
-    (when-let [data (try (charred/read-json raw) (catch Exception _ nil))]
-      (when (map? data)
-        {:disabled (not (true? (get data "enabled")))
-         :questions (if (sequential? (get data "questions"))
-                      (mapv parse-quiz-question (get data "questions"))
-                      [])}))))
+  (when-let [data (and (string? raw)
+                       (not (str/blank? raw))
+                       (try (charred/read-json raw) (catch Exception _ nil)))]
+    (when (map? data)
+      {:disabled (not (true? (get data "enabled")))
+       :questions (if (sequential? (get data "questions"))
+                    (mapv parse-quiz-question (get data "questions"))
+                    [])})))
 
 (defn parse-form
   [params]
@@ -97,15 +98,15 @@
 (defn- validate-quiz
   [{:keys [disabled questions] :as quiz}]
   (when (and quiz (not disabled))
-    (let [count-errors (when-not (<= lesson-entity/min-quiz-questions
-                                     (count questions)
-                                     lesson-entity/max-quiz-questions)
-                         [(str "Quiz must have " lesson-entity/min-quiz-questions
-                               " to " lesson-entity/max-quiz-questions " questions.")])]
-      (into (vec count-errors)
-            (mapcat #(validate-quiz-question (inc %1) %2)
-                    (range)
-                    questions)))))
+    (into (if (<= lesson-entity/min-quiz-questions
+                  (count questions)
+                  lesson-entity/max-quiz-questions)
+            []
+            [(str "Quiz must have " lesson-entity/min-quiz-questions
+                  " to " lesson-entity/max-quiz-questions " questions.")])
+          (mapcat #(validate-quiz-question (inc %1) %2)
+                  (range)
+                  questions))))
 
 (defn validate
   [{:keys [title slug summary topics content video-url reward-obj quiz]} {:keys [slug-taken-by]}]
