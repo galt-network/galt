@@ -2,6 +2,7 @@
   (:require
    [galt.core.views.datastar-helpers :refer [d*-backend-action js-regex]]
    [galt.core.views.new-layout :as layout]
+   [galt.core.views.maps :as maps]
    [galt.locations.adapters.presentation :as location-views]))
 
 (def ^:private label-classes
@@ -12,14 +13,6 @@
    "border" "border-border-subtle" "focus:border-primary" "focus:outline-none"
    "font-body" "text-body-md" "text-on-surface" "placeholder:text-text-muted"
    "transition-colors"])
-
-(defn head-tags
-  "Head tags that load Leaflet 1.9.4 and the shared edit-location map script."
-  []
-  [[:link {:rel "stylesheet"
-           :href "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"}]
-   [:script {:src "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"}]
-   [:script {:src "/assets/js/location-map.js"}]])
 
 (defn initial-signals
   "Datastar signals for a Location picker, seeded from saved Location values."
@@ -124,7 +117,8 @@
             :data-lat (:latitude values)
             :data-lng (:longitude values)
             :data-effect "window.GaltLocationMap && window.GaltLocationMap.syncEdit(el, $latitude, $longitude, Boolean($city-id || $search))"
-            :data-on:update-coordinates "$latitude = String(evt.detail[0]); $longitude = String(evt.detail[1])"}]]))
+            :data-on:update-coordinates "$latitude = String(evt.detail[0]); $longitude = String(evt.detail[1])"}
+      (maps/map-fallback "Choose a country and city above to place the pin.")]]))
 
 (defn location-picker
   "Shared Tailwind + Datastar + Leaflet Location picker.

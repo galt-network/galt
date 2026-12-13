@@ -388,7 +388,7 @@
       (is (str/includes? body "<strong>local chapter</strong>"))
       (is (str/includes? body "group-view-map"))
       (is (str/includes? body "30.2672, -97.7431"))
-      (is (str/includes? body "leaflet@1.9.4"))
+      (is (str/includes? body "leaflet@2.0.0-beta.6"))
       (is (str/includes? body "/assets/js/location-map.js")))
     (testing "group events"
       (is (str/includes? body "Group Events"))
@@ -430,7 +430,7 @@
   (let [fixture (fixture :group-overrides {:location-id nil})
         body (:body (get-group (page-deps fixture) nil))]
     (is (not (str/includes? body "group-view-map")))
-    (is (not (str/includes? body "leaflet@1.9.4")))
+    (is (not (str/includes? body "leaflet@2.0.0-beta.6")))
     (is (not (str/includes? body "Austin • United States")))))
 
 (deftest a-founder-sees-the-founder-badge-and-the-edit-link

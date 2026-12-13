@@ -6,7 +6,7 @@
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
-   [galt.locations.adapters.picker :as location-picker]
+   [galt.core.views.maps :as maps]
    [galt.locations.domain.location-repository :as lr]
    [galt.users.adapters.presentation.connections :as presentation.connections]
    [galt.users.adapters.presentation.edit-profile :as presentation.edit-profile]
@@ -436,7 +436,7 @@
   (if-let [model (edit-model deps req nil)]
     {:status 200
      :body (-> {:content (presentation.edit-profile/present model)
-                :head-tags (location-picker/head-tags)
+                :head-tags (maps/leaflet-head-tags)
                 :page-title "Edit Profile"
                 :document-title "Edit Profile — GALT"}
                layout
@@ -548,7 +548,7 @@
         (if-let [model (edit-model deps req errors)]
           {:status 422
            :body (-> {:content (presentation.edit-profile/present model)
-                      :head-tags (location-picker/head-tags)
+                      :head-tags (maps/leaflet-head-tags)
                       :page-title "Edit Profile"
                       :document-title "Edit Profile — GALT"}
                      layout

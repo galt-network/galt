@@ -4,13 +4,13 @@
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.url-helpers :refer [add-query-params]]
    [galt.core.infrastructure.web.helpers :refer [safe-parse-uuid]]
+   [galt.core.views.maps :as maps]
    [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.adapters.presentation.group-form :as presentation.group-form]
    [galt.groups.adapters.presentation.group-view :as presentation.group-view]
    [galt.groups.domain.entities.group :as group]
    [galt.groups.domain.entities.group-membership :as group-membership]
    [galt.groups.domain.group-repository :as gr]
-   [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.domain.resolve-location :as resolve-location]
    [ring.util.http-status :as http-status]))
@@ -132,7 +132,7 @@
    :body (-> {:page-title (:page-title model)
               :document-title (str (:page-title model) " — GALT")
               :content (presentation.group-form/present model)
-              :head-tags (location-picker/head-tags)}
+              :head-tags (maps/leaflet-head-tags)}
              layout
              render)})
 
@@ -440,7 +440,7 @@
                     :document-title (str name " — GALT")
                     :content (presentation.group-view/present model)
                     :head-tags (when (has-map? (:location result))
-                                 (location-picker/head-tags))}
+                                 (maps/leaflet-head-tags))}
                    layout
                    render)})
       (group-not-found deps))))

@@ -7,6 +7,7 @@
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.helpers :refer [get-signals safe-parse-uuid]]
+   [galt.core.views.maps :as maps]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
    [galt.events.adapters.presentation.event-form :as presentation.event-form]
    [galt.events.adapters.presentation.list-events :as presentation.list-events]
@@ -15,7 +16,6 @@
    [galt.events.domain.event-repository :as er]
    [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.domain.group-repository :as gr]
-   [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.domain.resolve-location :as resolve-location]
    [galt.users.domain.user-repository :as ur]
@@ -135,7 +135,7 @@
   {:status status
    :body (-> {:page-title (:page-title model)
               :content (presentation.event-form/present model)
-              :head-tags (location-picker/head-tags)}
+              :head-tags (maps/leaflet-head-tags)}
              layout
              render)})
 
@@ -397,7 +397,7 @@
                :error error}]
     (-> {:page-title (:name event)
          :content (presentation.show-event/present model)
-         :head-tags (if has-map? (location-picker/head-tags) [])}
+         :head-tags (if has-map? (maps/leaflet-head-tags) [])}
         layout
         render)))
 

@@ -4,6 +4,7 @@
     [cheshire.core :as json]
     [clojure.string :as str]
     [galt.core.adapters.presentation-helpers :refer [render-safe-markdown]]
+    [galt.core.views.maps :as maps]
     [galt.core.views.new-layout :as layout]
     [java-time.api :as jt])
   (:import
@@ -111,12 +112,6 @@
 (def ^:private map-classes
   ["w-full" "flex-1" "min-h-[260px]"])
 
-(def ^:private coordinates-badge-classes
-  ["absolute" "top-3" "right-3" "z-20" "inline-flex" "items-center"
-   "pointer-events-none" "gap-1.5" "px-2.5" "py-1"
-   "bg-surface-container-lowest/90" "border-border-subtle" "rounded-md"
-   "border" "shadow-sm" "backdrop-blur-md"])
-
 (def ^:private section-classes
   ["min-w-0" "p-5" "space-y-5" "bg-surface-container-low" "border-border"
    "rounded-xl" "border" "sm:p-8"])
@@ -215,11 +210,6 @@
   (let [parts (remove str/blank? [(:name location) country-name])]
     (when (seq parts)
       (str/join " • " parts))))
-
-(defn- coordinates-label
-  [{:keys [latitude longitude]}]
-  (when (and (number? latitude) (number? longitude))
-    (format "%.4f, %.4f" (double latitude) (double longitude))))
 
 (defn- viewer-role-label
   [role]
@@ -356,21 +346,13 @@
 
 (defn- map-section
   [{:keys [group location country-name]}]
-  (when-let [coordinates (coordinates-label location)]
-    [:section {:class map-section-classes}
-     [:div {:id "group-view-map"
-            :class map-classes
-            :aria-label (str "Location map for " (:name group))
-            :data-lat (str (:latitude location))
-            :data-lng (str (:longitude location))
-            :data-title (:name group)
-            :data-subtitle (or (location-label location country-name) "")
-            :data-effect "window.GaltLocationMap && window.GaltLocationMap.initView(el)"}]
-     [:div {:class coordinates-badge-classes}
-      (layout/icon ["text-sm" "text-primary-fixed"] "my_location")
-      [:span {:class ["font-label" "text-label-xs" "text-secondary"
-                      "tabular-nums"]}
-       coordinates]]]))
+  (when-let [markup (maps/location-map {:id "group-view-map"
+                                        :class map-classes
+                                        :aria-label (str "Location map for " (:name group))
+                                        :location location
+                                        :title (:name group)
+                                        :subtitle (or (location-label location country-name) "")})]
+    [:section {:class map-section-classes} markup]))
 
 (defn- middle-split
   [model]
