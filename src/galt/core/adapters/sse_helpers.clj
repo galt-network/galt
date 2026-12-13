@@ -44,14 +44,6 @@
   (Thread/sleep 5000)
   (send-signals sse {:notification-visible false}))
 
-(defn send-cljs [sse forms]
-  (let [script-id (str (random-uuid))
-        run-scittle (str "scittle.core.eval_script_tags([document.getElementById('" script-id "')])")]
-    (d*/execute-script! sse forms {d*-common/attributes {:type "application/x-scittle" :id script-id}
-                                   d*-common/auto-remove false})
-    (d*/execute-script! sse run-scittle)
-    sse))
-
 (defn push-state [url]
   (str "console.log('calling history.pushState', '" url "');"
        "history.pushState({url: '" url "'}, null, '" url "');"))
@@ -62,7 +54,6 @@
     :to-url (d*/execute-script! sse (str "window.location.href = '" data "';"))
     :signals (send-signals sse data)
     :js (d*/execute-script! sse data)
-    :cljs (send-cljs sse data)
     :notification (send-notification sse data extra)))
 
 (defn with-sse

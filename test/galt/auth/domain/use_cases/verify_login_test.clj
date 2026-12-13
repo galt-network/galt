@@ -107,13 +107,7 @@
       (users/find-user-by-handle users handle exclude-user-id))
     (handle-available? [_ handle] (users/handle-available? users handle))
     (handle-available? [_ handle exclude-user-id]
-      (users/handle-available? users handle exclude-user-id))
-    (find-users-by-name [_ s] (users/find-users-by-name users s))
-    (find-users-by-name [_ s group-id] (users/find-users-by-name users s group-id))
-    (list-users [_] (users/list-users users))
-    (list-users [_ params] (users/list-users users params))
-    (fuzzy-find-user [_ s] (users/fuzzy-find-user users s))
-    (fuzzy-find-user [_ s group-id] (users/fuzzy-find-user users s group-id))))
+      (users/handle-available? users handle exclude-user-id))))
 
 (deftest a-concurrent-handle-conflict-retries-with-the-next-suffix
   (let [stores (support/stores)

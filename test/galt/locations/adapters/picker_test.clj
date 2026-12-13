@@ -55,7 +55,8 @@
       (is (str/includes? html "id=\"event-edit-map\""))
       (is (str/includes? html "sm:h-72"))
       (is (str/includes? html "window.GaltLocationMap"))
-      (is (str/includes? html "syncEdit")))))
+      (is (str/includes? html "syncEdit"))
+      (is (str/includes? html "data-map-fallback")))))
 
 (deftest a-coordinate-readout-without-a-pin-says-so
   (let [html (render {:countries countries
@@ -111,19 +112,11 @@
           :show-results false}
          (picker/initial-signals {}))))
 
-(deftest head-tags-load-leaflet-1-9-4-and-the-shared-map-script
-  (let [tags (picker/head-tags)
-        html (web-helpers/render-html (into [:div] tags))]
-    (is (str/includes? html "leaflet@1.9.4/dist/leaflet.css"))
-    (is (str/includes? html "leaflet@1.9.4/dist/leaflet.js"))
-    (is (str/includes? html "/assets/js/location-map.js"))
-    (is (not (str/includes? html "scittle")))
-    (is (not (str/includes? html "leaflet@2")))))
-
 (deftest the-shared-map-script-is-present-and-exposes-the-generic-global
   (let [script (slurp (io/resource "public/js/location-map.js"))]
-    (is (str/includes? script "window.GaltLocationMap"))
-    (is (str/includes? script "initEdit"))
-    (is (str/includes? script "syncEdit"))
-    (is (str/includes? script "initView"))
-    (is (not (str/includes? script "GaltEventMap")))))
+    (is (str/includes? script "window.GaltLocationMap = { initView, syncEdit, destroy }"))
+    (is (not (str/includes? script "initEdit")))
+    (is (not (str/includes? script "GaltEventMap")))
+    (testing "Leaflet is imported on first use, so the module is in place before Datastar runs"
+      (is (str/includes? script "import(\"leaflet\")"))
+      (is (not (str/includes? script "from \"leaf\""))))))

@@ -35,18 +35,6 @@
            with-generated-name
            user/map->User))
 
-(defn- find-users-by-name*
-  [db-access s group-id]
-  (some->> {:select-distinct-on [[:users.id] :users.*]
-            :from [:users]
-            :left-join [:group-memberships [:= :group_memberships.user_id :users.id]]
-            :where [:and
-                    (if (nil? group-id) [:= 1 1] [:= :group_memberships.group_id group-id])
-                    [:ilike :name (str "%" s "%")]]
-            :limit 10}
-           (query db-access ,,,)
-           (map row->user)))
-
 (defn- invitation-search-pattern
   [s]
   (let [term (str/replace-first (str/trim (or s "")) #"^@" "")]
@@ -72,36 +60,6 @@
               :limit 10}
              (query db-access ,,,)
              (map row->user))))
-
-(defn- list-users*
-  [db-access {search-query :query
-              :keys [group-id limit order offset]
-              :or {limit 10 offset 0 order :name}}]
-  (let [inner-query (cond-> {:select-distinct-on [[:users.id] :users.*]
-                             :from [:users]
-                             :left-join [[:group-memberships :gm] [:= :gm.user_id :users.id]]
-                             :order-by [:users.id]
-                             :limit limit
-                             :offset offset}
-                      (seq search-query) (where [:ilike :name (str "%" search-query "%")])
-                      group-id (where [:= :gm.group_id group-id]))]
-    (some->> {:select [:*] :from inner-query :order-by order}
-             (query db-access ,,,)
-             (map row->user))))
-
-(defn- fuzzy-find-user*
-  [db-access s _group-id]
-  (let [limit 10
-        similarity-threshold 0.3]
-    (->> {:select [:users.*]
-          :from [:users]
-          :where [:or
-                  [:% [:lower :name] [:lower s]]
-                  [:> [:word_similarity [:lower s] [:lower :name]] similarity-threshold]]
-          :order-by [[[:word_similarity [:lower s] [:lower :name]] :desc]]
-          :limit limit}
-         (query db-access ,,,)
-         (map row->user))))
 
 (defn- find-user-by-handle*
   [db-access handle exclude-user-id]
@@ -192,26 +150,8 @@
   (handle-available? [_ handle exclude-user-id]
     (handle-available?* db-access handle exclude-user-id))
 
-  (find-users-by-name [_ s]
-    (find-users-by-name* db-access s nil))
-
-  (find-users-by-name [_ s group-id]
-    (find-users-by-name* db-access s group-id))
-
   (search-users-for-invitation [_ group-id query]
-    (search-users-for-invitation* db-access group-id query))
-
-  (list-users [_]
-    (list-users* db-access nil))
-
-  (list-users [_ params]
-    (list-users* db-access params))
-
-  (fuzzy-find-user [_ s]
-    (fuzzy-find-user* db-access s nil))
-
-  (fuzzy-find-user [_ s group-id]
-    (fuzzy-find-user* db-access s group-id)))
+    (search-users-for-invitation* db-access group-id query)))
 
 (defn new-db-user-repository [db-access]
   (DbUserRepository. db-access))

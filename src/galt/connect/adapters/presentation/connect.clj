@@ -3,6 +3,7 @@
     [charred.api :as charred]
     [clojure.string :as str]
     [galt.core.views.datastar-helpers :refer [js-literal]]
+    [galt.core.views.maps :as maps]
     [galt.core.views.new-layout :as layout]
     [java-time.api :as jt])
   (:import
@@ -114,7 +115,7 @@
   [:div {:id "connect-globe-data"
          :class ["hidden"]
          :data-points (globe-points-json points)
-         :data-effect "window.GaltMaps && window.GaltMaps.setConnectPoints(el)"}])
+         :data-effect "window.GaltConnectGlobe && window.GaltConnectGlobe.setPoints(el)"}])
 
 (defn- view-toggle
   []
@@ -143,7 +144,7 @@
              :data-class:bg-primary "$viewMode === 'globe'"
              :data-class:text-on-primary "$viewMode === 'globe'"
              :data-class:text-on-surface-variant "!($viewMode === 'globe')"
-             :data-on:click "$viewMode = 'globe'; window.GaltMaps && window.GaltMaps.showConnectGlobe()"
+             :data-on:click "$viewMode = 'globe'; window.GaltConnectGlobe && window.GaltConnectGlobe.show()"
              :class ["hidden" "px-3" "py-1.5" "rounded" "text-on-surface-variant"
                      "hover:text-text-primary" "font-label" "text-label-sm" "uppercase"
                      "flex" "items-center" "gap-1.5" "transition-all"]}
@@ -154,7 +155,7 @@
   []
   [:div {:id "connect-globe-card"
          :aria-live "polite"
-         :class ["hidden" "absolute" "bottom-4" "left-4" "right-4" "sm:right-auto"
+         :class ["hidden" "absolute" "z-10" "bottom-4" "left-4" "right-4" "sm:right-auto"
                  "sm:w-80" "max-h-[calc(100%-2rem)]" "overflow-y-auto" "p-3.5"
                  "rounded-xl" "bg-surface-container-low/95" "backdrop-blur-xl"
                  "border" "border-border-gold" "shadow-xl"]}
@@ -204,9 +205,12 @@
      (globe-count mapped unmapped)]]
    [:div {:class ["relative" "w-full" "h-90" "sm:h-[460px]"
                   "bg-surface-container-lowest" "overflow-hidden"]}
-    [:div {:id "connect-globe-canvas"
-           :class ["w-full" "h-full"]
-           :data-effect "window.GaltMaps && window.GaltMaps.initConnectGlobe(el)"}]
+    (maps/globe
+     {:id "connect-globe-canvas"
+      :class ["relative" "w-full" "h-full"]
+      :aria-label "Interactive 3D globe of Connect Hits"
+      :data-effect "window.GaltConnectGlobe && window.GaltConnectGlobe.init(el)"
+      :fallback-text "Interactive 3D Globe"})
     (globe-inspect-card)]])
 
 (defn- picture

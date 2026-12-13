@@ -6,6 +6,7 @@
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
+   [galt.core.views.maps :as maps]
    [ring.util.http-status :as http-status]
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 
@@ -14,8 +15,7 @@
 (def ^:private default-event-picture "/assets/images/default-event-picture.png")
 
 (def ^:private head-tags
-  [[:script {:src "/assets/js/galt-globe-cluster.js"}]
-   [:script {:src "/assets/js/galt-maps.js"}]])
+  (maps/globe-head-tags "/assets/js/galt-globe-cluster.js" "/assets/js/connect-globe.js"))
 
 (defn- types-from-signals
   [signals]

@@ -4,6 +4,7 @@
    [clojure.string :as str]
    [galt.core.adapters.presentation-helpers :refer [render-markdown]]
    [galt.core.adapters.time-helpers :as th]
+   [galt.core.views.maps :as maps]
    [galt.core.views.new-layout :as layout]))
 
 (def ^:private card-classes
@@ -111,7 +112,7 @@
     value]])
 
 (defn- live-location-block
-  [event {:keys [name country-name latitude longitude]}]
+  [event {:keys [name country-name] :as location}]
   (let [primary-line (or (not-empty name) country-name)
         secondary-line (when (and (not (str/blank? country-name))
                                   (not= country-name primary-line))
@@ -128,15 +129,14 @@
        (when secondary-line
          [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
           secondary-line])])
-     (when (and (number? latitude) (number? longitude))
-       [:div {:id "event-view-map"
-              :class ["h-56" "w-full" "rounded-lg" "overflow-hidden"
-                      "border" "border-border-subtle" "z-0"]
-              :data-lat (str latitude)
-              :data-lng (str longitude)
-              :data-title (:name event)
-              :data-subtitle (or primary-line "")
-              :data-effect "window.GaltLocationMap && window.GaltLocationMap.initView(el)"}])]))
+     (when-let [markup (maps/location-map {:id "event-view-map"
+                                           :class ["h-56" "w-full" "rounded-lg" "overflow-hidden"
+                                                   "border" "border-border-subtle" "z-0"]
+                                           :aria-label (str "Location map for " (:name event))
+                                           :location location
+                                           :title (:name event)
+                                           :subtitle (or primary-line "")})]
+       [:div {:class ["relative"]} markup])]))
 
 (defn- online-join-block
   [{:keys [event signed-in? login-url]}]

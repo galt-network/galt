@@ -163,7 +163,7 @@
       (is (not (str/includes? body "Name (optional)"))))
     (testing "the page loads the shared Leaflet head tags instead of Scittle"
       (let [head-tags (str (get-in response [:body :head-tags]))]
-        (is (str/includes? head-tags "leaflet@1.9.4"))
+        (is (str/includes? head-tags "leaflet@2.0.0-beta.6"))
         (is (str/includes? head-tags "/assets/js/location-map.js"))
         (is (not (str/includes? head-tags "scittle")))))))
 

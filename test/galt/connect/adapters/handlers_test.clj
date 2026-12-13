@@ -313,28 +313,29 @@
     (is (str/includes? html "id=\"connect-globe-view\""))
     (is (str/includes? html "3D Network Globe • Click pin to inspect"))
     (is (str/includes? html "id=\"connect-globe-canvas\""))
-    (is (str/includes? html "window.GaltMaps.initConnectGlobe(el)"))
-    (is (str/includes? html "window.GaltMaps.setConnectPoints(el)"))))
+    (is (str/includes? html "window.GaltConnectGlobe.init(el)"))
+    (is (str/includes? html "window.GaltConnectGlobe.setPoints(el)"))))
 
 (deftest connect-page-adds-the-globe-scripts-to-the-head
   (let [model (atom nil)
         deps (stub-deps :layout (fn [m] (reset! model m) (:content m)))]
     (body deps (mock/request :get "/connect"))
     (let [sources (map second (filter #(= :script (first %)) (:head-tags @model)))]
-      (is (= ["/assets/js/galt-globe-cluster.js" "/assets/js/galt-maps.js"]
+      (is (= ["/assets/js/galt-globe.js" "/assets/js/galt-globe-cluster.js" "/assets/js/connect-globe.js"]
              (map #(get % :src) sources))))))
 
-(deftest connect-globe-script-gates-the-option-on-webgl
-  (let [script (slurp "resources/public/js/galt-maps.js")]
-    (is (str/includes? script "data-globe-option"))
-    (is (str/includes? script "hasWebGL"))
-    (is (str/includes? script "setConnectPoints"))
-    (is (str/includes? script "GaltGlobeCluster"))
-    (is (str/includes? script "htmlElementsData"))
-    (is (str/includes? script "htmlElement"))
-    (is (str/includes? script "createElement(\"button\")"))
-    (is (str/includes? script "sr-only"))
-    (is (str/includes? script "MutationObserver"))))
+(deftest connect-globe-scripts-gate-the-option-on-webgl
+  (let [core (slurp "resources/public/js/galt-globe.js")
+        page (slurp "resources/public/js/connect-globe.js")]
+    (is (str/includes? core "data-globe-option"))
+    (is (str/includes? core "hasWebGL"))
+    (is (str/includes? core "MutationObserver"))
+    (is (str/includes? page "setPoints"))
+    (is (str/includes? page "GaltGlobeCluster"))
+    (is (str/includes? page "htmlElementsData"))
+    (is (str/includes? page "htmlElement"))
+    (is (str/includes? page "createElement(\"button\")"))
+    (is (str/includes? page "sr-only"))))
 
 (deftest connect-globe-receives-every-located-hit-from-every-page
   (let [hits (mapv #(user-hit % (str "Mapped " %)) (range 1 16))

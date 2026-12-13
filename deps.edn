@@ -48,10 +48,6 @@
   cider/cider-nrepl           {:mvn/version "0.63.1"}
   io.github.babashka/sci.nrepl {:mvn/version "0.0.2"}
 
-  ; Map
-  is.mad/globo {:git/url "https://github.com/galt-network/globo.git"
-                :git/sha "46778c8b393e9c40154b9cc4888684f69526ad3b"}
-
   ; AWS API (S3-compatible object storage: R2, B2, MinIO)
   com.cognitect.aws/api {:mvn/version "0.8.847"}
   com.cognitect.aws/endpoints {:mvn/version "871.2.57.0"}
@@ -72,7 +68,6 @@
                       http-kit.fake/http-kit.fake {:mvn/version "0.2.2"}
                       nubank/matcher-combinators {:mvn/version "3.11.0"}}
          :main-opts ["-m" "galt.test-runner"]}
-  :globo-local {:override-deps {is.mad/globo {:local/root "../globo"}}}
   :build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.14"}}
           :ns-default build}
   :outdated {;; Note that it is `:deps`, not `:extra-deps`

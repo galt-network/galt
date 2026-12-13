@@ -2,7 +2,6 @@
   (:require
    [java-time.api :as jt]
    [galt.invitations.domain.invitation-repository :as ir]
-   [galt.invitations.adapters.presentation.invitation-request :as invitation-request]
    [galt.invitations.adapters.presentation.new-invitation :as new-invitation]
    [galt.invitations.adapters.presentation.invitation :as invitation-page]
    [galt.invitations.adapters.presentation.invitations-dashboard :as dashboard]
@@ -40,35 +39,6 @@
   (let [invitation (ir/invitation-by-id invitation-repo (parse-uuid (get-in req [:path-params :id])))
         model {:invitation invitation}]
     {:status 200 :body (render (layout (invitation-page/present model)))}))
-
-(defn new-invitation-request
-  [{:keys [render layout]} _req]
-  (let [
-        model {}]
-    ; TODO: implement fuzzy group and user search (users need repository)
-    ;       This handler function needs to distinguish between SSE and normal
-    ;       In the SSE case it'll send the search dropdown hiccup vectors
-    {:status 200 :body (render (layout {:content (invitation-request/present model)
-                                        :page-title "New Invitation"}))}))
-
-(defn create-invitation-request
-  [{:keys [create-invitation-request-use-case render layout link-for-route]} req]
-  (let [from-user-id (get-in req [:session :user-id])
-        to-user-id (get-in req [:params :user-name-id])
-        to-group-id (get-in req [:params :group-name-id])
-        content (get-in req [:params :content])
-        use-case-params {:from-user-id from-user-id
-                         :to-user-id (parse-uuid to-user-id)
-                         :to-group-id (parse-uuid to-group-id)
-                         :email (get-in req [:params :email])
-                         :content content}
-        [status result] (create-invitation-request-use-case use-case-params)]
-    (case status
-      :error {:status 500 :body (-> {:form (:params req) :errors result}
-                                    invitation-request/present
-                                    layout
-                                    render)}
-      :ok {:status 303 :headers {"Location" (link-for-route :invitations)}})))
 
 (defn list-invitations
   [{:keys [render invitation-dashboard-use-case layout link-for-route]} req]

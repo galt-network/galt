@@ -2,54 +2,21 @@
   (:require
    [clojure.string :as str]
    [galt.connections.adapters.presentation :as connections-presentation]
-   [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
-   [galt.core.views.components.dropdown-search :refer [dropdown-search-menu
-                                                       id-element-name
-                                                       show-results-signal-name]]
-   [galt.core.views.datastar-helpers :refer [js-literal]]
-   [galt.groups.adapters.handlers :refer [head-tags-for-maps]]
-   [galt.locations.adapters.picker :as location-picker]
+   [galt.core.views.maps :as maps]
    [galt.locations.domain.location-repository :as lr]
    [galt.users.adapters.presentation.connections :as presentation.connections]
    [galt.users.adapters.presentation.edit-profile :as presentation.edit-profile]
    [galt.users.adapters.presentation.profile :as presentation.profile]
    [galt.users.adapters.presentation.profile-completion :as presentation.profile-completion]
-   [galt.users.adapters.presentation.users-list :as presentation.users-list]
    [galt.users.adapters.view-models :as view-models]
    [galt.users.domain.handle :as handle]
    [galt.users.domain.profile :as profile]
    [galt.users.domain.user-repository :as ur :refer [find-user-by-id]]
-   [reitit.core]
    [starfederation.datastar.clojure.api :as d*]))
-
-(defn show-users-list
-  [{:keys [render search-users-use-case layout asset-url] :as deps} req]
-  (let [active-tab (get-in req [:params :tab] "all")
-        query (or (get-in req [:query-params "query"]) (get (get-signals req) :query))
-        offset (->int (get (get-signals req) :offset 0))
-        patch-mode (get-in req [:params :patch-mode])
-        [_status result] (search-users-use-case {:query query :offset offset})
-        next-offset (+ 10 offset)
-        model (view-models/users-search-view-model (merge result
-                                                           {:active-tab active-tab
-                                                            :initial-signals (js-literal {:offset next-offset})
-                                                            :link-for-route (:link-for-route deps)
-                                                            :asset-url asset-url}))]
-    (if (d*/datastar-request? req)
-      (with-sse req
-        (fn [send!]
-          (send! :html (presentation.users-list/search-results model) {:selector "#search-results"
-                                                                       :patch-mode patch-mode})
-          (send! :signals {:offset next-offset})))
-      {:status 200
-       :body (-> {:content (presentation.users-list/present model)
-                  :head-tags (when (= "nearby" active-tab) head-tags-for-maps)}
-                 layout
-                 render)})))
 
 (def ^:private connections-limit 6)
 
@@ -469,7 +436,7 @@
   (if-let [model (edit-model deps req nil)]
     {:status 200
      :body (-> {:content (presentation.edit-profile/present model)
-                :head-tags (location-picker/head-tags)
+                :head-tags (maps/leaflet-head-tags)
                 :page-title "Edit Profile"
                 :document-title "Edit Profile — GALT"}
                layout
@@ -581,36 +548,10 @@
         (if-let [model (edit-model deps req errors)]
           {:status 422
            :body (-> {:content (presentation.edit-profile/present model)
-                      :head-tags (location-picker/head-tags)
+                      :head-tags (maps/leaflet-head-tags)
                       :page-title "Edit Profile"
                       :document-title "Edit Profile — GALT"}
                      layout
                      render)}
           (not-found deps))))
     (not-found deps)))
-
-(defn search-users
-  [{:keys [user-repo]} req]
-  (let [signals (get-signals req)
-        action (get-in req [:params :action])
-        search-signal-name (get-in req [:params :search-signal-name])
-        extra-signal-name (get-in req [:params :extra-signal-name])
-        group-id (some-> (get signals (keyword extra-signal-name))
-                         parse-uuid)
-        query (get signals (keyword search-signal-name))
-        fuzzy-find-users (fn [_q] (->> (ur/find-users-by-name user-repo query group-id)
-                                      (map (fn [u] {:value (:name u) :id (:id u)}) ,,,)))]
-    (with-sse req
-      (fn [send!]
-        (case action
-          "search"
-          (do
-            (send! :html (dropdown-search-menu search-signal-name "/users/search" (fuzzy-find-users query)))
-            (send! :signals {(show-results-signal-name search-signal-name) true}))
-          "choose"
-          (let [search-input-signal-name (get-in req [:params :name])
-                search-input-signal-value (get-in req [:params :value])
-                id-element-value (get-in req [:params :id])]
-            (send! :signals {search-input-signal-name search-input-signal-value
-                             (id-element-name search-input-signal-name) id-element-value
-                             (show-results-signal-name search-input-signal-name) false})))))))

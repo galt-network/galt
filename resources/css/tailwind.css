@@ -399,3 +399,60 @@ html.light .border-status-error {
     overflow-x: auto;
   }
 }
+
+/* Leaflet ships light-only chrome and its stylesheet loads after this one,
+   so the map controls are restyled here from the theme tokens, unlayered. */
+html .leaflet-container {
+  background: var(--color-surface-container-lowest);
+  font-family: var(--font-body);
+}
+
+html .leaflet-container a {
+  color: var(--color-secondary);
+}
+
+html .leaflet-bar {
+  border-color: var(--color-border-subtle);
+}
+
+html .leaflet-bar a,
+html .leaflet-bar :where([role="button"]) {
+  color: var(--color-on-surface);
+  background-color: var(--color-surface-container-lowest);
+  border-bottom-color: var(--color-border-subtle);
+}
+
+html .leaflet-bar a:hover,
+html .leaflet-bar a:focus {
+  background-color: var(--color-surface-container-high);
+}
+
+html .leaflet-bar a.leaflet-disabled {
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-container-lowest);
+}
+
+html .leaflet-control-attribution {
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface-container-lowest) 90%, transparent);
+}
+
+html .leaflet-popup-content-wrapper,
+html .leaflet-popup-tip {
+  color: var(--color-on-surface);
+  background: var(--color-surface-container-lowest);
+}
+
+html .leaflet-container a.leaflet-popup-close-button {
+  color: var(--color-text-muted);
+}
+
+html .leaflet-container a.leaflet-popup-close-button:hover,
+html .leaflet-container a.leaflet-popup-close-button:focus {
+  color: var(--color-on-surface);
+}
+
+/* The dark theme keeps the light OpenStreetMap tiles and darkens them. */
+html.dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+}

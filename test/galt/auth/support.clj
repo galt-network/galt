@@ -188,13 +188,7 @@
   (handle-available? [_ handle]
     (not-any? #(handle-matches? % handle nil) (vals @rows)))
   (handle-available? [_ handle exclude-user-id]
-    (not-any? #(handle-matches? % handle exclude-user-id) (vals @rows)))
-  (find-users-by-name [_ _] [])
-  (find-users-by-name [_ _ _] [])
-  (list-users [_] (vals @rows))
-  (list-users [_ _] (vals @rows))
-  (fuzzy-find-user [_ _] [])
-  (fuzzy-find-user [_ _ _] []))
+    (not-any? #(handle-matches? % handle exclude-user-id) (vals @rows))))
 
 (defrecord MemoryIdentities [rows]
   identity-repo/IdentityRepository

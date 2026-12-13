@@ -7,6 +7,7 @@
                                                                remove-connection]]
    [galt.core.views.about-page :as about-page]
    [galt.core.views.landing-page :as landing-page]
+   [galt.core.views.maps :as maps]
    [starfederation.datastar.clojure.adapter.http-kit :refer [->sse-response
                                                               on-close
                                                               on-open]]
@@ -33,9 +34,9 @@
                              lessons)))]
     {:status (if (= :ok map-status) 200 500)
      :body (render (layout {:document-title landing-title
-                            :head-tags [[:meta {:name "description"
-                                                :content landing-description}]
-                                        [:script {:src "/assets/js/galt-maps.js"}]]
+                            :head-tags (into [[:meta {:name "description"
+                                                :content landing-description}]]
+                                        (maps/globe-head-tags "/assets/js/landing-maps.js"))
                             :content (landing-page/page (assoc model :signed-in? signed-in?))}))}))
 
 (defn view-about

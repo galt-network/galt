@@ -24,12 +24,6 @@
              (transform-row invitation-spec ,,,)
              (map->Invitation ,,,)))
 
-  (add-invitation-request [_ invitation-request]
-    (query db-access {:insert-into [:invitation_requests] :values [(dissoc invitation-request :id)]}))
-
-  (user-invitation-requests [_ user-id]
-    (query db-access {:select [:*] :from [:invitation_requests] :where [:= :requesting_user_id user-id]}))
-
   (invitations-by-user [_ user-id]
     (some->> {:select [:*] :from [:invitations] :where [:= :inviting_user_id user-id]}
              (query db-access ,,,)

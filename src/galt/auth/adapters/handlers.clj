@@ -182,7 +182,7 @@
             welcome-url (add-query-params "/users/me/welcome" {:return_to target})
             edit-url (add-query-params "/users/me/edit" {:return_to target})
             profile-url (if created? welcome-url edit-url)
-            session (with-meta (assoc (select-keys (:session req) [:globo-anon-id]) :user-id (:user-id challenge))
+            session (with-meta {:user-id (:user-id challenge)}
                       {:recreate true})]
         (-> (auth-page deps req (success-view/login-success
                                  (view-models/login-success challenge

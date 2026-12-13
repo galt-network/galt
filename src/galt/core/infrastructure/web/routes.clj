@@ -6,7 +6,6 @@
     [reitit.core]
     [reitit.ring :as rr]
     [ring.middleware.cors :refer [wrap-cors]]
-    [ring.middleware.content-type :refer [wrap-content-type]]
     [ring.middleware.session :refer [wrap-session]]
     [ring.middleware.keyword-params :refer [wrap-keyword-params]]
     [ring.middleware.params :refer [wrap-params]]
@@ -21,9 +20,7 @@
 
 (defn router
   [deps]
-  (let [with-layout (:with-layout deps)
-        with-new-layout (:with-new-layout deps)
-        with-deps-layout (partial with-layout deps)
+  (let [with-new-layout (:with-new-layout deps)
         with-deps-new-layout (partial with-new-layout deps)]
     (rr/router
       [["/health" {:name :health
@@ -55,7 +52,6 @@
                                   (wrap-cors ,,,
                                             :access-control-allow-origin #".*"
                                             :access-control-allow-methods [:get])
-                                  (wrap-content-type ,,, {:mime-types {"cljs" "application/x-scittle"}})
                                   (wrap-asset-cache ,,,))}]])))
 
 (defn handler

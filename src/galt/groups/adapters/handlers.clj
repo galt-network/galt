@@ -2,31 +2,18 @@
   (:require
    [clojure.string :as str]
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
-   [galt.core.adapters.sse-helpers :refer [with-sse]] ; List-groups deps
    [galt.core.adapters.url-helpers :refer [add-query-params]]
-   [galt.core.infrastructure.web.helpers :refer [get-signals safe-parse-uuid]]
+   [galt.core.infrastructure.web.helpers :refer [safe-parse-uuid]]
+   [galt.core.views.maps :as maps]
    [galt.groups.adapters.presentation :as group-presentation]
    [galt.groups.adapters.presentation.group-form :as presentation.group-form]
    [galt.groups.adapters.presentation.group-view :as presentation.group-view]
-   [galt.groups.adapters.presentation.list-groups :as presentation.list-groups]
    [galt.groups.domain.entities.group :as group]
    [galt.groups.domain.entities.group-membership :as group-membership]
    [galt.groups.domain.group-repository :as gr]
-   [galt.locations.adapters.picker :as location-picker]
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.domain.resolve-location :as resolve-location]
-   [ring.util.http-status :as http-status]
-   [starfederation.datastar.clojure.api :as d*]))
-
-(defn scittle-tag
-  [file-name]
-  [:script {:type "application/x-scittle" :src (str "/assets/scittle/" file-name)}])
-
-(def head-tags-for-maps
-  [[:link {:rel "stylesheet"
-           :href "https://unpkg.com/leaflet@2.0.0-alpha.1/dist/leaflet.css"}]
-   [:script {:src "https://unpkg.com/leaflet@2.0.0-alpha.1/dist/leaflet-global.js"}]
-   (scittle-tag "geocoding-map.cljs")])
+   [ring.util.http-status :as http-status]))
 
 (defn- sorted-countries
   [location-repo]
@@ -145,7 +132,7 @@
    :body (-> {:page-title (:page-title model)
               :document-title (str (:page-title model) " — GALT")
               :content (presentation.group-form/present model)
-              :head-tags (location-picker/head-tags)}
+              :head-tags (maps/leaflet-head-tags)}
              layout
              render)})
 
@@ -303,48 +290,6 @@
       {:status http-status/see-other
        :headers {"Location" ((:link-for-route deps) :groups/by-id {:id group-id})}}
       (group-action-error-page deps errors))))
-
-(defn add-group-links
-  [deps group]
-  (assoc group :group-link ((:link-for-route deps) :groups/by-id {:id (:id group)})))
-
-(defn- group-rows
-  [deps result]
-  (->> (:groups result)
-       (map (partial add-group-links deps) ,,,)
-       (map (fn [g] (assoc g :location (get-in result [:locations (:id g)]))) ,,,)
-       (map #(update % :avatar (:asset-url deps)) ,,,)))
-
-(defn list-groups
-  [{:keys [render list-groups-use-case layout] :as deps} req]
-  (if (d*/datastar-request? req)
-    (with-sse req
-      (fn [send!]
-        (let [signals (get-signals req)
-              patch-mode (get-in req [:params :patch-mode])
-              limit (if (= patch-mode "inner") 5 (get signals :limit 5))
-              offset (if (= patch-mode "inner") 0 (get signals :offset 0))
-              next-offset (+ limit offset)
-              query-str (get signals :query "")
-              command {:limit limit :offset offset :query query-str}
-              [_status result] (list-groups-use-case command)
-              model (group-rows deps result)]
-          (send! :html (map presentation.list-groups/group-row model) {:selector "#group-rows"
-                                                                       :patch-mode patch-mode})
-          (send! :signals {:offset next-offset :limit limit}))))
-    (let [limit 5
-          offset 0
-          [_status result] (list-groups-use-case {:query "" :limit limit :offset offset})
-          model {:new-group-href ((:link-for-route deps) :groups/new)
-                 :groups (group-rows deps result)
-                 :location (:locations result)
-                 :initial-signals "{offset: 5, limit: 5}"
-                 :offset offset
-                 :limit limit
-                 }]
-      {:status http-status/ok
-       :body (-> model presentation.list-groups/present layout render)})))
-
 (def ^:private default-event-picture
   "/assets/images/default-event-picture.png")
 
@@ -495,7 +440,7 @@
                     :document-title (str name " — GALT")
                     :content (presentation.group-view/present model)
                     :head-tags (when (has-map? (:location result))
-                                 (location-picker/head-tags))}
+                                 (maps/leaflet-head-tags))}
                    layout
                    render)})
       (group-not-found deps))))

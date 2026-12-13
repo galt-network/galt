@@ -9,13 +9,11 @@
             [galt.connect.external.routes :as connect-routes]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as sut]
-            [galt.design.routes :as design-routes]
             [galt.events.domain.event-repository :as er]
             [galt.events.external.routes :as event-routes]
             [galt.groups.external.routes :as group-routes]
             [galt.learn.domain.lesson-repository :as lesson-repo]
             [galt.learn.domain.use-cases.recent-published-lessons :as recent-lessons]
-            [galt.locations.domain.location-repository :as lr]
             [galt.posts.domain.post-repository :as pr]
             [galt.posts.external.routes :as post-routes]
             [galt.users.domain.user-repository :as ur]
@@ -82,7 +80,6 @@
 (defn- link-for-route
   [route & [params]]
   (case route
-    :users "/users"
     :groups/new "/groups/new"
     :posts/new "/posts/new"
     :events/new "/events/new"
@@ -119,8 +116,6 @@
                    (count-going [_ _] 0)
                    (list-events [_ _] []))
      :clock (constantly fixed-now)
-     :search-users-use-case (fn [_] [:ok {:users [] :groups {} :locations {}}])
-     :list-groups-use-case (fn [_] [:ok {:groups [] :locations {}}])
      :list-events-use-case (fn [_] [:ok []])
      :link-for-route link-for-route}))
 
@@ -157,7 +152,7 @@
     (is (str/includes? body "href=\"/about\""))
     (is (str/includes? body "Who is behind it"))
     (is (str/includes? body "Get in touch"))
-    (is (not (str/includes? body "/assets/js/galt-maps.js")))))
+    (is (not (str/includes? body "/assets/js/galt-globe.js")))))
 
 (deftest about-page-marks-about-active
   (let [active (re-seq #"(?s)<a [^>]*aria-current=\"page\"[^>]*>" (:body (page "/about" nil)))]
@@ -184,7 +179,8 @@
     (is (str/includes? body "id=\"connect-search\""))
     (is (str/includes? body "id=\"connect-count\""))
     (is (str/includes? body "/assets/css/tailwind.css"))
-    (is (str/includes? body "/assets/js/galt-maps.js"))
+    (is (str/includes? body "/assets/js/galt-globe.js"))
+    (is (str/includes? body "/assets/js/connect-globe.js"))
     (is (str/includes? body "/assets/js/galt-globe-cluster.js"))
     (is (str/includes? body "id=\"connect-globe-view\""))
     (is (not (str/includes? body "bulma.min.css")))
@@ -212,8 +208,8 @@
     (is (str/includes? body "Escape"))
     (is (str/includes? body "data-on:click__outside"))))
 
-(deftest the-four-old-pages-still-answer
-  (doseq [path ["/users" "/groups" "/posts" "/events"]]
+(deftest the-legacy-pages-still-answer
+  (doseq [path ["/posts" "/events"]]
     (let [{:keys [status body]} (shell-page path nil)]
       (is (= 200 status) path)
       (is (str/includes? body "aria-label=\"Mobile Navigation\"") path))))
@@ -308,10 +304,11 @@
     (is (str/includes? body "Liberty Signals"))
     (is (str/includes? body "Interactive 3D Atlas"))
     (is (str/includes? body "Self-governed local circles"))
-    (is (str/includes? body "/assets/js/galt-maps.js"))
-    (is (str/includes? body "window.GaltMaps.initGlobe(el)"))
-    (is (str/includes? body "window.GaltMaps.setPoints($mapPoints)"))
-    (is (str/includes? body "window.GaltMaps.setArcs($mapArcs)"))
+    (is (str/includes? body "/assets/js/galt-globe.js"))
+    (is (str/includes? body "/assets/js/landing-maps.js"))
+    (is (str/includes? body "window.GaltLandingMaps.initGlobe(el)"))
+    (is (str/includes? body "window.GaltLandingMaps.setPoints($mapPoints)"))
+    (is (str/includes? body "window.GaltLandingMaps.setArcs($mapArcs)"))
     (is (not (str/includes? body "bulma")))
     (is (not (str/includes? body "Find your people")))
     (is (not (str/includes? body "og:")))
@@ -718,37 +715,29 @@
     (is (= "image/png" (get-in response [:headers "Content-Type"])))
     (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))))
 
-(deftest maps-helper-pins-globe-gl-and-can-fall-back
+(deftest globe-core-falls-back-and-lets-the-page-pin-globe-gl
   (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
-        response (handler (mock/request :get "/assets/js/galt-maps.js"))
-        body (slurp (:body response))]
-    (is (= 200 (:status response)))
-    (is (= "public, max-age=86400" (get-in response [:headers "Cache-Control"])))
-    (is (str/includes? body "https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js"))
-    (is (str/includes? body "sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT"))
-    (is (str/includes? body "crossOrigin = \"anonymous\""))
-    (is (str/includes? body "window.addEventListener(\"load\""))
-    (is (str/includes? body "window.GaltMaps"))
-    (is (str/includes? body "initGlobe"))
-    (is (str/includes? body "GaltMaps.initFlat(element)"))
-    (is (str/includes? body "GaltMaps.place(point)"))
-    (is (str/includes? body "GaltMaps.remove(id)"))
-    (is (str/includes? body "GaltMaps.project(lat, lng)"))
-    (is (str/includes? body "place: place"))
-    (is (str/includes? body "remove: remove"))
-    (is (str/includes? body "project: project"))
-    (is (str/includes? body "setPoints"))
-    (is (str/includes? body "setArcs"))
-    (is (str/includes? body "controls.enableZoom = false"))
-    (is (str/includes? body "(prefers-reduced-motion: reduce)"))
-    (is (str/includes? body "Interactive 3D Atlas"))))
-
-(deftest design-landing-preview-is-gone-and-group-previews-remain
-  (let [deps (assoc (shell-deps nil)
-                    :location-repo (reify lr/LocationRepository
-                                     (all-countries [_] [])))
-        router (sut/merge-routers (sut/router deps)
-                                  (design-routes/router deps))]
-    (is (nil? (reitit.core/match-by-path router "/design/landing")))
-    (is (some? (reitit.core/match-by-path router "/design/edit-group")))
-    (is (some? (reitit.core/match-by-path router "/design/show-group")))))
+        core-response (handler (mock/request :get "/assets/js/galt-globe.js"))
+        landing-response (handler (mock/request :get "/assets/js/landing-maps.js"))
+        core (slurp (:body core-response))
+        landing (slurp (:body landing-response))]
+    (is (= 200 (:status core-response)))
+    (is (= "public, max-age=86400" (get-in core-response [:headers "Cache-Control"])))
+    (is (str/includes? core "crossOrigin = \"anonymous\""))
+    (is (str/includes? core "window.addEventListener(\"load\""))
+    (is (str/includes? core "data-globe-url"))
+    (is (str/includes? core "data-globe-integrity"))
+    (is (str/includes? core "data-globe-option"))
+    (is (str/includes? core "(prefers-reduced-motion: reduce)"))
+    (is (str/includes? core "root.GaltGlobe"))
+    (is (not (str/includes? core "cdn.jsdelivr.net")))
+    (is (= 200 (:status landing-response)))
+    (is (str/includes? landing "window.GaltLandingMaps"))
+    (is (str/includes? landing "enableZoom: false"))
+    (is (str/includes? landing "place: place"))
+    (is (str/includes? landing "remove: remove"))
+    (is (str/includes? landing "project: project"))
+    (is (str/includes? landing "setPoints"))
+    (is (str/includes? landing "setArcs"))
+    (is (str/includes? landing "pointsTransitionDuration(0)"))
+    (is (not (str/includes? landing "GaltMaps")))))

@@ -398,7 +398,7 @@
     (is (str/includes? body "59.4370, 24.7536"))
     (is (not (str/includes? body "Your location is shown with your name")))))
 
-(deftest event-edit-loads-leaflet-1-9-4-and-the-shared-map-script
+(deftest event-edit-loads-leaflet-2-and-the-shared-map-module
   (let [captured (atom nil)
         existing (assoc future-event :location-id 10)
         repo (stub-event-repo (atom nil) :existing existing)
@@ -415,11 +415,11 @@
     (handlers/edit-event deps {:path-params {:id (str event-id)}
                                :session {:user-id user-id}})
     (let [tags (web-helpers/render-html (into [:div] (:head-tags @captured)))]
-      (is (str/includes? tags "leaflet@1.9.4/dist/leaflet.css"))
-      (is (str/includes? tags "leaflet@1.9.4/dist/leaflet.js"))
+      (is (str/includes? tags "leaflet@2.0.0-beta.6/dist/leaflet.css"))
+      (is (str/includes? tags "<script type=\"importmap\">"))
+      (is (str/includes? tags "leaflet@2.0.0-beta.6/dist/leaflet.js"))
       (is (str/includes? tags "/assets/js/location-map.js"))
-      (is (not (str/includes? tags "scittle")))
-      (is (not (str/includes? tags "leaflet@2"))))))
+      (is (not (str/includes? tags "scittle"))))))
 
 (deftest event-edit-keeps-the-location-section-hidden-for-online-events
   (let [existing online-event
