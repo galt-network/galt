@@ -48,6 +48,7 @@
   var points = [];
   var groups = [];
   var arcs = [];
+  var autoRotate = true;
   var initialViewApplied = false;
   var handle = null;
 
@@ -358,6 +359,7 @@
     if (!element) return handle ? handle.getGlobe() : null;
     var mounted = Globe.mount(element, {
       defaultHeight: 320,
+      autoRotate: autoRotate,
       autoRotateSpeed: 0.18,
       enableZoom: true,
       minAltitude: 0.6,
@@ -365,6 +367,8 @@
       pointOfView: { lat: 20, lng: 0, altitude: 1.8 },
       onReady: function (globe) {
         globe
+          .globeImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg")
+          .bumpImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png")
           .showAtmosphere(true)
           .atmosphereAltitude(0.12)
           .showGraticules(false)
@@ -376,6 +380,7 @@
           .arcStartLng("startLng")
           .arcEndLat("endLat")
           .arcEndLng("endLng")
+          .arcColor(arcColorFor)
           .arcAltitude("altitude")
           .arcStroke("stroke")
           .arcDashLength("dashLength")
@@ -410,8 +415,9 @@
   }
 
   function setAutoRotate(enabled) {
+    autoRotate = Boolean(enabled);
     if (handle && typeof handle.setAutoRotate === "function") {
-      handle.setAutoRotate(Boolean(enabled));
+      handle.setAutoRotate(autoRotate);
     }
   }
 

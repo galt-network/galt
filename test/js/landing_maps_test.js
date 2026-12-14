@@ -16,6 +16,8 @@ function loadLandingMaps(opts) {
   var autoRotateCalls = [];
 
   var fakeGlobe = {
+    globeImageUrl: function (v) { recorded.globeImageUrl = v; return fakeGlobe; },
+    bumpImageUrl: function (v) { recorded.bumpImageUrl = v; return fakeGlobe; },
     showAtmosphere: function () { return fakeGlobe; },
     atmosphereAltitude: function () { return fakeGlobe; },
     showGraticules: function () { return fakeGlobe; },
@@ -75,7 +77,7 @@ function loadLandingMaps(opts) {
       mount: function (_el, mountOpts) {
         mountOptions = mountOpts;
         mountOpts.onReady(fakeGlobe);
-        mountOpts.onTheme(fakeGlobe);
+        if (opts.triggerTheme) mountOpts.onTheme(fakeGlobe);
         return {
           getGlobe: function () { return fakeGlobe; },
           setAutoRotate: function (v) { autoRotateCalls.push(v); }
@@ -120,6 +122,8 @@ test("landing-maps normalizes per-arc config and binds globe accessors", functio
     }
   ]);
 
+  assert.equal(env.recorded.globeImageUrl, "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg");
+  assert.equal(env.recorded.bumpImageUrl, "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png");
   assert.equal(env.recorded.arcAltitude, "altitude");
   assert.equal(env.recorded.arcStroke, "stroke");
   assert.equal(env.recorded.arcDashLength, "dashLength");
