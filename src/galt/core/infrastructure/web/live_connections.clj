@@ -24,6 +24,9 @@
   (online?
     [registry user-id]
     "True when the User has at least one open live connection.")
+  (online-connected-at
+    [registry]
+    "Returns a map of {user-id latest-connected-at-ms} for all signed-in online Users.")
   (send-to-user!
     [registry user-id event]
     "Writes `event` to every open connection of one signed-in User.")
@@ -72,7 +75,9 @@
   LiveConnections
   (connect! [this connection]
     (let [id (str (UUID/randomUUID))
-          connection (assoc connection :id id)]
+          connection (assoc connection
+                            :id id
+                            :connected-at (System/currentTimeMillis))]
       (swap! state
              (fn [{:keys [by-id by-user] :as current}]
                (assoc current
@@ -89,6 +94,15 @@
   (online? [_ user-id]
     (and (some? user-id)
          (boolean (seq (get-in @state [:by-user user-id])))))
+  (online-connected-at [_]
+    (let [{:keys [by-id by-user]} @state]
+      (reduce-kv (fn [acc user-id conn-ids]
+                   (if (and (some? user-id) (seq conn-ids))
+                     (assoc acc user-id (transduce (keep #(get-in by-id [% :connected-at]))
+                                                   max 0 conn-ids))
+                     acc))
+                 {}
+                 by-user)))
   (send-to-user! [this user-id event]
     (when (some? user-id)
       (doseq [connection-id (get-in @state [:by-user user-id])]

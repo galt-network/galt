@@ -246,11 +246,14 @@
     controls.autoRotate = wantsAutoRotate(instance);
     if (opts.autoRotateSpeed != null) controls.autoRotateSpeed = opts.autoRotateSpeed;
     if (opts.enableZoom != null) controls.enableZoom = opts.enableZoom;
-    if (opts.minAltitude != null && "minAltitude" in controls) {
-      controls.minAltitude = opts.minAltitude;
+    var radius = typeof globe.getGlobeRadius === "function" ? globe.getGlobeRadius() : 100;
+    if (opts.minAltitude != null) {
+      if ("minAltitude" in controls) controls.minAltitude = opts.minAltitude;
+      else if ("minDistance" in controls) controls.minDistance = radius * (1 + opts.minAltitude);
     }
-    if (opts.maxAltitude != null && "maxAltitude" in controls) {
-      controls.maxAltitude = opts.maxAltitude;
+    if (opts.maxAltitude != null) {
+      if ("maxAltitude" in controls) controls.maxAltitude = opts.maxAltitude;
+      else if ("maxDistance" in controls) controls.maxDistance = radius * (1 + opts.maxAltitude);
     }
     if (opts.pointOfView) globe.pointOfView(opts.pointOfView);
 
@@ -365,6 +368,12 @@
       setTheme: function () {
         if (instance.globe && typeof instance.opts.onTheme === "function") {
           instance.opts.onTheme(instance.globe, theme(), themeName());
+        }
+      },
+      setAutoRotate: function (enabled) {
+        instance.opts.autoRotate = Boolean(enabled);
+        if (instance.globe) {
+          instance.globe.controls().autoRotate = wantsAutoRotate(instance);
         }
       },
       destroy: function () {

@@ -24,6 +24,21 @@
          (filter #(true? (get signals %)))
          set)))
 
+(defn- types-from-query
+  [raw]
+  (when raw
+    (let [parts (if (sequential? raw)
+                  (mapcat #(str/split (str %) #",") raw)
+                  (str/split (str raw) #","))
+          parsed (->> parts
+                      (map str/trim)
+                      (filter #{"user" "group" "event"})
+                      (map keyword)
+                      set)]
+      (when (seq parsed) parsed))))
+
+(def ^:private valid-sorts #{:relevance :time :location :popularity})
+
 (defn- command-from
   [req]
   (let [qp (:query-params req)
@@ -34,16 +49,23 @@
         offset (if (= "inner" patch-mode)
                  0
                  (or (some-> (or (get qp "offset") (get params :offset) (:offset signals)) str parse-long) 0))
-        types (types-from-signals signals)
-        event-format (some-> (or (:event-format signals) (:eventFormat signals) (:format signals))
+        types (or (types-from-signals signals)
+                  (types-from-query (or (get qp "types") (get params :types))))
+        event-format (some-> (or (:event-format signals) (:eventFormat signals) (:format signals)
+                                 (get qp "format") (get qp "event-format")
+                                 (get params :format) (get params :event-format))
+                             str
                              keyword)
         event-format (when (contains? #{:live :online} event-format) event-format)
-        location-label (or (:location-label signals) (:locationLabel signals) (:location signals))
-        location-label (when-not (str/blank? location-label) location-label)]
+        location-label (or (:location-label signals) (:locationLabel signals) (:location signals)
+                           (get qp "location") (get qp "location-label")
+                           (get params :location) (get params :location-label))
+        location-label (when-not (str/blank? location-label) location-label)
+        sort-val (some-> (or (:sort signals) (get qp "sort") (get params :sort)) str keyword)]
     (cond-> {:query (or (get qp "query") (get params :query) (:query signals) "")
              :limit limit
              :offset offset
-             :sort (keyword (or (:sort signals) "relevance"))}
+             :sort (if (contains? valid-sorts sort-val) sort-val :relevance)}
       types (assoc :types types)
       event-format (assoc :event-format event-format)
       location-label (assoc :location-label location-label))))
@@ -110,7 +132,11 @@
                               (update :hits #(mapv (partial with-links deps) %))
                               (update-in [:globe :hits] #(mapv (partial with-links deps) %)))
         labels (when-not (datastar-request? req)
-                 (:labels (second (search/location-labels deps))))]
+                 (:labels (second (search/location-labels deps))))
+        view-mode (if (= "map" (or (get-in req [:query-params "view"])
+                                   (get-in req [:params :view])))
+                    "globe"
+                    "list")]
     (if (datastar-request? req)
       (with-sse req
         (fn [send!]
@@ -125,9 +151,10 @@
                                    :event-format (:event-format command)
                                    :location-label (:location-label command)
                                    :sort (:sort command)
+                                   :view-mode view-mode
                                    :labels labels
                                    :limit (:limit command)
                                    :next-offset (+ (:offset command) (:limit command))))
-                   :head-tags head-tags}
-              layout
-              render)})))
+                  :head-tags head-tags}
+                 layout
+                 render)})))

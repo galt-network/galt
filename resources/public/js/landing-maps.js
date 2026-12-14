@@ -44,10 +44,11 @@
   var MARKER_LAYER_CLASSES = "pointer-events-none absolute inset-0";
   var CITY_DOT_BASE_PX = 12;
   var CITY_DOT_MAX_PX = 28;
-  var GLOBE_CITY_RADIUS_MAX = 2.4;
 
   var points = [];
+  var groups = [];
   var arcs = [];
+  var autoRotate = true;
   var initialViewApplied = false;
   var handle = null;
 
@@ -61,10 +62,6 @@
   function cityDotSize(count) {
     var users = Math.max(1, number(count) || 1);
     return Math.min(CITY_DOT_MAX_PX, Math.round(CITY_DOT_BASE_PX * Math.sqrt(users)));
-  }
-
-  function cityPointRadius(count) {
-    return Math.min(GLOBE_CITY_RADIUS_MAX, Math.sqrt(Math.max(1, number(count) || 1)));
   }
 
   function normalizePoints(points) {
@@ -100,7 +97,25 @@
       var endLat = number(arc["end-lat"] != null ? arc["end-lat"] : arc.endLat);
       var endLng = number(arc["end-lng"] != null ? arc["end-lng"] : arc.endLng);
       if (startLat === null || startLng === null || endLat === null || endLng === null) return result;
-      result.push({ startLat: startLat, startLng: startLng, endLat: endLat, endLng: endLng });
+      var animateMs = number(arc["animate-ms"] != null ? arc["animate-ms"] : arc.animateMs);
+      var dashLength = number(arc["dash-length"] != null ? arc["dash-length"] : arc.dashLength);
+      var dashGap = number(arc["dash-gap"] != null ? arc["dash-gap"] : arc.dashGap);
+      var initialGap = number(arc["initial-gap"] != null ? arc["initial-gap"] : arc.initialGap);
+      var altitude = number(arc.altitude);
+      var stroke = number(arc.stroke);
+      result.push({
+        startLat: startLat,
+        startLng: startLng,
+        endLat: endLat,
+        endLng: endLng,
+        color: arc.color && (arc.color.dark || arc.color.light) ? arc.color : null,
+        animateMs: animateMs !== null ? animateMs : 4000,
+        dashLength: dashLength !== null ? dashLength : 0.35,
+        dashGap: dashGap !== null ? dashGap : 0.15,
+        initialGap: initialGap !== null ? initialGap : 0,
+        altitude: altitude !== null ? altitude : 0.2,
+        stroke: stroke !== null ? stroke : 0.5
+      });
       return result;
     }, []);
   }
@@ -219,6 +234,7 @@
     if (!flatState.ready || !flatState.layer) return;
     var present = Object.create(null);
     points.forEach(function (point) {
+      if (point.kind === "event") return;
       present[point.id] = true;
       place(point);
     });
@@ -240,30 +256,85 @@
     return flatState;
   }
 
-  function landingTooltip(point) {
-    var colours = theme();
-    return '<div style="padding:4px 8px;background:' + colours.tooltipBg +
-      ";border:1px solid " + colours.tooltipBorder +
-      ";border-radius:6px;font-family:monospace;font-size:12px;color:" +
-      colours.tooltipText + '">' + escapeHtml(point.label) + "</div>";
+  var GLOBE_MARKER_COLORS = {
+    dark: { city: "#38bdf8", event: "#f5c242", group: "#2dd4bf" },
+    light: { city: "#0284c7", event: "#d97706", group: "#0d9488" }
+  };
+
+  function isLightMode() {
+    return document.documentElement.classList.contains("light");
+  }
+
+  function markerSvg(kind, color) {
+    var sizeClass = kind === "event" || kind === "group" ? "w-4 h-4" : "w-3.5 h-3.5";
+    var body = kind === "event"
+      ? '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>' +
+        '<line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>' +
+        '<circle cx="12" cy="15" r="1.5" fill="' + color + '"/>'
+      : kind === "group"
+        ? '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>' +
+          '<circle cx="9" cy="7" r="3"/>' +
+          '<path d="M22 21v-2a4 4 0 0 0-3-3.87"/>' +
+          '<path d="M16 3.13a3 3 0 0 1 0 5.75"/>'
+        : '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>' +
+          '<circle cx="12" cy="7" r="4"/>';
+    return '<svg viewBox="0 0 24 24" class="' + sizeClass + '" fill="none" stroke="' + color +
+      '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      body + '</svg>';
+  }
+
+  function createGlobeMarkerElement(item) {
+    var mode = isLightMode() ? "light" : "dark";
+    var color = GLOBE_MARKER_COLORS[mode][item.kind] || GLOBE_MARKER_COLORS[mode].city;
+    var el = document.createElement("div");
+    el.setAttribute("data-kind", item.kind);
+    el.setAttribute("aria-hidden", "true");
+    el.className = "pointer-events-none select-none flex items-center justify-center";
+    el.style.transform = "translate(-50%, -50%)";
+    el.style.filter = "drop-shadow(0 0 4px " + color + ")";
+    el.innerHTML = markerSvg(item.kind, color);
+    return el;
+  }
+
+  function normalizeGroups(next) {
+    if (!Array.isArray(next)) return [];
+    return next.reduce(function (result, group) {
+      if (!group) return result;
+      var lat = number(group.lat);
+      var lng = number(group.lng);
+      if (lat === null || lng === null) return result;
+      result.push({
+        id: group.id == null ? "group-" + lat + ":" + lng : String(group.id),
+        kind: "group",
+        lat: lat,
+        lng: lng,
+        memberCount: number(group.memberCount)
+      });
+      return result;
+    }, []);
+  }
+
+  function arcColorFor(arc) {
+    var mode = isLightMode() ? "light" : "dark";
+    if (arc && arc.color && arc.color[mode]) return arc.color[mode];
+    return [theme().event, theme().user];
+  }
+
+  function globeMarkers() {
+    return points.concat(groups);
   }
 
   function applyLandingTheme(globe) {
-    globe.pointColor(function () {
-      return theme().event;
-    });
-    globe.arcColor(function () {
-      return [theme().event, theme().user];
-    });
-    globe.pointLabel(landingTooltip);
-    globe.pointsData(points);
+    globe.arcColor(arcColorFor);
+    globe.htmlElementsData([]);
+    globe.htmlElementsData(globeMarkers());
     globe.arcsData(arcs);
   }
 
-  function applyPoints() {
+  function applyGlobeMarkers() {
     var globe = handle && handle.getGlobe();
     if (globe) {
-      globe.pointsData(points);
+      globe.htmlElementsData(globeMarkers());
       if (!initialViewApplied && points.length) {
         globe.pointOfView(
           { lat: points[0].lat, lng: points[0].lng, altitude: 1.8 },
@@ -272,6 +343,10 @@
         initialViewApplied = true;
       }
     }
+  }
+
+  function applyPoints() {
+    applyGlobeMarkers();
     applyFlatPoints();
   }
 
@@ -285,33 +360,35 @@
     if (!element) return handle ? handle.getGlobe() : null;
     var mounted = Globe.mount(element, {
       defaultHeight: 320,
+      autoRotate: autoRotate,
       autoRotateSpeed: 0.18,
-      enableZoom: false,
+      enableZoom: true,
+      minAltitude: 0.6,
+      maxAltitude: 1.8,
       pointOfView: { lat: 20, lng: 0, altitude: 1.8 },
       onReady: function (globe) {
         globe
+          .globeImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg")
+          .bumpImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png")
           .showAtmosphere(true)
           .atmosphereAltitude(0.12)
           .showGraticules(false)
-          .pointLat("lat")
-          .pointLng("lng")
-          .pointAltitude(function (point) {
-            return point.kind === "event" ? 0.07 : 0.05;
-          })
-          .pointRadius(function (point) {
-            return point.kind === "event" ? 0.75 : cityPointRadius(point.count);
-          })
+          .htmlLat("lat")
+          .htmlLng("lng")
+          .htmlAltitude(0.01)
+          .htmlElement(createGlobeMarkerElement)
           .arcStartLat("startLat")
           .arcStartLng("startLng")
           .arcEndLat("endLat")
           .arcEndLng("endLng")
-          .arcAltitude(0.2)
-          .arcStroke(0.5)
-          .arcDashLength(0.35)
-          .arcDashGap(0.15)
-          .arcDashAnimateTime(4000)
-          .pointsTransitionDuration(0);
-        applyPoints();
+          .arcColor(arcColorFor)
+          .arcAltitude("altitude")
+          .arcStroke("stroke")
+          .arcDashLength("dashLength")
+          .arcDashGap("dashGap")
+          .arcDashInitialGap("initialGap")
+          .arcDashAnimateTime("animateMs");
+        applyGlobeMarkers();
         applyArcs();
       },
       onTheme: applyLandingTheme
@@ -328,9 +405,21 @@
     applyPoints();
   }
 
+  function setGroups(next) {
+    groups = normalizeGroups(next);
+    applyGlobeMarkers();
+  }
+
   function setArcs(next) {
     arcs = normalizeArcs(next);
     applyArcs();
+  }
+
+  function setAutoRotate(enabled) {
+    autoRotate = Boolean(enabled);
+    if (handle && typeof handle.setAutoRotate === "function") {
+      handle.setAutoRotate(autoRotate);
+    }
   }
 
   window.GaltLandingMaps = {
@@ -340,6 +429,8 @@
     remove: remove,
     project: project,
     setPoints: setPoints,
-    setArcs: setArcs
+    setGroups: setGroups,
+    setArcs: setArcs,
+    setAutoRotate: setAutoRotate
   };
 })();

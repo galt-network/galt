@@ -58,7 +58,10 @@
   (partial map-points/map-points-use-case
            {:map-points-repo (reify map-points-repo/MapPointsRepository
                                (user-locations [_] user-rows)
-                               (events-around [_ _] event-rows))
+                               (events-around [_ _] event-rows)
+                               (accepted-user-connections [_] [])
+                               (event-rsvps [_ _] [])
+                               (group-locations [_] []))
             :clock (constantly fixed-now)}))
 
 (def ^:private deps
@@ -300,13 +303,14 @@
     (is (str/includes? body "Browse Lessons"))
     (is (str/includes? body "Not a social feed • Keep Signal, Telegram, or Nostr • Founding phase"))
     (is (str/includes? body "GALT map"))
-    (is (str/includes? body "Liberty Signals"))
+    (is (str/includes? body "landing-globe-rotate-toggle"))
     (is (str/includes? body "Interactive 3D Atlas"))
     (is (str/includes? body "Self-governed local circles"))
     (is (str/includes? body "/assets/js/galt-globe.js"))
     (is (str/includes? body "/assets/js/landing-maps.js"))
     (is (str/includes? body "window.GaltLandingMaps.initGlobe(el)"))
     (is (str/includes? body "window.GaltLandingMaps.setPoints($mapPoints)"))
+    (is (str/includes? body "window.GaltLandingMaps.setGroups($mapGroups)"))
     (is (str/includes? body "window.GaltLandingMaps.setArcs($mapArcs)"))
     (is (not (str/includes? body "bulma")))
     (is (not (str/includes? body "Find your people")))
@@ -328,18 +332,18 @@
     (is (= 200 status))
     (is (= [{:id "city-1" :kind "city" :lat 58.38 :lng 26.72 :label "Tartu"
              :count 3
-             :href "/connect?query=Tartu"}
+             :href "/connect?location=Tartu"}
             {:id "city-2" :kind "city" :lat 59.44 :lng 24.75 :label "Tallinn"
              :count 1
-             :href "/connect?query=Tallinn"}
+             :href "/connect?location=Tallinn"}
             {:id "country-EE" :kind "city" :lat 58.6 :lng 25.0 :label "Estonia"
              :count 2
-             :href "/connect?query=Estonia"}
+             :href "/connect?location=Estonia"}
             {:id (str "event-" event-id) :kind "event"
              :lat 58.37 :lng 26.73 :label "Tartu Salon"
              :href (str "/events/" event-id)}]
            (:mapPoints page-signals)))
-    (is (= [{:start-lat 58.38 :start-lng 26.72 :end-lat 59.44 :end-lng 24.75}]
+    (is (= []
            (:mapArcs page-signals)))
     (is (every? (fn [point]
                   (= (if (= "city" (:kind point))
@@ -732,11 +736,13 @@
     (is (not (str/includes? core "cdn.jsdelivr.net")))
     (is (= 200 (:status landing-response)))
     (is (str/includes? landing "window.GaltLandingMaps"))
-    (is (str/includes? landing "enableZoom: false"))
+    (is (str/includes? landing "enableZoom: true"))
     (is (str/includes? landing "place: place"))
     (is (str/includes? landing "remove: remove"))
     (is (str/includes? landing "project: project"))
     (is (str/includes? landing "setPoints"))
+    (is (str/includes? landing "setGroups"))
     (is (str/includes? landing "setArcs"))
-    (is (str/includes? landing "pointsTransitionDuration(0)"))
+    (is (str/includes? landing "setAutoRotate"))
+    (is (str/includes? landing "htmlElementsData"))
     (is (not (str/includes? landing "GaltMaps")))))
