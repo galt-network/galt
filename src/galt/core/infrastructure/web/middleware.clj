@@ -2,6 +2,7 @@
   (:require
     [starfederation.datastar.clojure.api :as d*]
     [galt.core.adapters.sse-helpers :refer [with-sse]]
+    [galt.shared.translation :as translation]
     [taoensso.telemere :as tel]
     [reitit.core]
     [clojure.string :as str]
@@ -40,6 +41,20 @@
           (if (d*/datastar-request? request)
             (with-sse request (fn [send!] (send! :to-url login-url)))
             {:status 302 :headers {"Location" login-url}}))))))
+
+(defn wrap-locale
+  "Resolves the active locale per request: users.locale -> galt-locale cookie -> Accept-Language -> :en."
+  [handler {:keys [find-user-by-id]}]
+  (fn [request]
+    (let [user-id (get-in request [:session :user-id])
+          user-locale (when (and user-id find-user-by-id)
+                        (:locale (find-user-by-id user-id)))
+          cookie-locale (get-in request [:cookies translation/locale-cookie-name :value])
+          accept-language (get-in request [:headers "accept-language"])
+          locale (translation/resolve-locale {:user-locale user-locale
+                                              :cookie-locale cookie-locale
+                                              :accept-language accept-language})]
+      (handler (assoc request :locale locale)))))
 
 (defn wrap-sliding-session-cookie
   "Sends the session cookie again, with a fresh Max-Age, on every request that

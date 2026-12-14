@@ -1,5 +1,6 @@
 (ns galt.auth.adapters.presentation.nostr-login
-  (:require [galt.core.views.new-layout :as layout]))
+  (:require [galt.core.views.new-layout :as layout]
+            [galt.shared.translation :as translation]))
 
 (def ^:private page-classes
   ["flex" "flex-col" "items-center" "justify-center" "gap-6"
@@ -34,7 +35,7 @@
    "backdrop:bg-canvas-base/80"])
 
 (defn- title-block
-  [{:keys [link-mode?]}]
+  [t {:keys [link-mode?]}]
   [:div {:class ["flex" "flex-col" "gap-2"]}
    [:div {:class ["inline-flex" "self-start" "items-center" "gap-2" "px-3" "py-1"
                   "rounded-full" "bg-primary-container" "border" "border-border-gold/50"
@@ -42,52 +43,58 @@
     (layout/icon ["text-base"] "key")
     [:span {:class ["font-label" "text-label-sm" "uppercase"]} "NIP-07 · NIP-46"]]
    [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
-    (if link-mode? "Link Nostr" "Login with Nostr")]
+    (if link-mode? (t :auth/link-nostr) (t :auth/login-nostr))]
    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
     (if link-mode?
-      "Link the Nostr key you want to use for this account."
-      "Sign in using a browser extension or connect a remote bunker signer.")]])
+      (t :auth/link-nostr-desc)
+      (t :auth/nostr-login-desc))]])
 
 (defn- extension-card
-  []
-  [:div {:id "extension-card"
-         :class ["p-5" "rounded-xl" "bg-surface-container" "border" "border-border-gold/40"
-                 "flex" "flex-col" "gap-4"]}
-   [:div {:class ["flex" "items-center" "justify-between" "gap-3"]}
-    [:div {:class ["flex" "items-center" "gap-3" "min-w-0" "flex-1"]}
-     (layout/icon ["text-2xl" "text-primary-fixed" "shrink-0"] "extension")
-     [:div {:class ["flex" "flex-col" "min-w-0"]}
-      [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-       "Browser Extension"]
-      [:span {:id "ext-status-text"
-              :data-text "$state === 'no-ext' ? 'No extension detected' : 'window.nostr detected · Ready to sign'"
-              :class ["font-body" "text-body-sm" "text-on-surface-variant"]}
-       "window.nostr detected · Ready to sign"]]]
-    [:span {:id "ext-badge"
-            :data-text "$state === 'no-ext' ? 'Not detected' : 'Detected'"
-            :data-class "$state === 'no-ext' ? 'bg-surface-container-highest border-status-error/40 text-status-error' : 'bg-primary-container border-border-gold/40 text-primary-fixed'"
-            :class ["shrink-0" "px-2.5" "py-0.5" "rounded-full" "border"
-                    "font-label" "text-label-sm" "uppercase"]}
-     "Detected"]]
-   [:button {:id "ext-login-btn"
-             :type "button"
-             :data-attr:disabled "$state !== 'ready'"
-             :data-on:click "window.galtNostr.extensionLogin()"
-             :data-text "$state === 'signing' ? 'Waiting for signature…' : 'Continue with browser extension'"
-             :class primary-button-classes}
-    (layout/icon ["text-lg" "shrink-0"] "verified_user")]])
+  [t]
+  (let [no-ext (pr-str (t :auth/no-ext-detected))
+        ext-ready (pr-str (t :auth/ext-ready))
+        not-detected (pr-str (t :auth/not-detected))
+        detected (pr-str (t :auth/detected))
+        waiting (pr-str (t :auth/waiting-signature))
+        cont (pr-str (t :auth/continue-extension))]
+    [:div {:id "extension-card"
+           :class ["p-5" "rounded-xl" "bg-surface-container" "border" "border-border-gold/40"
+                   "flex" "flex-col" "gap-4"]}
+     [:div {:class ["flex" "items-center" "justify-between" "gap-3"]}
+      [:div {:class ["flex" "items-center" "gap-3" "min-w-0" "flex-1"]}
+       (layout/icon ["text-2xl" "text-primary-fixed" "shrink-0"] "extension")
+       [:div {:class ["flex" "flex-col" "min-w-0"]}
+        [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
+         (t :auth/browser-extension)]
+        [:span {:id "ext-status-text"
+                :data-text (str "$state === 'no-ext' ? " no-ext " : " ext-ready)
+                :class ["font-body" "text-body-sm" "text-on-surface-variant"]}
+         (t :auth/ext-ready)]]]
+      [:span {:id "ext-badge"
+              :data-text (str "$state === 'no-ext' ? " not-detected " : " detected)
+              :data-class "$state === 'no-ext' ? 'bg-surface-container-highest border-status-error/40 text-status-error' : 'bg-primary-container border-border-gold/40 text-primary-fixed'"
+              :class ["shrink-0" "px-2.5" "py-0.5" "rounded-full" "border"
+                      "font-label" "text-label-sm" "uppercase"]}
+       (t :auth/detected)]]
+     [:button {:id "ext-login-btn"
+               :type "button"
+               :data-attr:disabled "$state !== 'ready'"
+               :data-on:click "window.galtNostr.extensionLogin()"
+               :data-text (str "$state === 'signing' ? " waiting " : " cont)
+               :class primary-button-classes}
+      (layout/icon ["text-lg" "shrink-0"] "verified_user")]]))
 
 (defn- remote-signer-card
-  [{:keys [connect-qr-url]}]
+  [t {:keys [connect-qr-url]}]
   [:div {:class ["p-5" "rounded-xl" "bg-surface-container-lowest" "border"
                  "border-border-subtle" "flex" "flex-col" "gap-4"]}
    [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center"
                   "justify-between" "gap-3"]}
     [:div {:class ["min-w-0"]}
      [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-      "Remote signer (bunker)"]
+      (t :auth/remote-signer)]
      [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
-      "Works with Amber, nsec.app, or Nostr Connect"]]
+      (t :auth/remote-signer-desc)]]
     [:div {:class ["inline-flex" "shrink-0" "self-start" "p-1" "rounded-lg"
                    "bg-surface-container" "border" "border-border-subtle"]}
      [:button {:id "tab-uri-btn"
@@ -97,7 +104,7 @@
                :aria-pressed "true"
                :data-class "$tab === 'paste' ? 'bg-primary text-on-primary' : 'text-text-muted hover:text-text-primary'"
                :class tab-button-classes}
-      "Paste URI"]
+      (t :auth/paste-uri)]
      [:button {:id "tab-qr-btn"
                :type "button"
                :data-on:click "$tab = 'qr'; window.galtNostr.startQr()"
@@ -105,13 +112,13 @@
                :aria-pressed "false"
                :data-class "$tab === 'qr' ? 'bg-primary text-on-primary' : 'text-text-muted hover:text-text-primary'"
                :class tab-button-classes}
-      "Scan QR"]]]
+      (t :auth/scan-qr)]]]
    [:div {:id "bunker-uri-panel"
           :data-show "$tab === 'paste'"
           :class ["flex" "flex-col" "gap-3"]}
     [:label {:for "bunker-uri"
              :class ["font-label" "text-label-sm" "uppercase" "text-on-surface-variant"]}
-     "Bunker or NostrConnect URI"]
+     (t :auth/bunker-uri-label)]
     [:div {:class ["flex" "flex-col" "sm:flex-row" "gap-2.5"]}
      [:input {:id "bunker-uri"
               :type "text"
@@ -128,14 +135,14 @@
                :data-on:click "window.galtNostr.connect($uri)"
                :data-attr:disabled "$state === 'signing' || $state === 'connecting'"
                :class (into ["shrink-0"] secondary-button-classes)}
-      [:span "Connect Signer"]]]
+      [:span (t :auth/connect-signer)]]]
     [:p {:class ["font-body" "text-body-sm" "text-text-muted" "text-pretty"]}
-     "In Amber or nsec.app, create a new connection and copy the bunker URI here."]]
+     (t :auth/bunker-help)]]
    [:div {:id "bunker-qr-panel"
           :data-show "$tab === 'qr'"
           :class ["flex" "flex-col" "items-center" "text-center" "gap-3" "py-2"]}
     [:div {:class ["p-3" "bg-white" "rounded-lg" "border" "border-border-gold/40"]}
-     [:img {:alt "Pairing QR code"
+     [:img {:alt (t :auth/pairing-qr-alt)
             :data-attr:src (str "$connectUri === '' ? '' : '"
                                 connect-qr-url
                                 "?uri=' + encodeURIComponent($connectUri)")
@@ -147,12 +154,12 @@
                    "bg-surface-container"]}
      (layout/icon ["text-3xl" "text-text-muted"] "qr_code_2")
      [:span {:class ["font-body" "text-body-sm" "text-text-muted"]}
-      "Preparing QR code…"]]
+      (t :auth/preparing-qr)]]
     [:p {:class ["font-body" "text-body-sm" "text-text-muted" "max-w-xs"]}
-     "Scan with Amber or any NIP-46 mobile signer to pair."]]])
+     (t :auth/scan-amber-help)]]])
 
 (defn- feedback-block
-  []
+  [t]
   [:div {:id "nostr-feedback"
          :data-show "$state === 'signing' || $state === 'connecting' || $state === 'rejected'"
          :class ["p-4" "rounded-lg" "border" "border-border-subtle"
@@ -166,10 +173,10 @@
              :data-show "$state === 'rejected'"
              :data-on:click "$state = 'ready'; $feedback = ''"
              :class (into ["px-3" "py-1.5"] secondary-button-classes)}
-    "Retry"]])
+    (t :auth/retry)]])
 
 (defn- help-modal
-  []
+  [t]
   [:dialog {:id "nostr-help-modal"
             :aria-labelledby "nostr-help-title"
             :class modal-classes}
@@ -178,66 +185,67 @@
     [:div {:class ["flex" "items-start" "justify-between" "gap-4"]}
      [:h2 {:id "nostr-help-title"
            :class ["font-headline" "text-headline-md" "text-text-primary"]}
-      "Getting started with Nostr"]
+      (t :auth/getting-started-nostr)]
      [:button {:type "submit"
-               :aria-label "Close modal"
+               :aria-label (t :auth/close-modal)
                :class ["p-1" "rounded" "text-text-muted" "hover:text-text-primary"
                        "cursor-pointer"]}
       (layout/icon ["text-xl"] "close")]]
     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
-     "Nostr uses cryptographic keys instead of usernames and passwords. Your public key is your identity, and your signer approves logins without exposing your private key."]
+     (t :auth/nostr-help-body)]
     [:div {:class ["flex" "flex-col" "gap-2.5" "p-3.5" "rounded-lg"
                    "bg-surface-container" "border" "border-border-subtle"]}
      [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
-      "Recommended Signers"]
+      (t :auth/recommended-signers)]
      [:ul {:class ["flex" "flex-col" "gap-1.5" "font-body" "text-body-sm"
                    "text-text-primary"]}
-      [:li "Alby or nos2x — browser extensions"]
-      [:li "Amber — Android NIP-46 signer"]
-      [:li "nsec.app — web remote signer"]]]
+      [:li (t :auth/signer-extensions)]
+      [:li (t :auth/signer-amber)]
+      [:li (t :auth/signer-nsec)]]]
     [:div {:class ["flex" "justify-end" "pt-2"]}
      [:button {:type "submit"
                :class ["px-4" "py-2" "rounded-lg" "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed"
                        "text-on-primary" "font-label" "text-label-md" "uppercase"
                        "cursor-pointer"]}
-      "Got it"]]]])
+      (t :auth/got-it)]]]])
 
 (defn nostr-login
-  [{:keys [link-mode? cancel-url relays origin challenge-url verify-url connect-qr-url]}]
-  [:div {:class page-classes}
-   [:div {:id "nostr-login"
-          :data-relays relays
-          :data-origin origin
-          :data-challenge-url challenge-url
-          :data-verify-url verify-url
-          :data-signals:state "'ready'"
-          :data-signals:feedback "''"
-          :data-signals:tab "'paste'"
-          :data-signals:connect-uri "''"
-          :data-on:galt-nostr-state "$state = evt.detail.state; $feedback = evt.detail.message || ''"
-          :data-on:galt-nostr-connect-uri "$connectUri = evt.detail.uri"
-          :class card-classes}
-    (title-block {:link-mode? link-mode?})
-    (extension-card)
-    (remote-signer-card {:connect-qr-url connect-qr-url})
-    (feedback-block)
-    [:div {:class ["pt-2" "border-t" "border-border-subtle" "flex" "flex-wrap"
-                   "items-center" "justify-between" "gap-3"]}
-     [:a {:href cancel-url
-          :class ["font-label" "text-label-sm" "uppercase" "text-text-muted"
-                  "hover:text-text-primary" "transition-colors" "duration-150"
-                  "rounded" "px-2" "py-1"
-                  "focus-visible:outline-none" "focus-visible:ring-2"
-                  "focus-visible:ring-primary"]}
-      "Cancel"]
-     [:button {:type "button"
-               :data-on:click "document.getElementById('nostr-help-modal').showModal()"
-               :class ["inline-flex" "items-center" "gap-1.5" "font-body" "text-body-sm"
-                       "text-primary-fixed" "hover:underline" "cursor-pointer"
-                       "rounded" "px-2" "py-1"
-                       "focus-visible:outline-none" "focus-visible:ring-2"
-                       "focus-visible:ring-primary"]}
-      (layout/icon ["text-base"] "help")
-      [:span "I don't have Nostr yet"]]]]
-   (help-modal)
-   [:script {:type "module" :src "/assets/js/nostr_login.js"}]])
+  [{:keys [link-mode? cancel-url relays origin challenge-url verify-url connect-qr-url translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class page-classes}
+     [:div {:id "nostr-login"
+            :data-relays relays
+            :data-origin origin
+            :data-challenge-url challenge-url
+            :data-verify-url verify-url
+            :data-signals:state "'ready'"
+            :data-signals:feedback "''"
+            :data-signals:tab "'paste'"
+            :data-signals:connect-uri "''"
+            :data-on:galt-nostr-state "$state = evt.detail.state; $feedback = evt.detail.message || ''"
+            :data-on:galt-nostr-connect-uri "$connectUri = evt.detail.uri"
+            :class card-classes}
+      (title-block t {:link-mode? link-mode?})
+      (extension-card t)
+      (remote-signer-card t {:connect-qr-url connect-qr-url})
+      (feedback-block t)
+      [:div {:class ["pt-2" "border-t" "border-border-subtle" "flex" "flex-wrap"
+                     "items-center" "justify-between" "gap-3"]}
+       [:a {:href cancel-url
+            :class ["font-label" "text-label-sm" "uppercase" "text-text-muted"
+                    "hover:text-text-primary" "transition-colors" "duration-150"
+                    "rounded" "px-2" "py-1"
+                    "focus-visible:outline-none" "focus-visible:ring-2"
+                    "focus-visible:ring-primary"]}
+        (t :auth/cancel)]
+       [:button {:type "button"
+                 :data-on:click "document.getElementById('nostr-help-modal').showModal()"
+                 :class ["inline-flex" "items-center" "gap-1.5" "font-body" "text-body-sm"
+                         "text-primary-fixed" "hover:underline" "cursor-pointer"
+                         "rounded" "px-2" "py-1"
+                         "focus-visible:outline-none" "focus-visible:ring-2"
+                         "focus-visible:ring-primary"]}
+        (layout/icon ["text-base"] "help")
+        [:span (t :auth/how-nostr-works)]]]]
+     (help-modal t)
+     [:script {:type "module" :src "/assets/js/nostr-login.js"}]]))

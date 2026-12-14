@@ -14,9 +14,10 @@
   (:import [java.nio.charset StandardCharsets]))
 
 (defn new-payment
-  [{:keys [membership-payment-use-case layout render]} req]
+  [{:keys [membership-payment-use-case layout render translator]} req]
   (let [return-to (get-in req [:params :return-to])
         user-id (get-in req [:session :user-id])
+        locale (:locale req)
         [status result] (membership-payment-use-case {:user-id user-id})
         sse-connection-id (:label result)
         datastar-action (d*-backend-action "/datastar-sse" :post {:connection-id sse-connection-id})
@@ -24,10 +25,12 @@
                :datastar-action datastar-action
                :return-to return-to
                :invoice-status (if (= :error status) :error (:status result))
-               :message (:message result)}]
+               :message (:message result)
+               :translator translator
+               :locale locale}]
     (if (d*/datastar-request? req)
       (with-sse req (fn [send!] (send! :html (presentation.new-payment/payment-container model))))
-      {:status 200 :body (-> model presentation.new-payment/present layout render)})))
+      {:status 200 :body (render (layout (presentation.new-payment/present model) req))})))
 
 (defn request-bytes [req]
   (let [body (:body req)]

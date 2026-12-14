@@ -32,12 +32,14 @@
   (-> hiccup (h/html ,,,) (str ,,,)))
 
 (defn layout-for-content
-  [layout-view base-model additional-props-or-content]
-  (layout-view (merge
-                 base-model
-                 (if (map? additional-props-or-content)
-                   additional-props-or-content
-                   {:content additional-props-or-content}))))
+  ([layout-view base-model additional-props-or-content]
+   (layout-view (merge
+                  base-model
+                  (if (map? additional-props-or-content)
+                    additional-props-or-content
+                    {:content additional-props-or-content}))))
+  ([layout-view base-model additional-props-or-content _req]
+   (layout-for-content layout-view base-model additional-props-or-content)))
 
 (defn- shell-model
   [layout-model legacy-assets?]
@@ -51,7 +53,9 @@
 (defn with-layout
   [deps handler]
   (fn [req]
-    (let [layout-model (core-view-models/layout-model deps req)]
+    (let [locale (or (:locale req) :en)
+          deps (assoc deps :locale locale)
+          layout-model (core-view-models/layout-model deps req)]
       (handler (merge deps
                       {:layout (partial layout-for-content
                                         new-layout/main-layout
@@ -64,7 +68,9 @@
 (defn with-new-layout
   [deps handler]
   (fn [req]
-    (let [layout-model (core-view-models/layout-model deps req)]
+    (let [locale (or (:locale req) :en)
+          deps (assoc deps :locale locale)
+          layout-model (core-view-models/layout-model deps req)]
       (handler (merge deps
                       {:layout (partial layout-for-content
                                         new-layout/main-layout

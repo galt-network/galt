@@ -10,15 +10,11 @@
 (def name-min-length 3)
 (def name-max-length 64)
 
-(def name-length-error
-  (str "Group name must be " name-min-length " to " name-max-length
-       " characters."))
+(def name-length-error :groups/err-name-length)
 
-(def description-type-error
-  "Group description must be text.")
+(def description-type-error :groups/err-description-type)
 
-(def duplicate-name-error
-  "There already is a group with that name")
+(def duplicate-name-error :groups/err-duplicate-name)
 
 (s/def ::id uuid?)
 (s/def ::name (s/and string? #(<= name-min-length (count %) name-max-length)))

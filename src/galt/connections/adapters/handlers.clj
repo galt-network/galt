@@ -7,6 +7,7 @@
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.url-helpers :refer [route-url]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
+   [galt.shared.translation :as translation]
    [starfederation.datastar.clojure.api :as d*]))
 
 (def ^:private people-limit 6)
@@ -29,27 +30,35 @@
   (route-url (:link-for-route deps) :users/me {} "/users/me"))
 
 (def ^:private errors
-  {:unauthenticated {:status 401 :message "Sign in to connect with Users."}
-   :bad-request {:status 400 :message "That Profile address is not valid."}
-   :self-connection {:status 403 :message "You cannot connect with yourself."}
-   :not-found {:status 404 :message "Profile not found."}
-   :not-addressee {:status 403 :message "That Connection request is not yours to accept."}
-   :note-required {:status 400 :message "Please enter a personal note."}
+  {:unauthenticated {:status 401 :key :connections/err-unauthenticated}
+   :bad-request {:status 400 :key :connections/err-bad-request}
+   :self-connection {:status 403 :key :connections/err-self-connection}
+   :not-found {:status 404 :key :connections/err-not-found}
+   :not-addressee {:status 403 :key :connections/err-not-addressee}
+   :note-required {:status 400 :key :connections/err-note-required}
    :note-too-short {:status 400
-                    :message (str "Personal note must be at least "
-                                  connection/min-note-length " characters.")}
+                    :key :connections/err-note-too-short
+                    :args [connection/min-note-length]}
    :note-too-long {:status 400
-                   :message (str "Personal note must be "
-                                 connection/max-note-length " characters or fewer.")}
-   :connection-failed {:status 409 :message "The Connection could not be saved."}})
+                   :key :connections/err-note-too-long
+                   :args [connection/max-note-length]}
+   :connection-failed {:status 409 :key :connections/err-connection-failed}})
 
 (def ^:private note-errors
   #{:note-required :note-too-short :note-too-long})
 
+(defn- error-message
+  [deps req error]
+  (let [t (translation/translator-fn (:translator deps) (:locale req))
+        {:keys [key args]} (get errors error)]
+    (if key
+      (apply t key args)
+      (t :connections/err-generic))))
+
 (defn- failure
-  [req error]
-  (let [{:keys [status message] :or {status 400 message "Something went wrong."}}
-        (get errors error)]
+  [deps req error]
+  (let [status (get-in errors [error :status] 400)
+        message (error-message deps req error)]
     (if (d*/datastar-request? req)
       (with-sse req
         (fn [send!]
@@ -61,12 +70,12 @@
        :body message})))
 
 (defn- connect-failure
-  [req error]
+  [deps req error]
   (if (and (d*/datastar-request? req) (contains? note-errors error))
     (with-sse req
       (fn [send!]
-        (send! :signals {:connectNoteError (get-in errors [error :message])})))
-    (failure req error)))
+        (send! :signals {:connectNoteError (error-message deps req error)})))
+    (failure deps req error)))
 
 (defn- find-owner
   [deps owner-id]
@@ -135,15 +144,17 @@
       "inner"))
 
 (defn- banner-model
-  [deps viewer-id owner-id connection]
+  [deps req viewer-id owner-id connection]
   (view-models/banner-view-model
    {:viewer-id viewer-id
     :profile-user-id owner-id
     :connection connection
+    :translator (:translator deps)
+    :locale (:locale req)
     :link-for-route (:link-for-route deps)}))
 
 (defn- people-model
-  [deps {:keys [owner-id viewer-id query offset common-only?]}]
+  [deps req {:keys [owner-id viewer-id query offset common-only?]}]
   (let [[status result] ((:list-people-use-case deps)
                          {:profile-user-id owner-id
                           :viewer-id viewer-id
@@ -157,6 +168,8 @@
         :viewer-id viewer-id
         :result result
         :asset-url (:asset-url deps)
+        :translator (:translator deps)
+        :locale (:locale req)
         :link-for-route (:link-for-route deps)}))))
 
 (defn- send-people-patch!
@@ -186,11 +199,11 @@
 (defn- refresh-people!
   [send! deps req owner-id viewer-id]
   (when (:list-people-use-case deps)
-    (when-let [model (people-model deps {:owner-id owner-id
-                                         :viewer-id viewer-id
-                                         :query (people-query req)
-                                         :offset 0
-                                         :common-only? (people-common-only? req)})]
+    (when-let [model (people-model deps req {:owner-id owner-id
+                                             :viewer-id viewer-id
+                                             :query (people-query req)
+                                             :offset 0
+                                             :common-only? (people-common-only? req)})]
       (send-people-patch! send! model "inner"))))
 
 (defn- send-banner!
@@ -215,7 +228,7 @@
         (when close-modal?
           (send! :signals {:connectModalOpen false
                            :connectNoteError ""}))
-        (send-banner! send! (banner-model deps viewer-id owner-id connection))
+        (send-banner! send! (banner-model deps req viewer-id owner-id connection))
         (when (= :connected state)
           (refresh-people! send! deps req owner-id viewer-id))))
     {:status 303
@@ -225,9 +238,9 @@
   [deps req]
   (let [{:keys [viewer-id owner-id error]} (action-ids req)]
     (if error
-      (failure req error)
+      (failure deps req error)
       (if (owner-missing? deps owner-id)
-        (failure req :not-found)
+        (failure deps req :not-found)
         (let [[status result errors] ((:request-connection-use-case deps)
                                       {:requester-id viewer-id
                                        :addressee-id owner-id
@@ -237,21 +250,21 @@
                                             :viewer-id viewer-id
                                             :owner-id owner-id
                                             :close-modal? true))
-            (connect-failure req (:error errors))))))))
+            (connect-failure deps req (:error errors))))))))
 
 (defn accept-profile-connection
   [deps req]
   (let [{:keys [viewer-id owner-id error]} (action-ids req)]
     (if error
-      (failure req error)
+      (failure deps req error)
       (if (owner-missing? deps owner-id)
-        (failure req :not-found)
+        (failure deps req :not-found)
         (let [[status result errors] ((:accept-connection-use-case deps)
                                       {:viewer-id viewer-id
                                        :requester-id owner-id})]
           (if (= :ok status)
             (action-success deps req (assoc result :viewer-id viewer-id :owner-id owner-id))
-            (failure req (:error errors))))))))
+            (failure deps req (:error errors))))))))
 
 (defn- requests-offset
   [req]
@@ -261,7 +274,7 @@
       0))
 
 (defn- incoming-requests-model
-  [deps addressee-id offset force-visible?]
+  [deps req addressee-id offset force-visible?]
   (when-let [use-case (:incoming-requests-use-case deps)]
     (let [[status result] (use-case {:addressee-id addressee-id
                                      :offset offset
@@ -272,6 +285,8 @@
           :result result
           :asset-url (:asset-url deps)
           :link-for-route (:link-for-route deps)
+          :translator (:translator deps)
+          :locale (:locale req)
           :force-visible? force-visible?})))))
 
 (defn- send-requests-patch!
@@ -296,10 +311,10 @@
   [deps req]
   (let [viewer-id (get-in req [:session :user-id])]
     (if (nil? viewer-id)
-      (failure req :unauthenticated)
+      (failure deps req :unauthenticated)
       (let [mode (patch-mode req)
             offset (if (= "append" mode) (requests-offset req) 0)
-            model (incoming-requests-model deps viewer-id offset true)]
+            model (incoming-requests-model deps req viewer-id offset true)]
         (if (d*/datastar-request? req)
           (with-sse req
             (fn [send!]
@@ -325,11 +340,12 @@
                   0))))
 
 (defn- requests-summary
-  [shown total exhausted?]
-  (cond
-    (zero? total) "Showing all 0"
-    exhausted? (str "Showing all " total)
-    :else (str "Showing " shown " of " total " — scroll for more")))
+  [deps req shown total exhausted?]
+  (let [t (translation/translator-fn (:translator deps) (:locale req))]
+    (cond
+      (zero? total) (t :connections/showing-all 0)
+      exhausted? (t :connections/showing-all total)
+      :else (t :connections/showing-of shown total))))
 
 (defn- resolve-request!
   "Updates the queue in place after one request was accepted or declined. The
@@ -338,7 +354,7 @@
   [send! deps req viewer-id requester-id]
   (let [total (or (requests-total deps viewer-id) 0)]
     (if (zero? total)
-      (when-let [model (incoming-requests-model deps viewer-id 0 true)]
+      (when-let [model (incoming-requests-model deps req viewer-id 0 true)]
         (send! :html (requests-presentation/section model)
                {:selector "#connection-requests-section" :patch-mode "outer"})
         (send! :signals {:connectionRequestsOffset (:next-offset model)
@@ -349,7 +365,7 @@
                          :patch-mode "remove"})
         (send! :html (str total)
                {:selector "#connection-requests-count" :patch-mode "inner"})
-        (send! :html (requests-summary offset total exhausted?)
+        (send! :html (requests-summary deps req offset total exhausted?)
                {:selector "#connection-requests-summary" :patch-mode "inner"})
         (send! :signals {:connectionRequestsOffset offset
                          :connectionRequestsExhausted exhausted?})
@@ -363,10 +379,10 @@
         requester-id (parse-uuid (str (get-in req [:path-params :requester-id])))]
     (cond
       (nil? viewer-id)
-      (failure req :unauthenticated)
+      (failure deps req :unauthenticated)
 
       (nil? requester-id)
-      (failure req :bad-request)
+      (failure deps req :bad-request)
 
       :else
       (let [[status _result errors] ((get deps use-case-key)
@@ -381,7 +397,7 @@
                   (refresh-people! send! deps req viewer-id viewer-id))))
             {:status 303
              :headers {"Location" (my-profile-url deps)}})
-          (failure req (:error errors)))))))
+          (failure deps req (:error errors)))))))
 
 (defn accept-connection-request
   [deps req]
@@ -396,7 +412,7 @@
   (if (d*/datastar-request? req)
     (with-sse req
       (fn [send!]
-        (when-let [model (incoming-requests-model deps viewer-id 0 true)]
+        (when-let [model (incoming-requests-model deps req viewer-id 0 true)]
           (send! :html (requests-presentation/section model)
                  {:selector "#connection-requests-section"
                   :patch-mode "outer"}))
@@ -409,23 +425,23 @@
   [deps req]
   (let [viewer-id (get-in req [:session :user-id])]
     (if (nil? viewer-id)
-      (failure req :unauthenticated)
+      (failure deps req :unauthenticated)
       (let [[status _errors] ((:accept-all-connections-use-case deps)
                               {:addressee-id viewer-id})]
         (if (= :ok status)
           (bulk-success deps req viewer-id true)
-          (failure req :connection-failed))))))
+          (failure deps req :connection-failed))))))
 
 (defn deny-all-connection-requests
   [deps req]
   (let [viewer-id (get-in req [:session :user-id])]
     (if (nil? viewer-id)
-      (failure req :unauthenticated)
+      (failure deps req :unauthenticated)
       (let [[status _errors] ((:deny-all-connections-use-case deps)
                               {:addressee-id viewer-id})]
         (if (= :ok status)
           (bulk-success deps req viewer-id false)
-          (failure req :connection-failed))))))
+          (failure deps req :connection-failed))))))
 
 (defn- people-owner
   [req]
@@ -445,20 +461,20 @@
   (let [{:keys [owner-id error]} (people-owner req)]
     (cond
       error
-      (failure req error)
+      (failure deps req error)
 
       (owner-missing? deps owner-id)
-      (failure req :not-found)
+      (failure deps req :not-found)
 
       :else
       (let [viewer-id (get-in req [:session :user-id])
-            model (people-model deps {:owner-id owner-id
-                                      :viewer-id viewer-id
-                                      :query (people-query req)
-                                      :offset (if (= "append" (patch-mode req))
-                                                (people-offset req)
-                                                0)
-                                      :common-only? (people-common-only? req)})]
+            model (people-model deps req {:owner-id owner-id
+                                          :viewer-id viewer-id
+                                          :query (people-query req)
+                                          :offset (if (= "append" (patch-mode req))
+                                                    (people-offset req)
+                                                    0)
+                                          :common-only? (people-common-only? req)})]
         (if (d*/datastar-request? req)
           (with-sse req
             (fn [send!]

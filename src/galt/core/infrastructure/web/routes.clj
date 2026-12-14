@@ -6,6 +6,7 @@
     [reitit.core]
     [reitit.ring :as rr]
     [ring.middleware.cors :refer [wrap-cors]]
+    [ring.middleware.cookies :refer [wrap-cookies]]
     [ring.middleware.session :refer [wrap-session]]
     [ring.middleware.keyword-params :refer [wrap-keyword-params]]
     [ring.middleware.params :refer [wrap-params]]
@@ -33,6 +34,8 @@
        ["/about" {:id :about
                   :name :about
                   :get (with-deps-new-layout core-handlers/view-about)}]
+       ["/locale" {:name :locale
+                   :post (partial core-handlers/set-locale deps)}]
        ["/live-sse" {:name :live-sse
                      :get (partial core-handlers/live-sse deps)}]
        ["/datastar-sse" {:name :datastar-sse
@@ -57,6 +60,7 @@
 (defn handler
   [session-store router {:keys [max-upload-bytes root-url find-user-by-id]}]
   (-> (rr/ring-handler router nil)
+      (middleware/wrap-locale ,,, {:find-user-by-id find-user-by-id})
       (middleware/wrap-auth ,,, router {:find-user-by-id find-user-by-id})
       middleware/wrap-with-logger
       middleware/wrap-method-override
@@ -64,6 +68,7 @@
       wrap-params
       (wrap-multipart-params (if max-upload-bytes {:max-file-size max-upload-bytes} {}))
       middleware/wrap-sliding-session-cookie
+      wrap-cookies
       (wrap-session ,,, {:store session-store
                          :cookie-attrs (db-session-store/cookie-attrs root-url)})))
 

@@ -10,13 +10,12 @@
 (def handle-pattern #"[A-Za-z][A-Za-z0-9_]{2,15}")
 
 (def handle-taken-error
-  "Message shown when another User already holds the requested Handle."
-  "This handle is already taken. Please choose another.")
+  "Error key shown when another User already holds the requested Handle."
+  :users/err-handle-taken)
 
 (def handle-format-error
-  "Message shown when a Handle breaks the format or length rules."
-  (str "Handle must be " handle-min-length " to " handle-max-length
-       " characters, start with a letter, and contain only letters, digits, and underscores."))
+  "Error key shown when a Handle breaks the format or length rules."
+  :users/err-handle-format)
 
 (defn- trimmed
   [value]
@@ -38,10 +37,10 @@
          (boolean (re-matches handle-pattern handle)))))
 
 (defn name-error
-  "The message for an invalid Name, nil when it is valid."
+  "The error key for an invalid Name, nil when it is valid."
   [name]
   (when-not (valid-name? name)
-    (str "Name must be " name-min-length " to " name-max-length " characters.")))
+    :users/err-name-length))
 
 (defn handle-error
   "The message for an invalid Handle, nil when it is valid."

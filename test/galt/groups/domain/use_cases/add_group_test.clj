@@ -94,7 +94,7 @@
                               :add-group (fn [_ _] (reset! called? true)))
                             (group-command :name "  Circle  "))]
     (is (= :error status))
-    (is (some #{"There already is a group with that name"} errors))
+    (is (some #{:groups/err-duplicate-name} errors))
     (is (= "Circle" (:name @queried)))
     (is (true? (:include-deleted? @queried)))
     (is (false? @called?))))
@@ -113,7 +113,7 @@
                               :add-group (fn [_ _] (reset! called? true)))
                             (group-command :name "Circle"))]
     (is (= :error status))
-    (is (some #{"There already is a group with that name"} errors))
+    (is (some #{:groups/err-duplicate-name} errors))
     (is (false? @called?))))
 
 (deftest a-founder-may-have-at-most-one-hundred-groups
@@ -139,7 +139,7 @@
                                 :add-group (fn [_ _] (reset! called? true)))
                               (group-command))]
       (is (= :error status))
-      (is (some #{"Maximum number of groups per user reached"} errors))
+      (is (some #{:groups/err-max-groups} errors))
       (is (false? @called?))))
   (testing "soft-deleted Groups count towards the limit"
     (let [called? (atom false)
@@ -155,5 +155,5 @@
                                 :add-group (fn [_ _] (reset! called? true)))
                               (group-command))]
       (is (= :error status))
-      (is (some #{"Maximum number of groups per user reached"} errors))
+      (is (some #{:groups/err-max-groups} errors))
       (is (false? @called?)))))

@@ -18,7 +18,7 @@
                                        :author-id 42
                                        :publish-at (jt/local-date-time 2026 1 1 12 0)}])
           :render identity
-          :layout (fn [model] model)
+          :layout (fn ([model] model) ([model _req] model))
           :asset-url identity}
          extra))
 

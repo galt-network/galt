@@ -3,17 +3,21 @@
             [galt.core.adapters.presentation-helpers :as presentation-helpers]
             [galt.core.infrastructure.version :as version]
             [galt.core.views.assets :as assets]
+            [galt.shared.translation :as translation]
             [hiccup.util :as hu]))
 
-(def ^:private base-nav-items
-  [{:title "Connect" :href "/connect" :icon "hub" :tab-icon "hub"}
-   {:title "Learn" :href "/learn" :icon "school" :tab-icon "auto_stories"}
-   {:title "About" :href "/about" :icon "explore" :tab-icon "explore"}])
+(defn- tr-fn
+  [{:keys [translator locale]}]
+  (let [loc (or locale translation/default-locale)]
+    (partial translation/translate translator loc)))
 
 (defn- nav-items
   [model]
-  (cond-> base-nav-items
-    (:admin? model) (conj {:title "Admin" :href "/learn/admin" :icon "tune" :tab-icon "tune"})))
+  (let [t (tr-fn model)]
+    (cond-> [{:title (t :nav/connect) :href "/connect" :icon "hub" :tab-icon "hub"}
+             {:title (t :nav/learn) :href "/learn" :icon "school" :tab-icon "auto_stories"}
+             {:title (t :nav/about) :href "/about" :icon "explore" :tab-icon "explore"}]
+      (:admin? model) (conj {:title (t :nav/admin) :href "/learn/admin" :icon "tune" :tab-icon "tune"}))))
 
 ;; inactive and active anchors of the header nav, as in lesson.html
 (def ^:private nav-link-classes
@@ -118,20 +122,45 @@
      [:span title]]))
 
 (defn- theme-toggle
-  []
-  [:button {:type "button"
-            :data-theme-toggle true
-            :aria-pressed "false"
-            :aria-label "Switch to light theme"
-            :title "Switch theme"
-            :class ["flex" "items-center" "justify-center" "gap-1.5" "w-[88px]" "px-2.5" "py-1"
-                    "shrink-0" "cursor-pointer" "select-none" "rounded-full"
-                    "font-label" "text-[10px]" "uppercase" "tracking-wider" "font-semibold"
-                    "bg-surface-container" "border" "border-border" "text-text-muted"
-                    "hover:bg-surface-container-high" "hover:text-text-primary"
-                    "transition-colors"]}
-   (icon ["text-[16px]" "text-secondary"] "light_mode")
-   [:span {:data-theme-label true} "Light"]])
+  [model]
+  (let [t (tr-fn model)]
+    [:button {:type "button"
+              :data-theme-toggle true
+              :aria-pressed "false"
+              :aria-label (t :nav/switch-to-light)
+              :title (t :nav/toggle-theme)
+              :class ["flex" "items-center" "justify-center" "gap-1.5" "w-[88px]" "px-2.5" "py-1"
+                      "shrink-0" "cursor-pointer" "select-none" "rounded-full"
+                      "font-label" "text-[10px]" "uppercase" "tracking-wider" "font-semibold"
+                      "bg-surface-container" "border" "border-border" "text-text-muted"
+                      "hover:bg-surface-container-high" "hover:text-text-primary"
+                      "transition-colors"]}
+     (icon ["text-[16px]" "text-secondary"] "light_mode")
+     [:span {:data-theme-label true} (t :nav/light)]]))
+
+(defn- language-picker
+  [model]
+  (let [t (tr-fn model)
+        locale (or (translation/normalize-locale (:locale model))
+                   translation/default-locale)]
+    [:div {:class ["flex" "items-center" "gap-1.5" "px-2.5" "py-1" "bg-surface-container"
+                   "hover:bg-surface-container-high" "border" "border-border-subtle"
+                   "rounded-full" "h-8" "transition-colors"]}
+     (icon ["text-[16px]" "text-secondary" "select-none"] "language")
+     [:select {:id "language-picker"
+               :name "locale"
+               :aria-label (t :nav/select-language)
+               :data-bind:locale ""
+               :data-on:change "@post('/locale')"
+               :class ["bg-transparent" "border-0" "py-0" "pl-0" "pr-5" "max-w-[4.75rem]" "sm:max-w-none"
+                       "font-label" "text-label-xs" "uppercase" "tracking-wider" "font-semibold"
+                       "text-on-surface" "focus:outline-none" "focus:ring-0"
+                       "focus-visible:ring-2" "focus-visible:ring-primary" "rounded" "cursor-pointer"]}
+      (for [{:keys [code label]} translation/locale-options]
+        [:option (cond-> {:class ["bg-surface-container" "text-on-surface"]
+                          :value (name code)}
+                   (= code locale) (assoc :selected true))
+         label])]]))
 
 (def ^:private account-menu-item-classes
   ["flex" "items-center" "gap-2" "px-4" "py-2.5" "text-body-sm" "text-text-primary"
@@ -162,32 +191,33 @@
    [:span title]])
 
 (defn- account-menu
-  [user]
-  [:div {:class ["relative" "shrink-0"]
-         :data-signals "{accountMenuOpen: false}"
-         :data-on:keydown__window "evt.key === 'Escape' && ($accountMenuOpen = false)"
-         :data-on:click__outside "$accountMenuOpen = false"}
-   [:button {:type "button"
-             :aria-haspopup "menu"
-             :data-attr:aria-expanded "$accountMenuOpen ? 'true' : 'false'"
-             :aria-label "Account menu"
-             :data-on:click "$accountMenuOpen = !$accountMenuOpen"
-             :class ["group" "flex" "items-center" "gap-2" "shrink-0" "cursor-pointer" "p-0"]}
-    (avatar user)
-    [:span {:class ["hidden" "sm:inline" "font-label" "text-label-sm" "tracking-wide"
-                    "text-text-primary"]}
-     (:name user)]
-    (icon ["text-[18px]" "text-text-muted"] "expand_more")]
-   [:div {:role "menu"
-          :data-class:hidden "!$accountMenuOpen"
-          :class account-menu-panel-classes}
-    (account-menu-entry {:title "Profile" :href "/users/me" :icon-name "person"})
-    (account-menu-entry {:title "Linked identities" :href "/users/me/identities" :icon-name "link"})
-    (account-menu-entry {:title "Invitations" :href "/invitations" :icon-name "mail"})
-    [:form {:method "post" :action "/logout"}
-     [:button {:type "submit" :role "menuitem" :class account-menu-item-classes}
-      (icon ["text-[18px]" "text-text-muted"] "logout")
-      [:span "Log out"]]]]])
+  [model user]
+  (let [t (tr-fn model)]
+    [:div {:class ["relative" "shrink-0"]
+           :data-signals "{accountMenuOpen: false}"
+           :data-on:keydown__window "evt.key === 'Escape' && ($accountMenuOpen = false)"
+           :data-on:click__outside "$accountMenuOpen = false"}
+     [:button {:type "button"
+               :aria-haspopup "menu"
+               :data-attr:aria-expanded "$accountMenuOpen ? 'true' : 'false'"
+               :aria-label (t :nav/account-menu)
+               :data-on:click "$accountMenuOpen = !$accountMenuOpen"
+               :class ["group" "flex" "items-center" "gap-2" "shrink-0" "cursor-pointer" "p-0"]}
+      (avatar user)
+      [:span {:class ["hidden" "sm:inline" "font-label" "text-label-sm" "tracking-wide"
+                      "text-text-primary"]}
+       (:name user)]
+      (icon ["text-[18px]" "text-text-muted"] "expand_more")]
+     [:div {:role "menu"
+            :data-class:hidden "!$accountMenuOpen"
+            :class account-menu-panel-classes}
+      (account-menu-entry {:title (t :nav/profile) :href "/users/me" :icon-name "person"})
+      (account-menu-entry {:title (t :nav/linked-identities) :href "/users/me/identities" :icon-name "link"})
+      (account-menu-entry {:title (t :nav/invitations) :href "/invitations" :icon-name "mail"})
+      [:form {:method "post" :action "/logout"}
+       [:button {:type "submit" :role "menuitem" :class account-menu-item-classes}
+        (icon ["text-[18px]" "text-text-muted"] "logout")
+        [:span (t :nav/logout)]]]]]))
 
 (defn- anonymous-avatar
   [user]
@@ -202,7 +232,7 @@
 (defn- header-avatar
   [model]
   (if (:signed-in? model)
-    (account-menu (:user model))
+    (account-menu model (:user model))
     (anonymous-avatar (:user model))))
 
 ;; the search field and rank pill of the reference are left out
@@ -218,7 +248,8 @@
        (into [:nav {:class ["hidden" "md:flex" "items-center" "gap-6" "lg:gap-7"]}]
              (map (partial nav-link model) (nav-items model))))]
     [:div {:class ["flex" "items-center" "gap-3" "shrink-0"]}
-     (theme-toggle)
+     (language-picker model)
+     (theme-toggle model)
      (when-not (:auth? model)
        (header-avatar model))]]])
 
@@ -233,69 +264,79 @@
 
 (defn- tab-bar
   [model]
-  [:nav {:aria-label "Mobile Navigation"
-         :class ["fixed" "bottom-0" "left-0" "w-full" "z-50" "md:hidden" "pb-safe"
-                 "bg-surface-container-lowest/90" "backdrop-blur-xl" "border-t" "border-border"
-                 "shadow-[0_-2px_16px_rgba(0,0,0,0.4)]"]}
-   (into [:div {:class ["flex" "items-center" "justify-around" "h-16" "px-2"]}]
-         (map (partial tab model) (nav-items model)))])
+  (let [t (tr-fn model)]
+    [:nav {:aria-label (t :nav/mobile)
+           :class ["fixed" "bottom-0" "left-0" "w-full" "z-50" "md:hidden" "pb-safe"
+                   "bg-surface-container-lowest/90" "backdrop-blur-xl" "border-t" "border-border"
+                   "shadow-[0_-2px_16px_rgba(0,0,0,0.4)]"]}
+     (into [:div {:class ["flex" "items-center" "justify-around" "h-16" "px-2"]}]
+           (map (partial tab model) (nav-items model)))]))
 
 (defn- footer
-  []
-  [:div {:class ["hidden" "md:block" "w-full" "bg-surface-container-lowest" "border-t"
-                 "border-border-subtle" "mt-12" "py-8"]}
-   [:footer
-    [:div {:class (into page-container-classes
-                         ["flex" "flex-col" "sm:flex-row" "items-center" "justify-between"
-                          "gap-4" "text-on-surface-variant" "font-label" "text-label-md"])}
-     [:div (str "© " (java.time.Year/now) " Global Alliance for Libertarian Transformation. All Sovereignty Preserved.")]
-     [:div {:class ["flex" "items-center" "gap-6" "font-label" "text-label-sm"]}
-      [:a {:href "https://github.com/galt-network/galt" :target "_blank"
-           :class ["hover:text-text-primary"]}
-       "Source code"]
-      [:a {:href (str "https://github.com/galt-network/galt/tree/" (version/commit-hash))
-           :target "_blank" :class ["hover:text-text-primary"]}
-       "Version: " (version/commit-hash) " " (System/getenv "GALT_ENV")]]]]])
+  [model]
+  (let [t (tr-fn model)]
+    [:div {:class ["hidden" "md:block" "w-full" "bg-surface-container-lowest" "border-t"
+                   "border-border-subtle" "mt-12" "py-8"]}
+     [:footer
+      [:div {:class (into page-container-classes
+                           ["flex" "flex-col" "sm:flex-row" "items-center" "justify-between"
+                            "gap-4" "text-on-surface-variant" "font-label" "text-label-md"])}
+       [:div (t :footer/full-copyright (str (java.time.Year/now)))]
+       [:div {:class ["flex" "items-center" "gap-6" "font-label" "text-label-sm"]}
+        [:a {:href "https://github.com/galt-network/galt" :target "_blank"
+             :class ["hover:text-text-primary"]}
+         (t :footer/source-code)]
+        [:a {:href (str "https://github.com/galt-network/galt/tree/" (version/commit-hash))
+             :target "_blank" :class ["hover:text-text-primary"]}
+         (str (t :footer/version) ": " (version/commit-hash) " " (System/getenv "GALT_ENV"))]]]]]))
 
 ;; `hidden` keeps the toast out of sight until Datastar runs; data-class toggles it
 (defn- toast
-  []
-  [:div {:id "notification-container"
-         :class ["hidden" "fixed" "top-4" "left-1/2" "z-[60]" "-translate-x-1/2" "max-w-sm"
-                 "rounded-xl" "border" "border-border-subtle" "bg-surface-container-high"
-                 "px-4" "py-3" "shadow-lg"]
-         :data-class:hidden "!$notification-visible"
-         :data-class:border-status-error "$notification-is-danger"}
-   [:button {:type "button" :aria-label "Dismiss"
-             :class ["absolute" "top-1" "right-2" "text-text-muted"]
-             :data-on:click "$notification-visible = false"}
-    (icon ["text-[18px]"] "close")]
-   [:p {:class ["pr-6" "text-body-sm" "text-on-surface"] :data-text "$notification-text"}]])
+  [model]
+  (let [t (tr-fn model)]
+    [:div {:id "notification-container"
+           :class ["hidden" "fixed" "top-4" "left-1/2" "z-[60]" "-translate-x-1/2" "max-w-sm"
+                   "rounded-xl" "border" "border-border-subtle" "bg-surface-container-high"
+                   "px-4" "py-3" "shadow-lg"]
+           :data-class:hidden "!$notification-visible"
+           :data-class:border-status-error "$notification-is-danger"}
+     [:button {:type "button" :aria-label (t :nav/dismiss)
+               :class ["absolute" "top-1" "right-2" "text-text-muted"]
+               :data-on:click "$notification-visible = false"}
+      (icon ["text-[18px]"] "close")]
+     [:p {:class ["pr-6" "text-body-sm" "text-on-surface"] :data-text "$notification-text"}]]))
 
 (defn main-layout
   [model]
-  [:html {:class "dark" :lang "en"}
-   [:head
-    [:meta {:charset "utf-8"}]
-    [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
-    ;; apply the saved theme before first paint so a light reload never flashes dark
-    [:script (hu/raw-string "(function(){try{if(localStorage.getItem('galt-theme')==='light'){var r=document.documentElement;r.classList.remove('dark');r.classList.add('light')}}catch(e){}})()")]
-    [:title (or (:document-title model) (str (:page-title model) " | Galt"))]
-    [:link {:rel "stylesheet"
-            :href "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"}]
-    [:link {:rel "stylesheet"
-            :href "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"}]
-    [:link {:rel "stylesheet" :href "/assets/css/tailwind.css"}]
-    (when (:legacy-assets? model) (seq legacy-head-tags))
-    (seq (:head-tags model))
-    [:script {:type "module"
-              :src assets/datastar-bundle-url}]]
-   [:body {:class ["text-on-surface" "font-body" "text-body-md" "min-h-screen" "flex" "flex-col"
-                   "selection:bg-primary" "selection:text-on-primary"]
-           :data-init "@get('/live-sse')"}
-    (header model)
-    (content (:content model))
-    (toast)
-    (when-not (:auth? model) (tab-bar model))
-    (when-not (:auth? model) (footer))
-    [:script (hu/raw-string "(function(){var b=document.querySelector('[data-theme-toggle]');if(!b)return;function s(){var l=document.documentElement.classList.contains('light');b.setAttribute('aria-pressed',String(l));b.setAttribute('aria-label',l?'Switch to dark theme':'Switch to light theme');b.querySelector('.material-symbols-outlined').textContent=l?'dark_mode':'light_mode';b.querySelector('.material-symbols-outlined').classList.toggle('text-primary-fixed',l);b.querySelector('.material-symbols-outlined').classList.toggle('text-secondary',!l);b.querySelector('[data-theme-label]').textContent=l?'Dark':'Light'}s();b.addEventListener('click',function(){var r=document.documentElement,l=r.classList.contains('light');r.classList.toggle('light',!l);r.classList.toggle('dark',l);try{localStorage.setItem('galt-theme',l?'dark':'light')}catch(e){}s()})})()")]]])
+  (let [t (tr-fn model)
+        locale (or (translation/normalize-locale (:locale model))
+                   translation/default-locale)
+        light-label (t :nav/light)
+        dark-label (t :nav/dark)
+        to-light-label (t :nav/switch-to-light)
+        to-dark-label (t :nav/switch-to-dark)]
+    [:html {:class "dark" :lang (name locale)}
+     [:head
+      [:meta {:charset "utf-8"}]
+      [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
+      ;; apply the saved theme before first paint so a light reload never flashes dark
+      [:script (hu/raw-string "(function(){try{if(localStorage.getItem('galt-theme')==='light'){var r=document.documentElement;r.classList.remove('dark');r.classList.add('light')}}catch(e){}})()")]
+      [:title (or (:document-title model) (str (:page-title model) " | Galt"))]
+      [:link {:rel "stylesheet"
+              :href "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"}]
+      [:link {:rel "stylesheet"
+              :href "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"}]
+      [:link {:rel "stylesheet" :href "/assets/css/tailwind.css"}]
+      (when (:legacy-assets? model) (seq legacy-head-tags))
+      (seq (:head-tags model))
+      [:script {:type "module"
+                :src assets/datastar-bundle-url}]]
+     [:body {:class ["text-on-surface" "font-body" "text-body-md" "min-h-screen" "flex" "flex-col"
+                     "selection:bg-primary" "selection:text-on-primary"]
+             :data-init "@get('/live-sse')"}
+      (header model)
+      (content (:content model))
+      (toast model)
+      (when-not (:auth? model) (tab-bar model))
+      (when-not (:auth? model) (footer model))
+      [:script (hu/raw-string (str "(function(){var b=document.querySelector('[data-theme-toggle]');if(!b)return;function s(){var l=document.documentElement.classList.contains('light');b.setAttribute('aria-pressed',String(l));b.setAttribute('aria-label',l?'" to-dark-label "':'" to-light-label "');b.querySelector('.material-symbols-outlined').textContent=l?'dark_mode':'light_mode';b.querySelector('.material-symbols-outlined').classList.toggle('text-primary-fixed',l);b.querySelector('.material-symbols-outlined').classList.toggle('text-secondary',!l);b.querySelector('[data-theme-label]').textContent=l?'" dark-label "':'" light-label "'}s();b.addEventListener('click',function(){var r=document.documentElement,l=r.classList.contains('light');r.classList.toggle('light',!l);r.classList.toggle('dark',l);try{localStorage.setItem('galt-theme',l?'dark':'light')}catch(e){}s()})})()"))]]]))

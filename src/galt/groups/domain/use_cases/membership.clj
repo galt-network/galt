@@ -29,7 +29,7 @@
 
         (not (allowed-action? membership :request-join))
         [:error nil {:forbidden true
-                     :message "You are already a Member of this Group"}]
+                     :message :groups/err-already-member}]
 
         :else
         (if-let [request (find-join-request group-id user-id)]
@@ -52,15 +52,15 @@
 
         (not (manager? actor))
         [:error nil {:forbidden true
-                     :message "You are not allowed to manage join requests"}]
+                     :message :groups/err-cannot-manage-requests}]
 
         (find-membership-by-user group-id user-id)
         [:error nil {:conflict :already-member
-                     :message "This User is already a Member of the Group"}]
+                     :message :groups/err-user-already-member}]
 
         (nil? (find-join-request group-id user-id))
         [:error nil {:not-found true
-                     :message "There is no pending join request from this User"}]
+                     :message :groups/err-no-pending-request}]
 
         :else
         (do
@@ -84,15 +84,15 @@
 
         (not (allowed-action? actor :invite))
         [:error nil {:forbidden true
-                     :message "You are not allowed to invite Users to this Group"}]
+                     :message :groups/err-cannot-invite}]
 
         (nil? (find-user-by-id user-id))
         [:error nil {:not-found true
-                     :message "User not found"}]
+                     :message :groups/err-user-not-found}]
 
         (find-membership-by-user group-id user-id)
         [:error nil {:conflict :already-member
-                     :message "This User is already a Member of the Group"}]
+                     :message :groups/err-user-already-member}]
 
         :else
         (if-let [invitation (find-invitation group-id user-id)]
@@ -121,7 +121,7 @@
 
       :else
       [:error nil {:not-found true
-                   :message "There is no pending invitation for this User"}])
+                   :message :groups/err-no-pending-invitation}])
     [:error nil {:not-found true}]))
 
 (defn decline-invitation-use-case
@@ -141,7 +141,7 @@
 
       :else
       [:error nil {:not-found true
-                   :message "There is no pending invitation for this User"}])
+                   :message :groups/err-no-pending-invitation}])
     [:error nil {:not-found true}]))
 
 (defn decline-join-request-use-case
@@ -156,7 +156,7 @@
 
         (not (manager? actor))
         [:error nil {:forbidden true
-                     :message "You are not allowed to manage join requests"}]
+                     :message :groups/err-cannot-manage-requests}]
 
         :else
         (do
@@ -176,11 +176,11 @@
 
         (nil? membership)
         [:error nil {:forbidden true
-                     :message "You are not a Member of this Group"}]
+                     :message :groups/err-not-member}]
 
         (not (allowed-action? membership :leave))
         [:error nil {:forbidden true
-                     :message "The Founder cannot leave the Group"}]
+                     :message :groups/err-founder-cannot-leave}]
 
         :else
         (do
@@ -202,15 +202,15 @@
 
         (not (manager? actor))
         [:error nil {:forbidden true
-                     :message "You are not allowed to remove Members"}]
+                     :message :groups/err-cannot-remove-members}]
 
         (nil? target)
         [:error nil {:not-found true
-                     :message "This User is not a Member of the Group"}]
+                     :message :groups/err-target-not-member}]
 
         (not (allowed-action? actor :remove-member target))
         [:error nil {:forbidden true
-                     :message "You are not allowed to remove this Member"}]
+                     :message :groups/err-cannot-remove-member}]
 
         :else
         (do

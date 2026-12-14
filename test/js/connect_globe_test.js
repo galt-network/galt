@@ -52,6 +52,8 @@ function loadConnectGlobe(opts) {
   var htmlData = [];
 
   var fakeGlobeInstance = {
+    globeImageUrl: function () { return fakeGlobeInstance; },
+    bumpImageUrl: function () { return fakeGlobeInstance; },
     showGraticules: function () { return fakeGlobeInstance; },
     showAtmosphere: function () { return fakeGlobeInstance; },
     atmosphereAltitude: function () { return fakeGlobeInstance; },

@@ -50,7 +50,7 @@
                                               :description "Bio"})]
         (is (= :error status))
         (is (nil? result))
-        (is (re-find #"3 to 42" (first (:name errors))))
+        (is (= :users/err-name-length (first (:name errors))))
         (is (nil? @updated))))))
 
 (deftest a-failed-update-is-an-error

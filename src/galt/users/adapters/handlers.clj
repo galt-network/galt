@@ -8,6 +8,7 @@
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [galt.core.views.maps :as maps]
    [galt.locations.domain.location-repository :as lr]
+   [galt.shared.translation :as translation]
    [galt.users.adapters.presentation.connections :as presentation.connections]
    [galt.users.adapters.presentation.edit-profile :as presentation.edit-profile]
    [galt.users.adapters.presentation.profile :as presentation.profile]
@@ -99,8 +100,10 @@
         result))))
 
 (defn- profile-page
-  [{:keys [render layout show-profile-use-case] :as deps} req owner-id]
-  (let [viewer-id (get-in req [:session :user-id])
+  [{:keys [render layout show-profile-use-case translator] :as deps} req owner-id]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)
+        viewer-id (get-in req [:session :user-id])
         [status result] (show-profile-use-case {:user-id owner-id})]
     (if (= :ok status)
       (let [{:keys [user location]} result
@@ -135,6 +138,8 @@
                     :asset-url (:asset-url deps)
                     :link-for-route (:link-for-route deps)
                     :directory-url directory-url
+                    :translator translator
+                    :locale locale
                     :edit-href (url-helpers/route-url
                                 (:link-for-route deps) :users.me/edit {} "/users/me/edit")
                     :create-group-url (when is-owner?
@@ -146,28 +151,32 @@
                     :document-title (str (:name user) " — GALT")}
                    layout
                    render)})
-      {:status 404
-       :body (-> {:content (presentation.profile/present-error 404 "Profile not found")
-                  :page-title "Profile not found"
-                  :document-title "Profile not found — GALT"}
-                 layout
-                 render)})))
+      (let [title (t :users/err-not-found)]
+        {:status 404
+         :body (-> {:content (presentation.profile/present-error 404 title translator locale)
+                    :page-title title
+                    :document-title (str title " — GALT")}
+                   layout
+                   render)}))))
 
 (defn show-my-profile
   [{:keys [render layout] :as deps} req]
   (profile-page deps req (get-in req [:session :user-id])))
 
 (defn show-profile
-  [{:keys [render layout] :as deps} req]
+  [{:keys [render layout translator] :as deps} req]
   (let [raw-id (get-in req [:path-params :id])
         owner-id (parse-uuid (str raw-id))]
     (if (nil? owner-id)
-      {:status 400
-       :body (-> {:content (presentation.profile/present-error 400 "Invalid profile address")
-                  :page-title "Invalid profile address"
-                  :document-title "Invalid profile address — GALT"}
-                 layout
-                 render)}
+      (let [locale (:locale req)
+            t (translation/translator-fn translator locale)
+            title (t :users/err-invalid-address)]
+        {:status 400
+         :body (-> {:content (presentation.profile/present-error 400 title translator locale)
+                    :page-title title
+                    :document-title (str title " — GALT")}
+                   layout
+                   render)})
       (profile-page deps req owner-id))))
 
 (defn- directory-signals
@@ -230,8 +239,8 @@
       0))
 
 (defn- directory-model
-  [deps {:keys [owner-id viewer-id active-tab query common-only?
-                people-offset groups-offset]}]
+  [deps req {:keys [owner-id viewer-id active-tab query common-only?
+                    people-offset groups-offset]}]
   (let [directory-url (profile-directory-url deps owner-id)]
     (view-models/connections-view-model
      {:owner-id owner-id
@@ -249,7 +258,9 @@
                                           :common-only? common-only?})
       :asset-url (:asset-url deps)
       :link-for-route (:link-for-route deps)
-      :directory-url directory-url})))
+      :directory-url directory-url
+      :translator (:translator deps)
+      :locale (:locale req)})))
 
 (defn- send-directory!
   [send! model patch-mode]
@@ -298,25 +309,31 @@
       :else {:error :bad-request})))
 
 (defn- directory-failure
-  [{:keys [status message]}]
+  [{:keys [status message translator locale]}]
   {:status status
    :headers {"content-type" "text/html; charset=utf-8"}
-   :body (presentation.profile/present-error status message)})
+   :body (presentation.profile/present-error status message translator locale)})
 
 (defn show-profile-connections
   "The Profile Connections directory endpoint. Datastar requests patch the tab
   counts, the active People/Groups panel, and (on a new page) the Common switch.
   Append requests add the next page to the active grid."
   [deps req]
-  (let [{:keys [owner-id error]} (directory-owner req)]
+  (let [locale (:locale req)
+        translator (:translator deps)
+        t (translation/translator-fn translator locale)
+        {:keys [owner-id error]} (directory-owner req)]
     (cond
       error
       (if (= :bad-request error)
-        (directory-failure {:status 400 :message "Invalid profile address"})
-        (directory-failure {:status 401 :message "Sign in to view this Profile."}))
+        (directory-failure {:status 400 :message (t :users/err-invalid-address)
+                            :translator translator :locale locale})
+        (directory-failure {:status 401 :message (t :users/sign-in-to-view)
+                            :translator translator :locale locale}))
 
       (nil? ((or (:find-user-by-id deps) (constantly nil)) owner-id))
-      (directory-failure {:status 404 :message "Profile not found"})
+      (directory-failure {:status 404 :message (t :users/err-not-found)
+                          :translator translator :locale locale})
 
       :else
       (let [viewer-id (get-in req [:session :user-id])
@@ -326,7 +343,7 @@
             patch-mode (directory-patch-mode req)
             offset (directory-offset req active-tab)
             append? (= "append" patch-mode)
-            model (directory-model deps
+            model (directory-model deps req
                                    {:owner-id owner-id
                                     :viewer-id viewer-id
                                     :active-tab active-tab
@@ -349,16 +366,18 @@
            :body (presentation.connections/directory model)})))))
 
 (defn- not-found
-  [{:keys [render layout]}]
-  {:status 404
-   :body (-> {:content [:div {:class ["max-w-4xl" "mx-auto" "py-16" "text-center" "space-y-3"]}
-                       [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary"]}
-                        "Profile not found"]
-                       [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]}
-                        "This profile does not exist."]]
-            :page-title "Profile not found"}
-           layout
-           render)})
+  [{:keys [render layout translator]} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        title (t :users/err-not-found)]
+    {:status 404
+     :body (-> {:content [:div {:class ["max-w-4xl" "mx-auto" "py-16" "text-center" "space-y-3"]}
+                          [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary"]}
+                           title]
+                          [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]}
+                           (t :users/profile-does-not-exist)]]
+                :page-title title}
+               layout
+               render)}))
 
 (defn- editor-location-values
   [location]
@@ -407,10 +426,20 @@
   [params key current]
   (if (contains? params key) (get params key) current))
 
+(defn- translate-errors
+  [translator locale errors]
+  (when errors
+    (update-vals errors
+                 (fn [v]
+                   (if (sequential? v)
+                     (mapv #(translation/translate-error translator locale %) v)
+                     (translation/translate-error translator locale v))))))
+
 (defn- edit-model
-  [{:keys [user-repo location-repo] :as deps} req errors]
+  [{:keys [user-repo location-repo translator] :as deps} req errors]
   (when-let [user (find-user-by-id user-repo (get-in req [:session :user-id]))]
-    (let [params (:params req)
+    (let [locale (:locale req)
+          params (:params req)
           location (lr/find-location-by-id location-repo (:location-id user))
           avatar (avatar-values deps user params)]
       {:user user
@@ -428,31 +457,36 @@
                                           {} "/users/me")
        :profile-url (url-helpers/route-url (:link-for-route deps) :users/me
                                            {} "/users/me")
-       :errors errors})))
+       :translator translator
+       :locale locale
+       :errors (translate-errors translator locale errors)})))
 
 (defn edit-my-profile
   "The full Tailwind Profile editor at GET /users/me/edit."
-  [{:keys [render layout] :as deps} req]
+  [{:keys [render layout translator] :as deps} req]
   (if-let [model (edit-model deps req nil)]
-    {:status 200
-     :body (-> {:content (presentation.edit-profile/present model)
-                :head-tags (maps/leaflet-head-tags)
-                :page-title "Edit Profile"
-                :document-title "Edit Profile — GALT"}
-               layout
-               render)}
-    (not-found deps)))
+    (let [t (translation/translator-fn translator (:locale req))
+          title (t :users/edit-profile)]
+      {:status 200
+       :body (-> {:content (presentation.edit-profile/present model)
+                  :head-tags (maps/leaflet-head-tags)
+                  :page-title title
+                  :document-title (str title " — GALT")}
+                 layout
+                 render)})
+    (not-found deps req)))
 
 (defn- handle-error-message
-  [handle available?]
-  (or (profile/handle-error handle)
-      (when-not available? profile/handle-taken-error)
-      ""))
+  [translator locale handle available?]
+  (if-let [err (or (profile/handle-error handle)
+                   (when-not available? profile/handle-taken-error))]
+    (translation/translate-error translator locale err)
+    ""))
 
 (defn check-handle
   "Live, debounced case-insensitive Handle availability check for the signed-in
   User. Their own Handle stays available to them."
-  [{:keys [user-repo]} req]
+  [{:keys [user-repo translator]} req]
   (let [signals (get-signals req)
         handle (or (get signals :handle) (get-in req [:query-params "handle"]))
         user-id (get-in req [:session :user-id])
@@ -463,12 +497,13 @@
                                               user-id))]
     (with-sse req
       (fn [send!]
-        (send! :signals {:handle-error (handle-error-message handle available?)
+        (send! :signals {:handle-error (handle-error-message translator (:locale req) handle available?)
                          :handle-available (boolean available?)})))))
 
 (defn- completion-model
-  [{:keys [user-repo asset-url link-for-route]} req values errors]
-  (let [user (find-user-by-id user-repo (get-in req [:session :user-id]))
+  [{:keys [user-repo asset-url link-for-route translator]} req values errors]
+  (let [locale (:locale req)
+        user (find-user-by-id user-repo (get-in req [:session :user-id]))
         return-to (or (url-helpers/safe-return-to (:return_to values))
                       (url-helpers/safe-return-to (get-in req [:query-params "return_to"])))
         submitted-name (:user-name values)
@@ -481,27 +516,31 @@
      :description (if (some? submitted-description)
                     submitted-description
                     (:description user))
-     :errors errors
+     :errors (translate-errors translator locale errors)
      :return-to return-to
      :skip-url (or return-to "/")
+     :translator translator
+     :locale locale
      :action (link-for-route :users.me/welcome)}))
 
 (defn show-profile-completion
   "The lightweight first-login Profile Completion card."
-  [{:keys [render layout] :as deps} req]
-  {:status 200
-   :body (-> {:content (presentation.profile-completion/present
-                        (completion-model deps req {} nil))
-              :auth? true
-              :page-title "Profile Completion"
-              :document-title "Profile Completion — GALT"}
-             layout
-             render)})
+  [{:keys [render layout translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        title (t :users/profile-completion-title)]
+    {:status 200
+     :body (-> {:content (presentation.profile-completion/present
+                          (completion-model deps req {} nil))
+                :auth? true
+                :page-title title
+                :document-title (str title " — GALT")}
+               layout
+               render)}))
 
 (defn update-profile-completion
   "Saves only avatar, Display Name and Short Bio, then continues to the safe
   `return_to`. An invalid Display Name re-renders the card with HTTP 422."
-  [{:keys [complete-profile-use-case asset-key render layout] :as deps} req]
+  [{:keys [complete-profile-use-case asset-key render layout translator] :as deps} req]
   (let [params (:params req)
         [status _result errors]
         (complete-profile-use-case
@@ -515,14 +554,16 @@
                                 (url-helpers/safe-return-to
                                  (get-in req [:query-params "return_to"]))
                                 "/")}}
-      {:status 422
-       :body (-> {:content (presentation.profile-completion/present
-                            (completion-model deps req params errors))
-                  :auth? true
-                  :page-title "Profile Completion"
-                  :document-title "Profile Completion — GALT"}
-                 layout
-                 render)})))
+      (let [t (translation/translator-fn translator (:locale req))
+            title (t :users/profile-completion-title)]
+        {:status 422
+         :body (-> {:content (presentation.profile-completion/present
+                              (completion-model deps req params errors))
+                    :auth? true
+                    :page-title title
+                    :document-title (str title " — GALT")}
+                   layout
+                   render)}))))
 
 (defn- profile-input
   [{:keys [asset-key]} params]
@@ -534,7 +575,7 @@
 (defn update-my-profile
   "Saves the full Profile editor and redirects to the Profile on success. Invalid
   input re-renders the form with HTTP 422 and every submitted value preserved."
-  [{:keys [render layout update-user-use-case link-for-route] :as deps} req]
+  [{:keys [render layout update-user-use-case link-for-route translator] :as deps} req]
   (if (edit-model deps req nil)
     (let [params (:params req)
           [status _result errors]
@@ -546,12 +587,14 @@
         {:status 303
          :headers {"Location" (or (link-for-route :users/me) "/users/me")}}
         (if-let [model (edit-model deps req errors)]
-          {:status 422
-           :body (-> {:content (presentation.edit-profile/present model)
-                      :head-tags (maps/leaflet-head-tags)
-                      :page-title "Edit Profile"
-                      :document-title "Edit Profile — GALT"}
-                     layout
-                     render)}
-          (not-found deps))))
-    (not-found deps)))
+          (let [t (translation/translator-fn translator (:locale req))
+                title (t :users/edit-profile)]
+            {:status 422
+             :body (-> {:content (presentation.edit-profile/present model)
+                        :head-tags (maps/leaflet-head-tags)
+                        :page-title title
+                        :document-title (str title " — GALT")}
+                       layout
+                       render)})
+          (not-found deps req))))
+    (not-found deps req)))

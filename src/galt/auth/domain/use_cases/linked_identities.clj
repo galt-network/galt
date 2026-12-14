@@ -11,7 +11,7 @@
   [{:keys [identities]} {:keys [user-id method]}]
   (let [linked (map :method (identities/identities-by-user identities user-id))]
     (cond
-      (not (contains? (set linked) method)) [:error "Identity is not linked"]
-      (not (next linked)) [:error "Keep at least one identity linked"]
+      (not (contains? (set linked) method)) [:error :auth/err-identity-not-linked]
+      (not (next linked)) [:error :auth/err-keep-one-identity]
       :else (do (identities/remove-identity! identities user-id method)
                 [:ok nil]))))

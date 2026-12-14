@@ -10,4 +10,4 @@
     [:ok (assoc record
                 :pub-key (:pub-key (some #(when (= method (:method %)) %)
                                          (identities/identities-by-user identities user-id))))]
-    [:error "No verified login"]))
+    [:error :auth/err-no-verified-login]))

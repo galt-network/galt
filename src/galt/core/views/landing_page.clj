@@ -6,28 +6,11 @@
    [galt.core.views.landing-dialogs :as dialogs]
    [galt.core.views.landing-map :as landing-map]
    [galt.core.views.maps :as maps]
-   [galt.core.views.new-layout :as layout])
+   [galt.core.views.new-layout :as layout]
+   [galt.shared.translation :as translation])
   (:import
    (java.net URLEncoder)
    (java.nio.charset StandardCharsets)))
-
-(def ^:private headline
-  "Coordinate locally. Learn sovereignly. Build without permission.")
-
-(def ^:private lead
-  "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
-
-(def ^:private eyebrow
-  "galt.is • Global Alliance for Libertarian Transformation")
-
-(def ^:private footnote
-  "Not a social feed • Keep Signal, Telegram, or Nostr • Founding phase")
-
-(def ^:private discovery-map-copy
-  {:eyebrow "Connect"
-   :headline "Discover allies by place, group, or event"
-   :paragraph "You choose how precise your location is: a city, a country, or an exact point. Once you find a local reading circle or meetup, move the conversation straight to Signal, Telegram, or Nostr."
-   :cta "Be the first in your area"})
 
 (defn- encode
   [value]
@@ -75,23 +58,23 @@
 
 (def ^:private principles
   [{:icon "verified_user"
-    :title "Optional Anonymity"
-    :copy "Authenticate with Nostr, Lightning LNURL-auth, or a chosen alias—no email or KYC required."}
+    :title-key :landing/principle-1-title
+    :copy-key :landing/principle-1-copy}
    {:icon "groups"
-    :title "Self-Governed Groups"
-    :copy "Local circles and study cohorts set their own rules, with no super-admin or central moderation."}
+    :title-key :landing/principle-2-title
+    :copy-key :landing/principle-2-copy}
    {:icon "bolt"
-    :title "Non-Custodial Bitcoin"
-    :copy "Fund meetups, print runs, and local initiatives directly peer-to-peer with Bitcoin and Lightning."}
+    :title-key :landing/principle-3-title
+    :copy-key :landing/principle-3-copy}
    {:icon "forum"
-    :title "Existing Chat Tools"
-    :copy "GALT handles discovery and curriculum—it never tries to replace Signal, Telegram, or Mastodon."}
+    :title-key :landing/principle-4-title
+    :copy-key :landing/principle-4-copy}
    {:icon "code"
-    :title "Open Source"
-    :copy "Transparent software, open governance primitives, and a public curriculum published on GitHub."}
+    :title-key :landing/principle-5-title
+    :copy-key :landing/principle-5-copy}
    {:icon "hub"
-    :title "Decentralization Path"
-    :copy "Architected from day one to evolve onto open Bitcoin and Nostr relay protocols."}])
+    :title-key :landing/principle-6-title
+    :copy-key :landing/principle-6-copy}])
 
 (defn- section-heading
   [eyebrow headline]
@@ -102,7 +85,7 @@
     headline]])
 
 (defn- principle-card
-  [{:keys [icon title copy]}]
+  [t {:keys [icon title-key copy-key]}]
   [:article {:class ["h-full" "bg-surface-container-low" "border" "border-border-gold/30"
                      "rounded-xl" "p-6" "flex" "flex-col" "gap-3"]}
    [:div {:class ["w-10" "h-10" "rounded-lg" "bg-primary-container" "border"
@@ -110,54 +93,54 @@
                   "text-primary-fixed"]}
     (layout/icon ["text-xl"] icon)]
    [:h3 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-    title]
+    (t title-key)]
    [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
-    copy]])
+    (t copy-key)]])
 
 (defn- principles-section
-  []
+  [t]
   [:section {:id "principles" :class ["flex" "flex-col" "gap-8"]}
-   (section-heading "Architecture & Ethos"
-                    "Core Principles — High-signal coordination, zero custody")
+   (section-heading (t :landing/principles-eyebrow)
+                    (t :landing/principles-headline))
    [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "lg:grid-cols-3" "gap-6"
                   "items-stretch"]}
-    (map principle-card principles)]])
+    (map (partial principle-card t) principles)]])
 
 (def ^:private how-it-works
-  [{:step "01 • Join"
-    :title "Optionally Anonymous"
-    :copy "Sign in with a Lightning wallet or Nostr key in seconds, or browse openly."}
-   {:step "02 • Discover"
-    :title "People, Groups, Lessons"
-    :copy "Explore nearby circles, upcoming salons, and open treatises at your own pace."}
-   {:step "03 • Connect"
-    :title "Organize Locally"
-    :copy "Meet allies in your city and continue coordination in Signal, Telegram, or Nostr."}
-   {:step "04 • Fund"
-    :title "Bitcoin & Lightning"
-    :copy "Support speakers, venues, and local projects directly without intermediaries."}])
+  [{:step-key :landing/step-1-tag
+    :title-key :landing/step-1-title
+    :copy-key :landing/step-1-copy}
+   {:step-key :landing/step-2-tag
+    :title-key :landing/step-2-title
+    :copy-key :landing/step-2-copy}
+   {:step-key :landing/step-3-tag
+    :title-key :landing/step-3-title
+    :copy-key :landing/step-3-copy}
+   {:step-key :landing/step-4-tag
+    :title-key :landing/step-4-title
+    :copy-key :landing/step-4-copy}])
 
 (defn- step-card
-  [{:keys [step title copy]}]
+  [t {:keys [step-key title-key copy-key]}]
   [:article {:class ["h-full" "bg-surface-container-low" "border" "border-border-gold/30"
                      "rounded-xl" "p-6" "flex" "flex-col" "gap-2.5"]}
    [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
-    step]
+    (t step-key)]
    [:h3 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-    title]
+    (t title-key)]
    [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
-    copy]])
+    (t copy-key)]])
 
 (defn- how-it-works-section
-  []
+  [t]
   [:section {:id "how-it-works" :class ["flex" "flex-col" "gap-8"]}
-   (section-heading "Workflow" "How It Works")
+   (section-heading (t :landing/how-eyebrow) (t :landing/how-headline))
    [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "lg:grid-cols-4" "gap-6"
                   "items-stretch"]}
-    (map step-card how-it-works)]])
+    (map (partial step-card t) how-it-works)]])
 
 (defn- founding-phase-section
-  [signed-in?]
+  [t signed-in?]
   [:section {:id "founding-phase"
              :class ["bg-surface-container-low" "border" "border-border-gold/40"
                      "rounded-xl" "p-6" "sm:p-10" "shadow-xl" "flex" "flex-col" "gap-6"
@@ -166,11 +149,11 @@
     [:span {:class ["px-3" "py-1" "rounded-full" "bg-primary-container" "border"
                     "border-border-gold/40" "font-label" "text-label-sm" "uppercase"
                     "text-primary-fixed"]}
-     "Founding Phase"]
+     (t :landing/founding-pill)]
     [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
-     "Founding Phase — Help shape the network and curriculum"]
+     (t :landing/founding-headline)]
     [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
-     "Be the first in your area to seed a local circle, host a study salon, or contribute to the open library."]]
+     (t :landing/founding-copy)]]
    [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "gap-3" "pt-2"]}
     (when-not signed-in?
       [:button {:type "button"
@@ -178,54 +161,54 @@
                 :data-on:click (dialogs/open-dialog dialogs/join-dialog-id)
                 :class buttons/primary-cta-classes}
        (layout/icon ["text-lg"] "bolt")
-       [:span "Join as an early member"]])
+       [:span (t :landing/join-early-cta)]])
     [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-3"]}
      (if signed-in?
        [:a {:href "/groups/new" :id "start-group-cta" :class buttons/secondary-cta-classes}
-        [:span "Start a Group"]]
+        [:span (t :landing/start-group-cta)]]
        [:button {:type "button"
                  :id "start-group-cta"
                  :data-on:click (dialogs/open-dialog dialogs/start-group-dialog-id)
                  :class buttons/secondary-cta-classes}
-        [:span "Start a Group"]])
+        [:span (t :landing/start-group-cta)]])
      [:button {:type "button"
                :id "propose-topic-cta"
                :data-on:click (dialogs/open-dialog (if signed-in?
                                                      dialogs/suggestion-dialog-id
                                                      dialogs/propose-dialog-id))
                :class buttons/secondary-cta-classes}
-      [:span "Propose a Lesson Topic"]]]]])
+      [:span (t :landing/propose-topic-cta)]]]]])
 
 (defn- discovery-map-legend
-  []
+  [t]
   [:div {:id "discovery-map-legend"
          :class ["flex" "flex-wrap" "items-center" "gap-4"]}
    [:div {:class ["flex" "items-center" "gap-1.5"]}
     [:span {:aria-hidden "true"
             :class ["inline-block" "h-2.5" "w-2.5" "rounded-full" "bg-primary"]}]
     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-on-surface-variant"]}
-     "Founding Members"]]
+     (t :landing/founding-members)]]
    [:span {:class ["inline-flex" "items-center" "px-2" "py-0.5" "rounded-full" "bg-primary"
                    "text-on-primary" "font-label" "text-label-sm" "uppercase"]}
-    "Events"]])
+    (t :landing/events)]])
 
 (defn- discovery-map-card
-  [model]
+  [t model]
   [:div {:class ["bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
                  "overflow-hidden" "shadow-xl" "flex" "flex-col"]}
    [:div {:class ["px-5" "py-3.5" "border-b" "border-border-subtle" "flex" "flex-wrap"
                   "items-center" "justify-between" "gap-3"]}
     [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-     "Discovery Map Preview"]
+     (t :landing/discovery-preview)]
     (when (seq (:events model))
-      (discovery-map-legend))]
+      (discovery-map-legend t))]
    [:div {:id "galt-flat-map"
           :class ["relative" "w-full" "aspect-video" "overflow-hidden" "bg-canvas-base"]
           :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.initFlat(el)"}
     [:svg {:viewBox "0 -11.25 360 202.5"
            :preserveAspectRatio "xMidYMid meet"
            :role "img"
-           :aria-label "World map of GALT cities and Events"
+           :aria-label (t :landing/flat-map-aria)
            :class ["absolute" "inset-0" "h-full" "w-full" "text-outline"]}
      [:path {:d landing-map/land-path
              :fill "currentColor"
@@ -237,36 +220,31 @@
              :stroke-linejoin "round"}]]]])
 
 (defn- discovery-map-copy-column
-  [signed-in?]
+  [t signed-in?]
   [:div {:class ["lg:col-span-5" "flex" "flex-col" "gap-5"]}
    [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
-    (:eyebrow discovery-map-copy)]
+    (t :landing/discovery-eyebrow)]
    [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
-    (:headline discovery-map-copy)]
+    (t :landing/discovery-headline)]
    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
-    (:paragraph discovery-map-copy)]
+    (t :landing/discovery-paragraph)]
    (when-not signed-in?
      [:div {:class ["pt-1"]}
       [:button {:type "button"
                 :id "be-first-cta"
                 :data-on:click (dialogs/open-dialog dialogs/be-first-dialog-id)
                 :class buttons/secondary-cta-classes}
-       [:span (:cta discovery-map-copy)]
+       [:span (t :landing/be-first-cta)]
        (layout/icon ["text-lg" "text-primary-fixed"] "arrow_forward")]])])
 
 (defn- discovery-map-section
-  [model signed-in?]
+  [t model signed-in?]
   [:section {:id "connect-preview"
              :class ["scroll-mt-24" "grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
                      "items-center"]}
    [:div {:class ["lg:col-span-7"]}
-    (discovery-map-card model)]
-   (discovery-map-copy-column signed-in?)])
-
-(def ^:private learn-copy
-  {:eyebrow "Learn • Growing Open Library"
-   :headline "Valuable on your own, richer with a group"
-   :paragraph "Self-paced treatises on sound money, Austrian economics, and sovereign tooling—designed for solo study or local salon discussion."})
+    (discovery-map-card t model)]
+   (discovery-map-copy-column t signed-in?)])
 
 (def ^:private carousel-track-id "learn-carousel-track")
 
@@ -321,10 +299,10 @@
        " behavior: 'smooth'});"))
 
 (defn- learn-card
-  [{:keys [title slug summary topics thumbnail-url]}]
+  [t {:keys [title slug summary topics thumbnail-url]}]
   [:a {:href (str "/learn/" slug)
        :data-carousel-card "true"
-       :aria-label (str "Read " title)
+       :aria-label (t :landing/read-aria title)
        :class ["group" "snap-start" "shrink-0" "w-full" "lg:w-[calc((100%-48px)/3)]"
                "bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
                "overflow-hidden" "flex" "flex-col" "transition-colors" "duration-300"
@@ -354,13 +332,13 @@
       summary]]
     [:span {:class ["inline-flex" "items-center" "gap-1.5" "font-label"
                     "text-label-sm" "uppercase" "text-primary-fixed"]}
-     [:span "Read Lesson"]
+     [:span (t :landing/read-lesson)]
      (layout/icon ["text-base"] "arrow_forward")]]])
 
 (defn- carousel-dot
-  [index]
+  [t index]
   [:button {:type "button"
-            :aria-label (str "Go to lesson " (inc index))
+            :aria-label (t :landing/go-to-lesson (inc index))
             :aria-current (when (zero? index) "true")
             :data-show (str "$learnPages > " index)
             :data-attr:aria-current (str "$learnIndex === " index " ? 'true' : 'false'")
@@ -370,37 +348,37 @@
                     "aria-[current=true]:w-6" "aria-[current=true]:bg-primary"]}])
 
 (defn- carousel-dots
-  [lessons]
+  [t lessons]
   [:div {:role "group"
-         :aria-label "Lesson carousel pagination"
+         :aria-label (t :landing/carousel-pagination)
          :class ["flex" "items-center" "justify-center" "gap-2"]}
-   (map-indexed (fn [index _] (carousel-dot index)) lessons)])
+   (map-indexed (fn [index _] (carousel-dot t index)) lessons)])
 
 (defn- learn-carousel-section
-  [lessons]
+  [t lessons]
   (when (seq lessons)
     [:section {:id "learn-carousel" :class ["flex" "flex-col" "gap-6"]}
      [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-end" "justify-between"
                     "gap-4"]}
       [:div {:class ["flex" "flex-col" "gap-2" "max-w-2xl"]}
        [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
-        (:eyebrow learn-copy)]
+        (t :landing/learn-eyebrow)]
        [:h2 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
-        (:headline learn-copy)]
+        (t :landing/learn-headline)]
        [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
-        (:paragraph learn-copy)]]
+        (t :landing/learn-paragraph)]]
       (when (> (count lessons) 1)
         [:div {:class ["flex" "items-center" "gap-2" "shrink-0" "self-start" "sm:self-end"]}
-         [:button {:type "button" :aria-label "Previous lesson"
+         [:button {:type "button" :aria-label (t :landing/prev-lesson)
                    :class carousel-arrow-classes
                    :data-on:click (move-carousel-expression "-1")}
           (layout/icon ["text-xl"] "arrow_back")]
-         [:button {:type "button" :aria-label "Next lesson"
+         [:button {:type "button" :aria-label (t :landing/next-lesson)
                    :class carousel-arrow-classes
                    :data-on:click (move-carousel-expression "1")}
           (layout/icon ["text-xl"] "arrow_forward")]])]
      (when (> (count lessons) 1)
-       (carousel-dots lessons))
+       (carousel-dots t lessons))
      [:div {:class ["relative"]}
       [:div {:id carousel-track-id
              :class ["flex" "gap-6" "overflow-x-auto" "no-scrollbar" "snap-x"
@@ -408,16 +386,16 @@
              :data-effect sync-carousel-expression
              :data-on:scroll sync-carousel-expression
              :data-on:resize__window sync-carousel-expression}
-       (map learn-card lessons)]
+       (map (partial learn-card t) lessons)]
       (when (> (count lessons) 1)
         (list
-         [:button {:type "button" :aria-label "Scroll left"
+         [:button {:type "button" :aria-label (t :landing/scroll-left)
                    :style "display: none"
                    :class (conj carousel-edge-classes "left-2")
                    :data-show "!$learnAtStart"
                    :data-on:click (move-carousel-expression "-1")}
           (layout/icon ["text-xl"] "chevron_left")]
-         [:button {:type "button" :aria-label "Scroll right"
+         [:button {:type "button" :aria-label (t :landing/scroll-right)
                    :style "display: none"
                    :class (conj carousel-edge-classes "right-2")
                    :data-show "!$learnAtEnd"
@@ -436,45 +414,45 @@
    :learnAtEnd false})
 
 (defn- eyebrow-pill
-  []
+  [t]
   [:div {:class ["inline-flex" "self-start" "items-center" "gap-2" "px-3" "py-1"
                  "rounded-full" "bg-primary-container" "border" "border-border-gold/40"
                  "text-primary-fixed"]}
    [:span {:class ["font-label" "text-label-sm" "uppercase"]}
-    eyebrow]])
+    (t :landing/eyebrow)]])
 
 (defn- hero-copy
-  []
+  [t]
   [:div {:class ["lg:col-span-7" "flex" "flex-col" "gap-6"]}
-   (eyebrow-pill)
+   (eyebrow-pill t)
    [:h1 {:class ["font-display" "text-display-lg-mobile" "sm:text-display-lg"
                  "text-text-primary" "text-balance"]}
-    headline]
+    (t :landing/headline)]
    [:p {:class ["font-body" "text-body-lg" "text-on-surface-variant" "max-w-prose" "text-pretty"]}
-    lead]
+    (t :landing/lead)]
    [:div {:class ["flex" "flex-wrap" "items-center" "gap-4" "pt-1"]}
     [:a {:href "#connect-preview"
          :class buttons/primary-cta-classes}
      (layout/icon ["text-[18px]"] "explore")
-     [:span "Explore Map"]]
+     [:span (t :landing/explore-map)]]
     [:a {:href "/learn"
          :class buttons/secondary-cta-classes}
      (layout/icon ["text-[18px]" "text-primary-fixed"] "menu_book")
-     [:span "Browse Lessons"]]]
+     [:span (t :landing/browse-lessons)]]]
    [:p {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted" "pt-1"]}
-    footnote]])
+    (t :landing/footnote)]])
 
 (defn- rotation-toggle
-  []
+  [t]
   [:div {:class ["flex" "items-center" "gap-2"]}
    [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                    "text-on-surface-variant"]}
-    "Rotate"]
+    (t :landing/rotate)]
    [:button {:type "button"
              :id "landing-globe-rotate-toggle"
              :role "switch"
              :aria-checked "true"
-             :aria-label "Toggle globe rotation"
+             :aria-label (t :landing/toggle-rotate)
              :data-attr:aria-checked "$autoRotate ? 'true' : 'false'"
              :data-on:click "$autoRotate = !$autoRotate; window.GaltLandingMaps && window.GaltLandingMaps.setAutoRotate($autoRotate)"
              :data-class:bg-primary "$autoRotate"
@@ -488,53 +466,54 @@
                     "bg-text-primary" "translate-x-4" "transition-transform"]}]]])
 
 (defn- map-card
-  []
+  [t]
   [:div {:class ["bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
                  "overflow-hidden" "shadow-xl" "flex" "flex-col"]}
    [:div {:class ["px-5" "py-3.5" "border-b" "border-border-subtle" "flex" "items-center"
                   "justify-between" "gap-3"]}
     [:div {:class ["flex" "items-center" "gap-2"]}
      (layout/icon ["text-[18px]" "text-primary-fixed"] "public")
-     [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]} "GALT map"]]
-    (rotation-toggle)]
+     [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]} (t :landing/map-card-title)]]
+    (rotation-toggle t)]
    (maps/globe
     {:id "galt-globe"
      :class ["relative" "w-full" "h-72" "sm:h-80" "overflow-hidden"
              "bg-surface-container-lowest" "flex" "items-center" "justify-center"]
-     :aria-label "Interactive 3D map of GALT cities and Events"
+     :aria-label (t :landing/globe-aria)
      :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.initGlobe(el)"
-     :fallback-text "Interactive 3D Atlas"})
+     :fallback-text (t :landing/globe-fallback)})
    [:div {:class ["px-5" "py-3" "border-t" "border-border-subtle" "bg-surface-container"
                   "flex" "items-center" "justify-between" "gap-3"]}
     [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
-     "Self-governed local circles"]
+     (t :landing/map-card-footer-left)]
     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"
                     "whitespace-nowrap"]}
-     "Be the first in your area"]]])
+     (t :landing/be-first-cta)]]])
 
 (defn- hero
-  []
+  [t]
   [:section {:id "hero"
              :class ["grid" "grid-cols-1" "lg:grid-cols-12" "gap-8" "lg:gap-12"
                      "items-center"]}
-   (hero-copy)
+   (hero-copy t)
    [:div {:class ["lg:col-span-5"]}
-    (map-card)]])
+    (map-card t)]])
 
 (defn page
   [model]
-  (let [signed-in? (:signed-in? model)]
+  (let [t (translation/translator-fn model)
+        signed-in? (:signed-in? model)]
     [:div {:id "landing-page"
            :class ["py-10" "sm:py-16" "flex" "flex-col" "gap-16" "sm:gap-24"]
            :data-signals (charred/write-json-str (map-signals model))
            :data-signals:dialog "''"}
-     (hero)
-     (principles-section)
-     (discovery-map-section model signed-in?)
-     (learn-carousel-section (:lessons model))
-     (how-it-works-section)
-     (founding-phase-section signed-in?)
-     (dialogs/dialogs signed-in?)
+     (hero t)
+     (principles-section t)
+     (discovery-map-section t model signed-in?)
+     (learn-carousel-section t (:lessons model))
+     (how-it-works-section t)
+     (founding-phase-section t signed-in?)
+     (dialogs/dialogs signed-in? model)
      [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setPoints($mapPoints)"}]
      [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setGroups($mapGroups)"}]
      [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setArcs($mapArcs)"}]]))

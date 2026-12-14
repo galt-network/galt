@@ -16,9 +16,9 @@
     (cond
       (= :link purpose)
       (cond
-        (and owner (not= owner user-id)) [:error "This key is already linked to another account"]
+        (and owner (not= owner user-id)) [:error :auth/err-key-already-linked]
         (and (nil? owner) (some #(= method (:method %)) (identities/identities-by-user identities user-id)))
-        [:error (str "This account already has a " (if (= :lightning method) "Lightning" "Nostr") " identity")]
+        [:error (if (= :lightning method) :auth/err-already-has-lightning :auth/err-already-has-nostr)]
         :else [:ok {:kind :link :user-id user-id :key key}])
 
       (some? owner)
@@ -60,10 +60,10 @@
   (if-let [{:keys [used-at] :as record} (challenges/find-challenge challenges challenge-hex)]
     (let [now-ms (now)]
       (cond
-        (not= method (:method record)) [:error "Unknown challenge"]
-        (some? used-at) [:error "Challenge already used"]
-        (> now-ms (:expires-at record)) [:error "Challenge expired"]
-        (nil? verified-key) [:error "Invalid signature"]
+        (not= method (:method record)) [:error :auth/err-unknown-challenge]
+        (some? used-at) [:error :auth/err-challenge-used]
+        (> now-ms (:expires-at record)) [:error :auth/err-challenge-expired]
+        (nil? verified-key) [:error :auth/err-invalid-signature]
         :else
         (let [[status outcome] (key-outcome deps record verified-key)]
           (if (= :error status)
@@ -77,8 +77,8 @@
                       (challenges/set-challenge-user! challenges (:id record) (:user-id outcome)))
                     (identities/touch-identity! identities (:method record) (:key outcome) now-ms)
                     [:ok record])
-                [:error "Challenge already used"]))))))
-    [:error "Unknown challenge"]))
+                [:error :auth/err-challenge-used]))))))
+    [:error :auth/err-unknown-challenge]))
 
 (defn verify-lightning-login-use-case
   "Accepts the LUD-04 callback of a wallet: proves control of `key` over the Challenge `k1` with `sig`."
@@ -96,4 +96,4 @@
   (if (and (map? event) (string? (:content event)))
     (verify-and-accept! deps (:content event) :nostr
                         (nostr-event/verified-pubkey event (:content event) (now)))
-    [:error "Invalid event"]))
+    [:error :auth/err-invalid-event]))

@@ -11,10 +11,10 @@
   (let [existing (get-event event-id)]
     (cond
       (nil? existing)
-      [:error nil {:not-found "Event not found."}]
+      [:error nil {:not-found :events/err-not-found}]
 
       (not= (:author-id existing) user-id)
-      [:error nil {:forbidden "Only the creator can edit this event."}]
+      [:error nil {:forbidden :events/err-only-creator-edit}]
 
       :else
       (let [live? (= "live" (:type event))

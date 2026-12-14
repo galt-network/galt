@@ -241,8 +241,6 @@
     globe
       .width(el.clientWidth || opts.defaultWidth || 640)
       .height(el.clientHeight || opts.defaultHeight || 320)
-      .globeImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg")
-      .bumpImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png")
       .backgroundColor("rgba(0,0,0,0)");
     var controls = globe.controls();
     controls.autoRotate = wantsAutoRotate(instance);

@@ -15,4 +15,4 @@
                          (some? description) (assoc :description (str/trim description)))]
         (if-let [user (update-user user-id attributes)]
           [:ok user nil]
-          [:error nil {:name ["There was an error updating this user"]}])))))
+          [:error nil {:name [:users/err-update-failed]}])))))

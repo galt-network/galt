@@ -19,6 +19,7 @@
    :users/handle defaults
    :users/avatar defaults
    :users/location_id defaults
+   :users/locale defaults
    :users/admin defaults
    :users/created_at [(first defaults) ->local-date-time]})
 

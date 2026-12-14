@@ -1,72 +1,71 @@
 (ns galt.invitations.adapters.presentation.invitations-dashboard
   (:require
-    [galt.core.adapters.time-helpers :as th]))
+    [galt.core.adapters.time-helpers :as th]
+    [galt.shared.translation :as translation]
+    [java-time.api :as jt]))
 
 (defn new-invitation-section
-  []
+  [t]
   [:section.section
    [:div.content
     [:blockquote
-     [:p
-      [:i "Invitations are useful to get more users to your group. You can create invitations here
-          and share their links or QR codes with the people you'd like to join"]]
-     [:p
-      [:i "After you create an invitation, you can share it as a link or QR code.
-          Invitations can be configured to be used once or multiple times and to have expiration time"]]]]
-   [:a.button.is-primary.is-medium {:href "/invitations/new"} "Create new invitation"]])
+     [:p [:i (t :invitations/intro-1)]]
+     [:p [:i (t :invitations/intro-2)]]]]
+   [:a.button.is-primary.is-medium {:href "/invitations/new"} (t :invitations/create-new)]])
 
-(defn active-invitations [invitations]
+(defn active-invitations [t translator locale invitations]
   [:section {:class "section"}
-    [:h1 {:class "title"} "Active Invitations"]
+    [:h1 {:class "title"} (t :invitations/active-heading)]
     [:table {:class "table is-striped is-hoverable is-fullwidth"}
      [:thead
       [:tr
-       [:th "Inviting User"]
-       [:th "To Group"]
-       [:th "Created At"]
-       [:th "Expires At"]
-       [:th "Max Usages"]
-       [:th "Current Usages"]
-       [:th "Actions"]]]
+       [:th (t :invitations/col-inviting-user)]
+       [:th (t :invitations/col-to-group)]
+       [:th (t :invitations/col-created-at)]
+       [:th (t :invitations/col-expires-at)]
+       [:th (t :invitations/col-max-usages)]
+       [:th (t :invitations/col-current-usages)]
+       [:th (t :invitations/col-actions)]]]
      [:tbody
       (for [inv invitations]
         [:tr
          [:td (:inviting-user inv)]
          [:td (:to-group inv)]
          [:td (th/short-format (:created-at inv))]
-         [:td (th/relative-time (:expires-at inv))]
+         [:td (th/relative-time (:expires-at inv) (jt/zoned-date-time) translator locale)]
          [:td.has-text-centered (:max-usages inv)]
          [:td.has-text-centered (:current-usages inv)]
          [:td
           [:div.buttons
-           [:a {:class "button is-info" :href (:href inv) :target "_blank"} "View"]
-           [:button {:class "button is-danger"} "Revoke"]]]])]]])
+           [:a {:class "button is-info" :href (:href inv) :target "_blank"} (t :invitations/view)]
+           [:button {:class "button is-danger"} (t :invitations/revoke)]]]])]]])
 
-(defn inactive-invitations [invitations]
+(defn inactive-invitations [t translator locale invitations]
   [:section {:class "section"}
-    [:h1 {:class "title"} "Past and Used Invitations"]
+    [:h1 {:class "title"} (t :invitations/inactive-heading)]
     [:table {:class "table is-striped is-hoverable is-fullwidth"}
      [:thead
       [:tr
-       [:th "Inviting User"]
-       [:th "To Group"]
-       [:th "Created At"]
-       [:th "Expires At"]
-       [:th "Max Usages"]
-       [:th "Current Usages"]]]
+       [:th (t :invitations/col-inviting-user)]
+       [:th (t :invitations/col-to-group)]
+       [:th (t :invitations/col-created-at)]
+       [:th (t :invitations/col-expires-at)]
+       [:th (t :invitations/col-max-usages)]
+       [:th (t :invitations/col-current-usages)]]]
      [:tbody
       (for [inv invitations]
         [:tr
          [:td (:inviting-user inv)]
          [:td (:to-group inv)]
          [:td (th/short-format (:created-at inv))]
-         [:td (th/relative-time (:expires-at inv))]
+         [:td (th/relative-time (:expires-at inv) (jt/zoned-date-time) translator locale)]
          [:td.has-text-centered (:max-usages inv)]
          [:td.has-text-centered (:current-usages inv)]])]]])
 
 (defn present
-  [{:keys [active inactive]}]
-  [:div {:class "container"}
-   (new-invitation-section)
-   (active-invitations active)
-   (inactive-invitations inactive)])
+  [{:keys [active inactive translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class "container"}
+     (new-invitation-section t)
+     (active-invitations t translator locale active)
+     (inactive-invitations t translator locale inactive)]))

@@ -4,5 +4,5 @@
   [{:keys [find-user-by-id]} {:keys [user-id]}]
   (let [user (find-user-by-id user-id)]
     (if (nil? user)
-      [:error "Must be a signed-in user to create groups"]
+      [:error :groups/err-sign-in-required]
       [:ok user])))

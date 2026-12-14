@@ -119,7 +119,7 @@
   (str/replace body "&apos;" "'"))
 
 (defn- unwrap-layout
-  [model-or-content]
+  [model-or-content & _]
   (if (map? model-or-content)
     (:content model-or-content)
     model-or-content))
@@ -406,7 +406,7 @@
                                   :location-repo (stub-location-repo
                                                   :locations {10 {:id 10 :name "Tallinn" :country-code "EE"
                                                                   :latitude 59.437 :longitude 24.7536}}))
-                    :layout (fn [model] (reset! captured model) (:content model))
+                    :layout (fn [model & _] (reset! captured model) (:content model))
                     :update-event-use-case (partial update-event/update-event-use-case
                                                     {:get-event (partial er/get-event repo)
                                                      :update-event (partial er/update-event repo)

@@ -14,7 +14,7 @@
   (testing "invalid names"
     (doseq [name [nil "" "   " "ab" "  ab  " (apply str (repeat 43 "a")) 42]]
       (is (not (profile/valid-name? name)) (pr-str name)))
-    (is (string? (profile/name-error "ab")))))
+    (is (keyword? (profile/name-error "ab")))))
 
 (deftest a-handle-is-three-to-sixteen-letters-digits-and-underscores-starting-with-a-letter
   (testing "valid handles"
@@ -26,7 +26,7 @@
     (doseq [handle [nil "" "ab" "  ab  " "1Ada" "_Ada" "Ada-2" "Ada Two"
                     "Äda" "Ada!" "Abcdefghijklmnopq"]]
       (is (not (profile/valid-handle? handle)) (pr-str handle)))
-    (is (string? (profile/handle-error "1Ada")))))
+    (is (keyword? (profile/handle-error "1Ada")))))
 
 (deftest handles-compare-without-case
   (is (profile/same-handle? "SpotlessSource" "spotlesssource"))

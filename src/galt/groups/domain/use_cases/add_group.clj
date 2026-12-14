@@ -28,8 +28,8 @@
       (update :description #(or % ""))))
 
 (def requirements
-  [[active-membership? "User must have an active membership on GALT"]
-   [within-group-creation-limits? "Maximum number of groups per user reached"]
+  [[active-membership? :groups/err-active-membership]
+   [within-group-creation-limits? :groups/err-max-groups]
    [unique-name? group/duplicate-name-error]])
 
 (defn validate-all

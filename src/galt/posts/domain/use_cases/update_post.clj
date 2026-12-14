@@ -6,12 +6,12 @@
   (let [existing-post (get-post post-id)]
     (cond
       (not (= (:author-id existing-post) updater-id))
-      [:error "This user is not allowed to update this post"]
+      [:error :posts/err-not-allowed]
 
       (> 10 (count (:title post)))
-      [:error "Title needs to be at least 10 characters"]
+      [:error :posts/err-title-length]
 
       (not (<= 10 (count (:content post)) 10000))
-      [:error "Content needs to be between 10 and 10000 characters"]
+      [:error :posts/err-content-length]
 
       :else [:ok (update-post post-id post)])))

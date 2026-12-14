@@ -2,7 +2,8 @@
   (:require
    [galt.connections.adapters.presentation :as people-presentation]
    [galt.core.views.datastar-helpers :refer [js-literal]]
-   [galt.core.views.new-layout :as layout]))
+   [galt.core.views.new-layout :as layout]
+   [galt.shared.translation :as translation]))
 
 (def ^:private card-classes
   ["flex" "items-center" "justify-between" "gap-2.5" "p-3" "rounded-lg"
@@ -37,33 +38,36 @@
 (defn group-card
   "One Group membership card. `:member-label`, `:role-label`, `:role-classes`,
   `:href`, `:avatar-url` and `:mutual?` come from groups-tab-view-model."
-  [{:keys [name member-label role-label role-classes href avatar-url mutual?]}]
-  [:a {:href href :class card-classes}
-   [:div {:class ["flex" "items-center" "gap-3" "min-w-0"]}
-    [:img {:src avatar-url :alt "" :class group-avatar-classes}]
-    [:div {:class ["min-w-0"]}
-     [:span {:class ["font-body" "text-body-sm" "font-semibold" "text-text-primary"
-                     "group-hover:text-primary-fixed" "transition-colors"
-                     "block" "truncate"]}
-      name]
-     [:span {:class ["font-label" "text-label-xs" "text-on-surface-variant"
-                     "tabular-nums"]}
-      member-label
-      (when mutual? " • Mutual")]]]
-   [:span {:class (into role-base-classes role-classes)}
-    role-label]])
+  [{:keys [name member-label role-label role-classes href avatar-url mutual? translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:a {:href href :class card-classes}
+     [:div {:class ["flex" "items-center" "gap-3" "min-w-0"]}
+      [:img {:src avatar-url :alt "" :class group-avatar-classes}]
+      [:div {:class ["min-w-0"]}
+       [:span {:class ["font-body" "text-body-sm" "font-semibold" "text-text-primary"
+                       "group-hover:text-primary-fixed" "transition-colors"
+                       "block" "truncate"]}
+        name]
+       [:span {:class ["font-label" "text-label-xs" "text-on-surface-variant"
+                       "tabular-nums"]}
+        member-label
+        (when mutual? (t :users/mutual))]]]
+     [:span {:class (into role-base-classes role-classes)}
+      role-label]]))
 
 (defn groups-tab
   "The Groups tab button, mirroring the reusable People tab."
-  [{:keys [total active? on-click]}]
-  (let [active? (if (some? active?) active? false)]
+  [{:keys [total active? on-click translator locale]}]
+  (let [t (translation/translator-fn translator locale)
+        active? (if (some? active?) active? false)]
     [:button (cond-> {:type "button"
                       :role "tab"
                       :id "connections-groups-tab"
                       :aria-selected (if active? "true" "false")
                       :class (tab-classes-for active?)}
                on-click (assoc :data-on:click on-click))
-     "Groups ("
+     (t :connections/groups-tab)
+     " ("
      [:span {:id "connections-groups-count" :class ["tabular-nums"]}
       (str (or total 0))]
      ")"]))
@@ -71,8 +75,9 @@
 (defn tablist
   "The People/Groups tab track. Both counts are always rendered so a search or
   Common filter can keep them in sync."
-  [{:keys [active-tab people groups directory-url]}]
-  (let [groups? (= :groups active-tab)
+  [{:keys [active-tab people groups directory-url translator locale]}]
+  (let [t (translation/translator-fn translator locale)
+        groups? (= :groups active-tab)
         people-url (or directory-url (:people-url people))
         groups-url (or directory-url (:groups-url groups))
         people-click (str "$connectionsTab = 'people'; "
@@ -81,38 +86,41 @@
                           "@get('" groups-url "?patch-mode=inner')")]
     [:div {:id "connections-tablist"
            :role "tablist"
-           :aria-label "Connection type"
+           :aria-label (t :connections/connection-type)
            :class tab-track-classes}
      (people-presentation/people-tab
       (assoc people :active? (not groups?) :on-click people-click))
      (groups-tab {:total (:total groups)
                   :active? groups?
-                  :on-click groups-click})]))
+                  :on-click groups-click
+                  :translator translator
+                  :locale locale})]))
 
 (defn groups-results
   "The Groups grid, empty state and infinite-scroll sentinel."
-  [{:keys [groups empty? exhausted? next-offset summary groups-url]}]
-  [:div {:id "connections-groups-results"
-         :data-signals (js-literal {:connections-groups-offset (or next-offset 0)
-                                    :connections-groups-exhausted (boolean exhausted?)})}
-   [:div {:id "connections-groups-grid"
-          :class grid-classes
-          :style "overflow-anchor: none;"}
-    (map group-card groups)]
-   [:div {:id "connections-groups-empty"
-          :class (if empty?
-                   ["py-8" "text-center" "font-body" "text-body-sm" "text-text-muted"]
-                   ["hidden" "py-8" "text-center" "font-body" "text-body-sm"
-                    "text-text-muted"])}
-    "No matching connections found."]
-   [:div {:id "connections-groups-sentinel"
-          :class ["pt-2" "flex" "flex-col" "items-center" "justify-center" "gap-2"]
-          :data-on-intersect
-          (str "$connectionsGroupsOffset > 0 && !$connectionsGroupsExhausted && "
-               "@get('" groups-url "?patch-mode=append')")}
-    [:span {:id "connections-groups-summary"
-            :class ["font-label" "text-label-xs" "text-text-muted"]}
-     summary]]])
+  [{:keys [groups empty? exhausted? next-offset summary groups-url translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:id "connections-groups-results"
+           :data-signals (js-literal {:connections-groups-offset (or next-offset 0)
+                                      :connections-groups-exhausted (boolean exhausted?)})}
+     [:div {:id "connections-groups-grid"
+            :class grid-classes
+            :style "overflow-anchor: none;"}
+      (map #(group-card (assoc % :translator translator :locale locale)) groups)]
+     [:div {:id "connections-groups-empty"
+            :class (if empty?
+                     ["py-8" "text-center" "font-body" "text-body-sm" "text-text-muted"]
+                     ["hidden" "py-8" "text-center" "font-body" "text-body-sm"
+                      "text-text-muted"])}
+      (t :connections/no-matching)]
+     [:div {:id "connections-groups-sentinel"
+            :class ["pt-2" "flex" "flex-col" "items-center" "justify-center" "gap-2"]
+            :data-on-intersect
+            (str "$connectionsGroupsOffset > 0 && !$connectionsGroupsExhausted && "
+                 "@get('" groups-url "?patch-mode=append')")}
+      [:span {:id "connections-groups-summary"
+              :class ["font-label" "text-label-xs" "text-text-muted"]}
+       summary]]]))
 
 (defn panel
   "The active tab's results panel."
@@ -142,26 +150,27 @@
 
 (defn section
   "The full Connections card: header controls plus the directory."
-  [{:keys [create-group-url active-tab common-only?] :as model}]
-  [:section {:id "connections-section"
-             :data-signals (js-literal {:connections-tab (name (or active-tab :people))
-                                        :connections-common-only (boolean common-only?)})
-             :class ["rounded-xl" "bg-surface-container-low" "border" "border-border"
-                     "p-5" "sm:p-8" "space-y-5" "min-w-0"]}
-   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
-    [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-     "Connections"]
-    [:div {:class ["flex" "flex-wrap" "items-center" "gap-2.5"]}
-     (common-switch model)
-     (when create-group-url
-       [:a {:href create-group-url
-            :id "create-group-link"
-            :class ["inline-flex" "items-center" "gap-1.5" "px-3.5" "py-1.5"
-                    "min-h-[34px]" "rounded-lg" "bg-surface-container"
-                    "hover:bg-surface-container-high" "border"
-                    "border-border-gold" "text-primary-fixed" "font-label"
-                    "text-label-xs" "uppercase" "tracking-wider"
-                    "transition-colors" "whitespace-nowrap"]}
-        (layout/icon ["text-[16px]"] "add")
-        [:span "Create Group"]])]]
-   (directory model)])
+  [{:keys [create-group-url active-tab common-only? translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:section {:id "connections-section"
+               :data-signals (js-literal {:connections-tab (name (or active-tab :people))
+                                          :connections-common-only (boolean common-only?)})
+               :class ["rounded-xl" "bg-surface-container-low" "border" "border-border"
+                       "p-5" "sm:p-8" "space-y-5" "min-w-0"]}
+     [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
+      [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
+       (t :connections/title)]
+      [:div {:class ["flex" "flex-wrap" "items-center" "gap-2.5"]}
+       (common-switch model)
+       (when create-group-url
+         [:a {:href create-group-url
+              :id "create-group-link"
+              :class ["inline-flex" "items-center" "gap-1.5" "px-3.5" "py-1.5"
+                      "min-h-[34px]" "rounded-lg" "bg-surface-container"
+                      "hover:bg-surface-container-high" "border"
+                      "border-border-gold" "text-primary-fixed" "font-label"
+                      "text-label-xs" "uppercase" "tracking-wider"
+                      "transition-colors" "whitespace-nowrap"]}
+          (layout/icon ["text-[16px]"] "add")
+          [:span (t :connections/create-group)]])]]
+     (directory model)]))
