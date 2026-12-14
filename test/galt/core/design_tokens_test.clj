@@ -76,7 +76,8 @@
   (is (= "#eef2f7" (token-value dark-theme "--color-on-background")))
   (is (= "#251a00" (token-value dark-theme "--color-on-primary-fixed")))
   (is (= "#002b3d" (token-value dark-theme "--color-on-secondary")))
-  (is (= "#38bdf8" (token-value dark-theme "--color-secondary"))))
+  (is (= "#38bdf8" (token-value dark-theme "--color-secondary")))
+  (is (= "#34d399" (token-value dark-theme "--color-status-success"))))
 
 (deftest light-overrides-match-stitch-3-0-0
   (is (= "#334155" (token-value light-theme "--color-on-surface-variant")))
@@ -85,7 +86,8 @@
   (is (= "#ffffff" (token-value light-theme "--color-on-primary-fixed")))
   (is (= "#131313" (token-value light-theme "--color-on-secondary")))
   (is (= "#d97706" (token-value light-theme "--color-primary")))
-  (is (= "#2A2A2A" (token-value light-theme "--color-on-primary"))))
+  (is (= "#ffffff" (token-value light-theme "--color-on-primary")))
+  (is (= "#059669" (token-value light-theme "--color-status-success"))))
 
 (deftest removed-roles-are-absent-from-the-theme
   (doseq [role removed-roles]

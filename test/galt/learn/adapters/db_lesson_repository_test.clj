@@ -199,3 +199,12 @@
     (lesson-repo/add-lesson repository (assoc (lesson id []) :quiz (sample-quiz)))
     (lesson-repo/update-lesson repository id {:publish-at nil})
     (is (= 2 (count (get-in (lesson-repo/find-lesson-by-id repository id) [:quiz :questions]))))))
+
+(deftest find-lesson-by-slug-loads-quiz
+  (let [{:keys [db]} (fake/new-db)
+        repository (repo/new-db-lesson-repository db)
+        id (random-uuid)]
+    (lesson-repo/add-lesson repository (assoc (lesson id ["money"]) :quiz (sample-quiz)))
+    (let [loaded (lesson-repo/find-lesson-by-slug repository "sound-money")]
+      (is (false? (get-in loaded [:quiz :disabled])))
+      (is (= 2 (count (get-in loaded [:quiz :questions])))))))

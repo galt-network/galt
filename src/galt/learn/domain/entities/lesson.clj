@@ -16,6 +16,7 @@
 (s/def ::video-key (s/nilable string?))
 (s/def ::publish-at (s/nilable some?))
 (s/def ::reward-obj (s/and int? #(<= 0 %)))
+(s/def ::is-free boolean?)
 
 (def min-quiz-questions 1)
 (def max-quiz-questions 5)
@@ -36,4 +37,4 @@
 
 (s/def ::lesson
   (s/keys :req-un [::title ::slug ::topics ::content ::reward-obj]
-          :opt-un [::id ::summary ::thumbnail-key ::video-url ::video-key ::publish-at ::quiz]))
+          :opt-un [::id ::summary ::thumbnail-key ::video-url ::video-key ::publish-at ::is-free ::quiz]))

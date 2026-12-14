@@ -27,6 +27,7 @@
   --color-secondary-fixed: #bae6fd;
   --color-secondary-fixed-dim: #38bdf8;
   --color-status-error: #ff453a;
+  --color-status-success: #34d399;
   --color-surface: #1f2938;
   --color-surface-bright: #414c5c;
   --color-surface-container: #293545;
@@ -117,7 +118,7 @@ html.light {
   --color-text-secondary: #334155;
   --color-text-muted: #64748b;
   --color-primary: #d97706;
-  --color-on-primary: #2A2A2A;
+  --color-on-primary: #ffffff;
   --color-primary-container: #fef3c7;
   --color-on-primary-container: #b45309;
   --color-primary-fixed: #b45309;
@@ -129,6 +130,7 @@ html.light {
   --color-border-gold: #cbd8e6;
   --color-border-subtle: #d4e0ec;
   --color-status-error: #b91c1c;
+  --color-status-success: #059669;
 }
 
 /* Canvas and frosted-surface recipes from DESIGN.md. They are unlayered, so
@@ -206,9 +208,13 @@ html.light header .text-text-muted {
   color: #475569;
 }
 
-/* Invalid fields keep the same red outline in light mode. */
+/* Invalid and success states keep their semantic outline in light mode. */
 html.light .border-status-error {
   border-color: #b91c1c;
+}
+
+html.light .border-status-success {
+  border-color: #059669;
 }
 
 @layer base {

@@ -1,6 +1,8 @@
 (ns galt.learn.adapters.presentation.learn
-  (:require [clojure.string :as str]
+  (:require [charred.api :as charred]
+            [clojure.string :as str]
             [galt.core.adapters.url-helpers :as url]
+            [galt.core.views.landing-buttons :as buttons]
             [galt.core.views.new-layout :as layout]))
 
 (def ^:private views
@@ -159,44 +161,126 @@
   [:div {:class ["w-full" height "rounded-full" "bg-surface-container-highest" "overflow-hidden"]}
    [:div {:class ["h-full" "rounded-full" "bg-primary"] :style "width: 0%;"}]])
 
+(defn- lesson-status-pill
+  [{:keys [locked? is-free progress-status]}]
+  (cond
+    locked?
+    [:span {:class (conj glass-pill "inline-flex" "items-center" "gap-1" "text-text-muted")}
+     (layout/icon ["text-[13px]"] "lock")
+     [:span "Locked"]]
+
+    (= :completed progress-status)
+    [:span {:class ["inline-flex" "items-center" "gap-1" "px-2.5" "py-0.5" "rounded-full"
+                    "bg-surface-container-lowest/90" "backdrop-blur-md" "font-label"
+                    "text-[11px]" "text-status-success" "uppercase" "font-semibold"
+                    "border" "border-status-success/40"]}
+     (layout/icon ["text-[13px]"] "check_circle")
+     [:span "Completed"]]
+
+    (= :in-progress progress-status)
+    [:span {:class (conj glass-pill "inline-flex" "items-center" "gap-1")}
+     (layout/icon ["text-[13px]"] "schedule")
+     [:span "In Progress"]]
+
+    (and (nil? progress-status) is-free)
+    [:span {:class glass-pill} "Free"]
+
+    :else
+    [:span {:class glass-pill} (if is-free "Free" "New")]))
+
+(def ^:private secondary-lesson-button
+  ["w-full" "mt-2" "py-3" "px-4" "rounded-lg" "bg-surface-container-high" "hover:bg-surface-container-highest"
+   "border" "border-border-gold/40" "text-text-primary" "font-label" "text-label-md" "font-semibold"
+   "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "transition-all" "active:scale-[0.98]"])
+
+(def ^:private locked-lesson-button
+  ["w-full" "mt-2" "py-3" "px-4" "rounded-lg" "bg-surface-container" "hover:bg-surface-container-high"
+   "border" "border-border-gold/20" "text-text-muted" "hover:text-text-primary" "font-label" "text-label-md"
+   "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2"
+   "transition-all" "cursor-pointer" "active:scale-[0.98]"])
+
+(defn- lesson-action
+  [{:keys [slug locked? progress-status]}]
+  (cond
+    locked?
+    [:button {:type "button"
+              :data-on:click (str "$loginReturnTo = '/learn/" slug "'; $learnLoginDialog = true")
+              :class locked-lesson-button}
+     (layout/icon ["text-[18px]"] "lock")
+     [:span "Log in to unlock"]]
+
+    (= :completed progress-status)
+    [:a {:href (str "/learn/" slug)
+         :class secondary-lesson-button}
+     (layout/icon ["text-[18px]"] "replay")
+     [:span "Review Lesson"]]
+
+    (= :in-progress progress-status)
+    [:a {:href (str "/learn/" slug)
+         :class (into ["mt-2" "py-3"] (remove #{"py-2"} primary-button))}
+     (layout/icon ["text-[18px]"] "play_arrow")
+     [:span "Resume Lesson"]]
+
+    :else
+    [:a {:href (str "/learn/" slug)
+         :class secondary-lesson-button}
+     (layout/icon ["text-[18px]"] "play_arrow")
+     [:span "Start Lesson"]]))
+
 (defn- lesson-card
-  [{:keys [ordinal title summary slug topics] :as lesson}]
+  [{:keys [ordinal title summary topics read-minutes has-video? has-quiz? locked? is-free progress-status] :as lesson}
+   logged-in?]
   [:article {:class (conj card "flex" "flex-col" "h-full" "justify-between")}
    (card-header lesson
                 [[:span {:class glass-pill} (ordinal-label "Lesson" ordinal)]
-                 [:span {:class glass-pill} "Unlocked"]])
+                 (lesson-status-pill {:locked? locked?
+                                      :is-free (and (not logged-in?) is-free)
+                                      :progress-status (when logged-in? progress-status)})])
    [:div {:class ["p-5" "flex" "flex-col" "space-y-4" "flex-1" "justify-between"]}
-    [:div {:class ["space-y-1.5"]}
+    [:div {:class ["space-y-2"]}
      (when (seq topics)
        [:div {:class ["font-label" "text-label-sm" "text-text-muted" "normal-case" "capitalize"]}
         (str/join " • " topics)])
      [:h4 {:class ["font-headline" "text-headline-md" "text-text-primary" "leading-tight"]}
       title]
      [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "line-clamp-2"]}
-      summary]]
-    [:a {:href (str "/learn/" slug)
-         :class ["w-full" "mt-2" "py-3" "px-4" "rounded-lg" "bg-surface-container-high" "hover:bg-surface-container-highest" "border" "border-border-gold/40" "text-text-primary" "font-label" "text-label-md" "font-semibold" "tracking-wider" "uppercase" "flex" "items-center" "justify-center" "gap-2" "transition-all" "active:scale-[0.98]"]}
-     (layout/icon ["text-[18px]"] "play_arrow")
-     [:span "Start Lesson"]]]])
+      summary]
+     [:div {:class ["flex" "flex-wrap" "items-center" "gap-3" "pt-1" "font-label" "text-label-sm" "text-text-muted"]}
+      [:span {:class ["inline-flex" "items-center" "gap-1"]}
+       (layout/icon ["text-[15px]" "text-primary-fixed"] "schedule")
+       [:span (str "~" (or read-minutes 1) " min")]]
+      (when has-video?
+        [:span {:class ["inline-flex" "items-center" "gap-1"]}
+         (layout/icon ["text-[15px]" "text-primary-fixed"] "play_circle")
+         [:span "Video"]])
+      (when has-quiz?
+        [:span {:class ["inline-flex" "items-center" "gap-1"]}
+         (layout/icon ["text-[15px]" "text-primary-fixed"] "quiz")
+         [:span "Quiz"]])]]
+    (lesson-action lesson)]])
 
 (defn- module-card
-  [{:keys [ordinal title topics lessons lesson-count] :as module}]
-  [:article {:class card}
+  [{:keys [ordinal title summary topics lessons lesson-count] :as module} _logged-in?]
+  [:article {:class (conj card "flex" "flex-col" "h-full" "justify-between")}
    (card-header module
                 [[:span {:class glass-pill} (ordinal-label "Module" ordinal)]
                  [:span {:class glass-pill} (str "Unlocked • 0/" lesson-count)]])
-   [:div {:class ["p-5" "flex" "flex-col" "space-y-4"]}
-    [:div {:class ["space-y-1"]}
-     (when (seq topics)
-       [:div {:class ["font-label" "text-[11px]" "text-text-muted" "uppercase" "tracking-wider"]}
-        [:span {:class ["normal-case" "capitalize"]} (str/join " • " topics)]])
-     [:h4 {:class ["font-headline" "text-headline-sm" "text-text-primary" "leading-tight"]}
-      title]]
-    [:div {:class ["space-y-1.5"]}
-     [:div {:class ["flex" "items-center" "justify-between" "font-label" "text-[11px]" "text-text-muted"]}
-      [:span "Module Progress"]
-      [:span {:class ["text-primary-fixed" "font-semibold"]} "0%"]]
-     (progress-bar "h-1.5")]
+   [:div {:class ["p-5" "flex" "flex-col" "space-y-4" "flex-1" "justify-between"]}
+    [:div {:class ["space-y-4"]}
+     [:div {:class ["space-y-1.5"]}
+      (when (seq topics)
+        [:div {:class ["font-label" "text-[11px]" "text-text-muted" "uppercase" "tracking-wider"]}
+         [:span {:class ["normal-case" "capitalize"]} (str/join " • " topics)]])
+      [:h4 {:class ["font-headline" "text-headline-sm" "text-text-primary" "leading-tight"]}
+       title]
+      (when-not (str/blank? summary)
+        [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "line-clamp-2"]}
+         summary])]
+     [:div {:class ["space-y-1.5"]}
+      [:div {:class ["flex" "items-center" "justify-between" "font-label" "text-[11px]" "text-text-muted"]}
+       [:span "Module Progress"]
+       [:span {:class ["text-primary-fixed" "font-semibold"]} "0%"]]
+      (progress-bar "h-1.5")]]
     (if (empty? lessons)
       [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
        "No published lessons yet."]
@@ -212,43 +296,77 @@
         (layout/icon ["text-[16px]"] "arrow_forward")]])]])
 
 (defn- curriculum-card
-  [{:keys [ordinal title summary lesson-count modules]}]
-  [:article {:class ["rounded-xl" "bg-surface-container-low" "border" "border-border-gold/30" "shadow-[0_4px_20px_rgba(0,0,0,0.5)]" "p-5" "sm:p-6" "space-y-5"]}
-   [:div {:class ["flex" "flex-col" "md:flex-row" "md:items-center" "justify-between" "gap-4"]}
-    [:div {:class ["space-y-1.5"]}
-     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
-      [:span {:class ["px-2.5" "py-0.5" "rounded-full" "bg-primary/15" "border" "border-border-gold/30" "font-label" "text-[11px]" "text-primary-fixed" "uppercase" "font-semibold"]}
-       (ordinal-label "Curriculum" ordinal)]
-      [:span {:class ["font-label" "text-[11px]" "text-secondary" "uppercase" "font-semibold"]}
-       "Unlocked • 0%"]]
-     [:h4 {:class ["font-headline" "text-headline-md" "text-text-primary" "leading-tight"]}
-      title]
-     [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "max-w-3xl"]}
-      summary]]
-    [:div {:class ["flex" "flex-col" "sm:items-end" "gap-2" "shrink-0"]}
-     [:span {:class ["font-label" "text-label-md" "text-primary-fixed" "font-semibold"]}
-      (str "0 / " lesson-count " LESSONS CLEARED")]
-     [:div {:class ["w-full" "sm:w-48"]}
-      (progress-bar "h-2")]]]
-   (if (empty? modules)
-     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
-      "No published modules yet."]
-     [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-4" "pt-2" "border-t" "border-border-gold/20"]}
-      (map (fn [{:keys [ordinal title lesson-count]}]
-             [:div {:class ["p-4" "rounded-xl" "bg-surface-container" "border" "border-border-gold/20"]}
-              [:span {:class ["font-label" "text-[11px]" "text-text-muted" "uppercase" "block"]}
-               (str (ordinal-label "Module" ordinal) " • " lesson-count " Lesson" (when (> lesson-count 1) "s"))]
-              [:h5 {:class ["font-headline" "text-headline-sm" "text-text-primary" "truncate"]}
-               title]])
-           modules)])])
+  [{:keys [ordinal title summary topics lesson-count modules] :as curriculum} _logged-in?]
+  (let [first-lesson (some (comp first :lessons) modules)]
+    [:article {:class (conj card "flex" "flex-col" "h-full" "justify-between")}
+     (card-header curriculum
+                  [[:span {:class glass-pill} (ordinal-label "Curriculum" ordinal)]
+                   [:span {:class glass-pill} (str "Unlocked • 0/" lesson-count)]])
+     [:div {:class ["p-5" "flex" "flex-col" "space-y-4" "flex-1" "justify-between"]}
+      [:div {:class ["space-y-4"]}
+       [:div {:class ["space-y-1.5"]}
+        (when (seq topics)
+          [:div {:class ["font-label" "text-[11px]" "text-text-muted" "uppercase" "tracking-wider"]}
+           [:span {:class ["normal-case" "capitalize"]} (str/join " • " topics)]])
+        [:h4 {:class ["font-headline" "text-headline-sm" "text-text-primary" "leading-tight"]}
+         title]
+        (when-not (str/blank? summary)
+          [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "line-clamp-2"]}
+           summary])]
+       [:div {:class ["space-y-1.5"]}
+        [:div {:class ["flex" "items-center" "justify-between" "font-label" "text-[11px]" "text-text-muted"]}
+         [:span "Curriculum Progress"]
+         [:span {:class ["text-primary-fixed" "font-semibold"]} "0%"]]
+        (progress-bar "h-1.5")]]
+      (if (empty? modules)
+        [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
+         "No published modules yet."]
+        [:div {:class ["space-y-4"]}
+         [:ul {:class ["space-y-2" "pt-1" "border-t" "border-border-gold/20"]}
+          (map (fn [{:keys [ordinal title lesson-count]}]
+                 [:li {:class ["flex" "items-center" "justify-between" "gap-2" "text-body-sm" "text-on-surface-variant"]}
+                  [:span {:class ["truncate"]} (str ordinal ". " title)]
+                  [:span {:class ["shrink-0" "font-label" "text-[11px]" "text-text-muted"]}
+                   (str lesson-count " Lesson" (when (not= 1 lesson-count) "s"))]])
+               modules)]
+         (when first-lesson
+           [:a {:href (str "/learn/" (:slug first-lesson)) :class primary-button}
+            [:span "Start Curriculum"]
+            (layout/icon ["text-[16px]"] "arrow_forward")])])]]))
 
 (def ^:private cards
   {:lessons lesson-card
    :modules module-card
    :curricula curriculum-card})
 
+(defn- learn-login-dialog
+  []
+  [:dialog {:id "learn-login-dialog"
+            :aria-labelledby "learn-login-dialog-title"
+            :class ["m-auto" "w-full" "max-w-md" "rounded-xl" "border" "border-border-gold/40"
+                    "bg-surface-container-low" "text-text-primary" "shadow-2xl"
+                    "backdrop:bg-canvas-base/80"]
+            :data-effect "$learnLoginDialog ? (el.open || el.showModal()) : (el.open && el.close())"
+            :data-on:close "$learnLoginDialog = false"
+            :data-on:click "evt.target === el && ($learnLoginDialog = false)"}
+   [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
+    [:h2 {:id "learn-login-dialog-title"
+          :class ["font-headline" "text-headline-md" "text-text-primary"]}
+     "Log in to unlock this lesson"]
+    [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
+     "Become a GALT user and log in to unlock all lessons, take quizzes, track your progress, and earn OBJ rewards. No email or personal information needed."]
+    [:div {:class ["flex" "flex-col-reverse" "sm:flex-row" "justify-end" "gap-3" "pt-2"]}
+     [:button {:type "button"
+               :data-on:click "$learnLoginDialog = false"
+               :class buttons/secondary-dialog-classes}
+      "Not now"]
+     [:a {:href "/login?return_to=%2Flearn"
+          :data-attr:href "'/login?return_to=' + encodeURIComponent($loginReturnTo || '/learn')"
+          :class buttons/primary-dialog-classes}
+      "Log in"]]]])
+
 (defn- view
-  [{:keys [view items]}]
+  [{:keys [view items logged-in?]}]
   (let [{:keys [eyebrow title noun empty-text]} (views view)]
     [:section {:class ["flex" "flex-col" "space-y-5"]}
      [:div {:class ["flex" "items-center" "justify-between"]}
@@ -263,16 +381,19 @@
          (str (count items) " " noun "s"))]]
      (if (empty? items)
        [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]} empty-text]
-       [:div {:class (into ["grid" "grid-cols-1"]
-                           (if (= :curricula view) ["lg:grid-cols-2"] ["md:grid-cols-2" "lg:grid-cols-3"]))}
-        (map (cards view) items)])]))
+       [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "lg:grid-cols-3" "gap-6"]}
+        (map #((cards view) % logged-in?) items)])]))
 
 (defn present
-  [catalog]
+  [{:keys [logged-in?] :as catalog}]
   {:page-title "Learn"
-   :content [:div
+   :content [:div (when-not logged-in?
+                    {:data-signals (charred/write-json-str {:learnLoginDialog false
+                                                            :loginReturnTo "/learn"})})
              (sub-header catalog)
              [:div {:class ["max-w-7xl" "mx-auto" "flex" "flex-col" "space-y-8" "pt-6" "md:pt-8"]}
               (filters catalog)
               (hero)
-              (view catalog)]]})
+              (view catalog)]
+             (when-not logged-in?
+               (learn-login-dialog))]})

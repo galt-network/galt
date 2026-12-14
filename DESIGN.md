@@ -41,6 +41,7 @@ colors:
   border-gold: '#596656'
   outline: '#8c9ab0'
   status-error: '#ff453a'
+  status-success: '#34d399'
   light:
     canvas-base: '#f2f6fa'
     background: '#f2f6fa'
@@ -55,7 +56,7 @@ colors:
     surface-container-high: '#e8f0f8'
     surface-container-highest: '#d4e0ec'
     primary: '#d97706'
-    on-primary: '#2A2A2A'
+    on-primary: '#ffffff'
     primary-container: '#fef3c7'
     on-primary-container: '#b45309'
     primary-fixed: '#b45309'
@@ -70,6 +71,7 @@ colors:
     border-subtle: '#d4e0ec'
     border-gold: '#cbd8e6'
     status-error: '#b91c1c'
+    status-success: '#059669'
 typography:
   display-lg:
     fontFamily: 'Playfair Display'
@@ -194,6 +196,7 @@ Titanium & Cyan-Gold dark mode and analogous Ice Slate light mode design system 
 | Border Subtle | `colors.border-subtle` | `#3b4a5e` | `#d4e0ec` | Hairline dividers, header/footer borders |
 | Border Gold | `colors.border-gold` | `#596656` | `#cbd8e6` | Warm-slate card borders, badge outlines |
 | Status Error | `colors.status-error` | `#ff453a` | `#b91c1c` | Destructive actions, negative comparison indicators |
+| Status Success | `colors.status-success` | `#34d399` | `#059669` | Correct quiz answers, completed lesson status |
 
 ## Typography
 - **Display & Editorial Headline Font**: Playfair Display (`font-display`, `font-headline`)

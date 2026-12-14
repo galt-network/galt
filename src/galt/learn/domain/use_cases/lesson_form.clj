@@ -76,7 +76,8 @@
              :thumbnail-key (some-> (fetch params :thumbnail-key) str/trim not-empty)
              :video-url (some-> (fetch params :video-url) str/trim not-empty)
              :video-key (some-> (fetch params :video-key) str/trim not-empty)
-             :reward-obj (if (str/blank? raw-reward) 0 (parse-long raw-reward))}
+             :reward-obj (if (str/blank? raw-reward) 0 (parse-long raw-reward))
+             :is-free (contains? #{"true" "on" "1" true} (fetch params :is-free))}
       (some? quiz) (assoc :quiz quiz))))
 
 (defn- validate-quiz-question

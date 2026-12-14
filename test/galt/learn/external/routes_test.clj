@@ -70,7 +70,7 @@
      ((rr/ring-handler (learn-routes/router deps)) request))))
 
 (deftest learn-page-lists-only-published-lessons
-  (fixture! {:lessons [{:slug "sound-money" :title "Sound Money" :summary "Why scarcity matters." :content "Body." :topics ["bitcoin"]}
+  (fixture! {:lessons [{:slug "sound-money" :title "Sound Money" :summary "Why scarcity matters." :content "Body." :topics ["bitcoin"] :is-free true}
                        {:slug "draft" :title "Draft Lesson" :publish-at nil}
                        {:slug "scheduled" :title "Scheduled Lesson" :publish-at future}]})
   (let [response (page "/learn")
@@ -119,8 +119,9 @@
       (is (str/includes? body "Sovereign Curriculums"))
       (is (str/includes? body "Curriculum 01"))
       (is (str/includes? body "Austrian Path"))
-      (is (str/includes? body "Module 01 • 1 Lesson"))
-      (is (str/includes? body "0 / 1 LESSONS CLEARED"))
+      (is (str/includes? body "1. Published Module"))
+      (is (str/includes? body "1 Lesson"))
+      (is (str/includes? body "Unlocked • 0/1"))
       (is (not (str/includes? body "Draft Module"))))))
 
 (deftest unknown-view-falls-back-to-lessons
@@ -151,7 +152,7 @@
 (deftest lesson-page-renders-the-lesson-and-its-neighbours
   (let [first-id (random-uuid)
         next-id (random-uuid)]
-    (fixture! {:lessons [{:id first-id :slug "first" :title "First Lesson" :summary "About first." :content "## Intro\n\nBody text." :topics ["bitcoin"]}
+    (fixture! {:lessons [{:id first-id :slug "first" :title "First Lesson" :summary "About first." :content "## Intro\n\nBody text." :topics ["bitcoin"] :is-free true}
                          {:id next-id :slug "next" :title "Next Lesson" :content ""}]
                :modules [{:title "Module One" :lesson-ids [first-id next-id]}]})
     (let [response (page "/learn/first")
@@ -164,7 +165,7 @@
       (is (str/includes? body "href=\"/learn/next\"")))))
 
 (deftest last-lesson-has-no-next-link
-  (fixture! {:lessons [{:slug "last" :title "Last Lesson" :content ""}]})
+  (fixture! {:lessons [{:slug "last" :title "Last Lesson" :content "" :is-free true}]})
   (let [response (page "/learn/last")
         body (:body response)]
     (is (= 200 (:status response)))
@@ -818,7 +819,7 @@
       (is (str/includes? body "id=\"thumbnail-upload-form\"") path)
       (is (str/includes? body "form=\"thumbnail-upload-form\"") path)
       (is (str/includes? body "as=thumbnailUrl") path)
-      (is (str/includes? body "$thumbnailFile &amp;&amp; @post") path)
+      (is (str/includes? body "el.files &amp;&amp; el.files.length &amp;&amp; @post") path)
       (is (str/includes? body "selector: &apos;#thumbnail-upload-form&apos;") path)
       (is (str/includes? body "data-indicator:thumbnail-uploading") path)
       (is (str/includes? body "Uploading…") path)
@@ -838,7 +839,7 @@
         (is (str/includes? body "id=\"video-upload-form\"") path)
         (is (str/includes? body "form=\"video-upload-form\"") path)
         (is (str/includes? body "as=videoUrl") path)
-        (is (str/includes? body "$videoFile &amp;&amp; @post") path)
+        (is (str/includes? body "el.files &amp;&amp; el.files.length &amp;&amp; (@post") path)
         (is (str/includes? body "selector: &apos;#video-upload-form&apos;") path)
         (is (str/includes? body "data-indicator:video-uploading") path)
         (is (str/includes? body "$videoMode = &apos;upload&apos;") path)
@@ -857,7 +858,7 @@
 (deftest remove-video-clears-the-url
   (let [{:keys [body]} (full-page "/learn/admin/lesson/new" {:user-id 1 :admin true})]
     (is (str/includes? body "Remove video"))
-    (is (str/includes? body "$videoUrl = &apos;&apos;; $videoFile = &apos;&apos;"))))
+    (is (str/includes? body "$videoUrl = &apos;&apos;"))))
 
 (deftest video-tab-defaults-to-upload-for-a-stored-file
   (let [row (assoc (stored-lesson 1) :video-key "videos/treatise.mp4")
@@ -1277,3 +1278,61 @@
       (is (= 422 status) (pr-str payload))
       (is (str/includes? body expected-error) (pr-str payload))
       (is (str/includes? body "&quot;quizEnabled&quot;:true") (pr-str payload)))))
+
+(deftest lesson-is-free-checkbox-round-trips
+  (let [rows (atom [])
+        {:keys [status]} (full-page "/learn/admin/lesson" {:user-id 1 :admin true} rows
+                                    (mock/request :post "/learn/admin/lesson"
+                                                  (lesson-params {:is-free "true"})))
+        saved (first @rows)
+        edit-res (full-page (str "/learn/admin/lesson/" (:id saved) "/edit")
+                            {:user-id 1 :admin true} rows)]
+    (is (= 303 status))
+    (is (true? (:is-free saved)))
+    (is (re-find #"<input[^>]*checked=\"checked\"[^>]*id=\"lesson-is-free\"" (:body edit-res)))))
+
+(deftest validation-error-preserves-uploaded-media-and-publish-at
+  (let [thumb "http://localhost:8081/files/images/thumb.png"
+        video "http://localhost:8081/files/videos/clip.mp4"
+        lesson-res (full-page "/learn/admin/lesson" {:user-id 1 :admin true} (atom [])
+                              (mock/request :post "/learn/admin/lesson"
+                                            (lesson-params {:title ""
+                                                            :thumbnail-url thumb
+                                                            :video-source video
+                                                            :publish-timing "scheduled"
+                                                            :publish-date "2027-06-15"
+                                                            :publish-hour "14:00"})))
+        state {:lessons (atom []) :modules (atom []) :curricula (atom [])}
+        module-res (full-page* "/learn/admin/module" {:user-id 1 :admin true} state
+                               (mock/request :post "/learn/admin/module"
+                                             {:title ""
+                                              :summary "Summary"
+                                              :content "Body"
+                                              :thumbnail-url thumb}))
+        curriculum-res (full-page* "/learn/admin/curriculum" {:user-id 1 :admin true} state
+                                   (mock/request :post "/learn/admin/curriculum"
+                                                 {:title ""
+                                                  :summary "Summary"
+                                                  :content "Body"
+                                                  :thumbnail-url thumb}))]
+    (is (= 422 (:status lesson-res)))
+    (is (str/includes? (:body lesson-res) "thumb.png"))
+    (is (str/includes? (:body lesson-res) "clip.mp4"))
+    (is (str/includes? (:body lesson-res) "2027-06-15"))
+    (is (= 422 (:status module-res)))
+    (is (str/includes? (:body module-res) "thumb.png"))
+    (is (= 422 (:status curriculum-res)))
+    (is (str/includes? (:body curriculum-res) "thumb.png"))))
+
+(deftest admin-studio-renders-thumbnails-and-video-key
+  (let [state {:lessons (atom [(assoc (stored-lesson 1) :video-key "videos/uploaded.mp4" :video-url nil)])
+               :modules (atom [{:id (random-uuid) :title "Mod 1" :summary "Summary" :topics []
+                                :thumbnail-key "images/mod-thumb.png" :publish-at past :lessons []}])
+               :curricula (atom [{:id (random-uuid) :title "Cur 1" :summary "Summary" :topics []
+                                  :thumbnail-key "images/cur-thumb.png" :publish-at past :modules []}])}
+        {:keys [status body]} (admin-get "/learn/admin" state)]
+    (is (= 200 status))
+    (is (str/includes? body "images/mod-thumb.png"))
+    (is (str/includes? body "images/cur-thumb.png"))
+    (is (str/includes? body ">Video<"))
+    (is (not (str/includes? body ">Text only<")))))

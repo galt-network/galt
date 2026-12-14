@@ -158,7 +158,7 @@
 (def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
 
 (def ^:private thumbnail-upload-action
-  (str "$thumbnailFile && @post('/files?module=thumbnail&as=thumbnailUrl', "
+  (str "el.files && el.files.length && @post('/files?module=thumbnail&as=thumbnailUrl', "
        "{contentType: 'form', selector: '#" thumbnail-upload-form-id "'})"))
 
 (defn thumbnail-upload-form
@@ -170,9 +170,9 @@
 (def ^:private video-upload-form-id "video-upload-form")
 
 (def ^:private video-upload-action
-  (str "$videoFile && @post('/files?module=video&as=videoUrl', "
-       "{contentType: 'form', selector: '#" video-upload-form-id "'}); "
-       "$videoFile && ($videoMode = 'upload')"))
+  (str "el.files && el.files.length && (@post('/files?module=video&as=videoUrl', "
+       "{contentType: 'form', selector: '#" video-upload-form-id "'}), "
+       "($videoMode = 'upload'))"))
 
 (defn- video-upload-form
   []
@@ -199,8 +199,8 @@
      [:span "Replace"]
      [:input {:data-indicator:thumbnail-uploading ""
               :type "file" :name "uploaded-file" :form thumbnail-upload-form-id
+              :accept "image/*"
               :data-on:change thumbnail-upload-action
-              :data-bind "thumbnailFile"
               :class ["sr-only"]}]]
     [:button {:type "button" :class (into button-secondary ["!px-3"])
               :data-on:click "$thumbnailUrl = ''"
@@ -237,10 +237,10 @@
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
      [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
      [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
-     [:input {:type "file" :name "uploaded-file" :form video-upload-form-id
-              :data-indicator:video-uploading ""
+     [:input {:data-indicator:video-uploading ""
+              :type "file" :name "uploaded-file" :form video-upload-form-id
+              :accept "video/mp4,video/webm,video/*"
               :data-on:change video-upload-action
-              :data-bind "videoFile"
               :class ["sr-only"]}]]]
    [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
            :data-show "$videoUploading"} "Uploading…"]
@@ -251,7 +251,7 @@
             :data-show "$videoUrl !== ''"}]
    [:div {:class ["flex" "items-center" "gap-2"] :data-show "$videoUrl !== ''"}
     [:button {:type "button" :class (into button-secondary ["!px-3"])
-              :data-on:click "$videoUrl = ''; $videoFile = ''"}
+              :data-on:click "$videoUrl = ''"}
      (icon ["text-[16px]"] "delete") "Remove video"]]
    [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
 
@@ -606,10 +606,22 @@
        [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
         (thumbnail-field (:thumbnail-url lesson))
         (video-field)]
-       [:div {:class ["flex" "flex-col" "gap-2" "max-w-[240px]"]}
-        (field "Reward (OBJ)"
-               [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
-                        :class input-classes}])]
+       [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-end" "gap-6"]}
+        [:div {:class ["flex" "flex-col" "gap-2" "w-full" "max-w-[240px]"]}
+         (field "Reward (OBJ)"
+                [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
+                         :class input-classes}])]
+        [:label {:class ["flex" "items-center" "gap-3" "px-4" "py-3" "rounded"
+                         "bg-surface-container-lowest" "border" "border-border-subtle"
+                         "cursor-pointer" "select-none" "hover:border-border-gold/50" "transition-colors"]}
+         [:input {:id "lesson-is-free"
+                  :type "checkbox"
+                  :name "is-free"
+                  :value "true"
+                  :checked (boolean (:is-free lesson))
+                  :class ["w-4" "h-4" "accent-primary" "cursor-pointer"]}]
+         [:span {:class ["font-body" "text-body-sm" "text-text-primary"]}
+          "Free lesson (accessible without logging in)"]]]
        (quiz-section quiz-state)
        (publish-field publish-at)
        [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "pt-4" "border-t" "border-border-subtle"]}

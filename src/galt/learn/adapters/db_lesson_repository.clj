@@ -129,7 +129,7 @@
 
 (def ^:private update-columns
   [:title :slug :summary :content :thumbnail-key
-   :video-url :video-key :publish-at :reward-obj])
+   :video-url :video-key :publish-at :reward-obj :is-free])
 
 (defn- update-row
   [attrs]
@@ -163,7 +163,7 @@
   (find-lesson-by-slug [_ slug]
     (when-let [lesson (-> (query-one db-access {:select [:*] :from [:learn_lessons] :where [:= :slug slug]})
                           row->map)]
-      (topic-links/with-topics (partial query db-access) :lesson lesson)))
+      (with-lesson-details (partial query db-access) lesson)))
 
   (find-lesson-title-by-slug [_ slug]
     (some-> (query-one db-access {:select [:title] :from [:learn_lessons] :where [:= :slug slug]})

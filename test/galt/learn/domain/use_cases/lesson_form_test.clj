@@ -15,7 +15,7 @@
 (deftest parse-form-test
   (testing "a blank slug is generated from the title and reward is parsed"
     (is (= {:title "Sound Money" :slug "sound-money" :summary "" :topics ["one"]
-            :content "" :reward-obj 5
+            :content "" :reward-obj 5 :is-free false
             :thumbnail-key nil :video-url nil :video-key nil}
            (form/parse-form {:title "Sound Money" :slug " " :topics "One"
                              :summary "" :content "" :reward-obj "5"}))))

@@ -65,8 +65,7 @@
                                   {:title (or (:title item) "")
                                    :summary (or (:summary item) "")
                                    :content (or (:content item) "")
-                                   :thumbnailUrl (or (:thumbnail-url item) "")
-                                   :thumbnailFile ""}))}
+                                   :thumbnailUrl (or (:thumbnail-url item) "")}))}
      [:div {:class ["flex" "flex-col" "gap-3"]}
       [:a {:class ["inline-flex" "items-center" "gap-2" "font-label" "text-label-sm"
                    "uppercase" "tracking-wider" "text-primary-fixed" "hover:text-primary"

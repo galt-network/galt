@@ -38,6 +38,16 @@ _Avoid_: Path, permalink
 The unit in which a **Lesson**'s reward is counted. A reward is a whole number of **OBJ**, zero or more.
 _Avoid_: Points, credits, tokens
 
+### Learning progress
+
+**Quiz take**:
+One pass by a **User** through a **Lesson**'s **Quiz**, answering each question in order. A **User** may start a new take after finishing one; their best score across takes counts toward **Lesson progress**.
+_Avoid_: Attempt, run, submission
+
+**Lesson progress**:
+A **User**'s completion percentage on a single **Lesson** (0–100%), combining time spent reading the **Lesson** and their best **Quiz take** score. Reaching 100% permanently completes the **Lesson** and awards its **OBJ** reward once.
+_Avoid_: Mastery, score, completion rate
+
 ### Publishing state
 
 **Draft**:
