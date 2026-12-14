@@ -241,8 +241,6 @@
     globe
       .width(el.clientWidth || opts.defaultWidth || 640)
       .height(el.clientHeight || opts.defaultHeight || 320)
-      .globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
-      .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
       .backgroundColor("rgba(0,0,0,0)");
     var controls = globe.controls();
     controls.autoRotate = wantsAutoRotate(instance);
@@ -370,6 +368,12 @@
       setTheme: function () {
         if (instance.globe && typeof instance.opts.onTheme === "function") {
           instance.opts.onTheme(instance.globe, theme(), themeName());
+        }
+      },
+      setAutoRotate: function (enabled) {
+        instance.opts.autoRotate = Boolean(enabled);
+        if (instance.globe) {
+          instance.globe.controls().autoRotate = wantsAutoRotate(instance);
         }
       },
       destroy: function () {

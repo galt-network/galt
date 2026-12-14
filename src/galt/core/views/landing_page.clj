@@ -481,7 +481,7 @@
     [:span {:data-class:translate-x-4 "$autoRotate"
             :data-class:bg-text-primary "$autoRotate"
             :data-class:bg-text-muted "!$autoRotate"
-            :class ["absolute" "top-[2px]" "left-[2px]" "w-4" "h-4" "rounded-full"
+            :class ["absolute" "top-0.5" "left-0.5" "w-4" "h-4" "rounded-full"
                     "bg-text-primary" "translate-x-4" "transition-transform"]}]]])
 
 (defn- map-card
