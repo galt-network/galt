@@ -263,11 +263,30 @@
         (is (str/includes? html ">Ada<") query)
         (is (not (str/includes? html ">Builders<")) query)))))
 
-(deftest connect-url-only-prefills-the-query
-  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect") {:types "event"}))]
+(deftest connect-url-prefills-filters-from-query-params
+  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect") {:types "event"}))
+        unescaped (unescape-html html)]
+    (is (not (str/includes? html ">Ada<")))
+    (is (not (str/includes? html ">Builders<")))
+    (is (str/includes? html ">Bitcoin Meetup<"))
+    (is (str/includes? unescaped "\"user\": false"))
+    (is (str/includes? unescaped "\"event\": true")))
+  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect") {:types "user,group"}))]
     (is (str/includes? html ">Ada<"))
     (is (str/includes? html ">Builders<"))
-    (is (str/includes? html ">Bitcoin Meetup<"))))
+    (is (not (str/includes? html ">Bitcoin Meetup<"))))
+  (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect")
+                                                  {:format "online"
+                                                   :location "Austin, TX"
+                                                   :sort "time"
+                                                   :view "map"}))
+        unescaped (unescape-html html)]
+    (is (str/includes? unescaped "\"eventFormat\": \"online\""))
+    (is (str/includes? unescaped "\"locationLabel\": \"Austin, TX\""))
+    (is (str/includes? unescaped "\"viewMode\": \"globe\""))
+    (is (re-find #"<option selected=\"selected\" value=\"Austin, TX\">Austin, TX</option>" html))
+    (is (re-find #"<option selected=\"selected\" value=\"time\">Time</option>" html))
+    (is (re-find #"<button[^>]*aria-pressed=\"true\"[^>]*id=\"connect-view-globe\"" html))))
 
 (deftest connect-url-ignores-the-removed-filters
   (let [html (body (stub-deps) (mock/query-string (mock/request :get "/connect")
@@ -311,7 +330,10 @@
       (is (str/includes? globe-button "hidden"))
       (is (str/includes? sort-wrapper "data-class:hidden=\"$viewMode === &apos;globe&apos;\"")))
     (is (str/includes? html "id=\"connect-globe-view\""))
-    (is (str/includes? html "3D Network Globe • Click pin to inspect"))
+    (is (str/includes? html "3D Network Globe"))
+    (is (str/includes? html "id=\"connect-globe-rotate-toggle\""))
+    (is (str/includes? html "GaltConnectGlobe.setAutoRotate($autoRotate)"))
+    (is (str/includes? html "GaltConnectGlobe.syncUrl("))
     (is (str/includes? html "id=\"connect-globe-canvas\""))
     (is (str/includes? html "window.GaltConnectGlobe.init(el)"))
     (is (str/includes? html "window.GaltConnectGlobe.setPoints(el)"))))
@@ -335,6 +357,9 @@
     (is (str/includes? page "htmlElementsData"))
     (is (str/includes? page "htmlElement"))
     (is (str/includes? page "createElement(\"button\")"))
+    (is (str/includes? page "createElementNS"))
+    (is (str/includes? page "setAutoRotate"))
+    (is (str/includes? page "syncUrl"))
     (is (str/includes? page "sr-only"))))
 
 (deftest connect-globe-receives-every-located-hit-from-every-page

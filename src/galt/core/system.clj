@@ -837,12 +837,14 @@
 
      :map-points-use-case
      #::ds{:start
-           (fn [{{:keys [map-points-repo]} ::ds/config}]
+           (fn [{{:keys [map-points-repo live-connections]} ::ds/config}]
              (partial map-points-use-case
                       {:map-points-repo map-points-repo
+                       :live-connections live-connections
                        :clock (fn [] (java.time.LocalDateTime/now))}))
            :config
-           {:map-points-repo (ds/ref [:storage :map-points])}}
+           {:map-points-repo (ds/ref [:storage :map-points])
+            :live-connections (ds/ref [:storage :live-connections])}}
 
      :recent-published-lessons-use-case
      #::ds{:start

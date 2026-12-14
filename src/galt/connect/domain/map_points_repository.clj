@@ -7,4 +7,10 @@
     coordinates or name.")
   (events-around [this window]
     "Located, non-hidden Events whose span overlaps the window {:from :to}.
-    `window` is the widest window the use case may need."))
+    `window` is the widest window the use case may need.")
+  (accepted-user-connections [this]
+    "Accepted User connections where both Users are active and located.")
+  (event-rsvps [this event-ids]
+    "Active, located Users who RSVPed to any of `event-ids`.")
+  (group-locations [this]
+    "Active, located Groups with their member counts."))

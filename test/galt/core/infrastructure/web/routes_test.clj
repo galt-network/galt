@@ -58,7 +58,10 @@
   (partial map-points/map-points-use-case
            {:map-points-repo (reify map-points-repo/MapPointsRepository
                                (user-locations [_] user-rows)
-                               (events-around [_ _] event-rows))
+                               (events-around [_ _] event-rows)
+                               (accepted-user-connections [_] [])
+                               (event-rsvps [_ _] [])
+                               (group-locations [_] []))
             :clock (constantly fixed-now)}))
 
 (def ^:private deps
@@ -339,7 +342,7 @@
              :lat 58.37 :lng 26.73 :label "Tartu Salon"
              :href (str "/events/" event-id)}]
            (:mapPoints page-signals)))
-    (is (= [{:start-lat 58.38 :start-lng 26.72 :end-lat 59.44 :end-lng 24.75}]
+    (is (= []
            (:mapArcs page-signals)))
     (is (every? (fn [point]
                   (= (if (= "city" (:kind point))

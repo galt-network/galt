@@ -189,3 +189,28 @@
       (is (live/online? registry user-id))
       (is (wait-for #(not (live/online? registry user-id)) 3000))
       (finally (live/stop! registry)))))
+
+(deftest online-connected-at-tracks-latest-connection-per-user
+  (let [registry (live/new-registry {:heartbeat-ms 60000})
+        alice-id (UUID/randomUUID)
+        bob-id (UUID/randomUUID)]
+    (try
+      (is (= {} (live/online-connected-at registry)))
+      (let [c1 (live/connect! registry {:user-id alice-id :send! (fn [_])})
+            _ (Thread/sleep 5)
+            c2 (live/connect! registry {:user-id alice-id :send! (fn [_])})
+            _ (live/connect! registry {:user-id nil :send! (fn [_])})
+            _ (Thread/sleep 5)
+            b1 (live/connect! registry {:user-id bob-id :send! (fn [_])})
+            connected (live/online-connected-at registry)]
+        (is (= #{alice-id bob-id} (set (keys connected))))
+        (is (number? (get connected alice-id)))
+        (is (number? (get connected bob-id)))
+        (is (<= (get connected alice-id) (get connected bob-id)))
+        (live/disconnect! registry c2)
+        (is (contains? (live/online-connected-at registry) alice-id))
+        (live/disconnect! registry c1)
+        (is (not (contains? (live/online-connected-at registry) alice-id)))
+        (live/disconnect! registry b1)
+        (is (= {} (live/online-connected-at registry))))
+      (finally (live/stop! registry)))))

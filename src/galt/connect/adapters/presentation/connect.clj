@@ -118,91 +118,84 @@
          :data-effect "window.GaltConnectGlobe && window.GaltConnectGlobe.setPoints(el)"}])
 
 (defn- view-toggle
-  []
-  [:div {:class ["inline-flex" "p-1" "rounded-lg" "bg-surface-container-lowest"
-                 "border" "border-border-subtle"]
-         :role "group"
-         :aria-label "Visualization mode"}
-   [:button {:type "button"
-             :id "connect-view-list"
-             :aria-pressed "true"
-             :data-attr:aria-pressed "$viewMode === 'list' ? 'true' : 'false'"
-             :data-class:bg-primary "$viewMode === 'list'"
-             :data-class:text-on-primary "$viewMode === 'list'"
-             :data-class:text-on-surface-variant "!($viewMode === 'list')"
-             :data-on:click "$viewMode = 'list'"
-             :class ["px-3" "py-1.5" "rounded" "bg-primary" "text-on-primary"
-                     "font-label" "text-label-sm" "uppercase" "flex" "items-center"
-                     "gap-1.5" "transition-all"]}
-    (layout/icon ["text-[16px]"] "view_agenda")
-    [:span "List"]]
-   [:button {:type "button"
-             :id "connect-view-globe"
-             :data-globe-option "true"
-             :aria-pressed "false"
-             :data-attr:aria-pressed "$viewMode === 'globe' ? 'true' : 'false'"
-             :data-class:bg-primary "$viewMode === 'globe'"
-             :data-class:text-on-primary "$viewMode === 'globe'"
-             :data-class:text-on-surface-variant "!($viewMode === 'globe')"
-             :data-on:click "$viewMode = 'globe'; window.GaltConnectGlobe && window.GaltConnectGlobe.show()"
-             :class ["hidden" "px-3" "py-1.5" "rounded" "text-on-surface-variant"
-                     "hover:text-text-primary" "font-label" "text-label-sm" "uppercase"
-                     "flex" "items-center" "gap-1.5" "transition-all"]}
-    (layout/icon ["text-[16px]"] "public")
-    [:span "3D Globe"]]])
+  [view-mode]
+  (let [list? (not= view-mode "globe")]
+    [:div {:class ["inline-flex" "p-1" "rounded-lg" "bg-surface-container-lowest"
+                   "border" "border-border-subtle"]
+           :role "group"
+           :aria-label "Visualization mode"}
+     [:button {:type "button"
+               :id "connect-view-list"
+               :aria-pressed (if list? "true" "false")
+               :data-attr:aria-pressed "$viewMode === 'list' ? 'true' : 'false'"
+               :data-class:bg-primary "$viewMode === 'list'"
+               :data-class:text-on-primary "$viewMode === 'list'"
+               :data-class:text-on-surface-variant "!($viewMode === 'list')"
+               :data-on:click "$viewMode = 'list'"
+               :class (into ["px-3" "py-1.5" "rounded" "font-label" "text-label-sm"
+                             "uppercase" "flex" "items-center" "gap-1.5" "transition-all"]
+                            (if list?
+                              ["bg-primary" "text-on-primary"]
+                              ["text-on-surface-variant" "hover:text-text-primary"]))}
+      (layout/icon ["text-[16px]"] "view_agenda")
+      [:span "List"]]
+     [:button {:type "button"
+               :id "connect-view-globe"
+               :data-globe-option "true"
+               :aria-pressed (if list? "false" "true")
+               :data-attr:aria-pressed "$viewMode === 'globe' ? 'true' : 'false'"
+               :data-class:bg-primary "$viewMode === 'globe'"
+               :data-class:text-on-primary "$viewMode === 'globe'"
+               :data-class:text-on-surface-variant "!($viewMode === 'globe')"
+               :data-on:click "$viewMode = 'globe'; window.GaltConnectGlobe && window.GaltConnectGlobe.show()"
+               :class (into ["hidden" "px-3" "py-1.5" "rounded" "font-label" "text-label-sm"
+                             "uppercase" "flex" "items-center" "gap-1.5" "transition-all"]
+                            (if list?
+                              ["text-on-surface-variant" "hover:text-text-primary"]
+                              ["bg-primary" "text-on-primary"]))}
+      (layout/icon ["text-[16px]"] "public")
+      [:span "3D Globe"]]]))
 
-(defn- globe-inspect-card
+(defn- rotation-toggle
   []
-  [:div {:id "connect-globe-card"
-         :aria-live "polite"
-         :class ["hidden" "absolute" "z-10" "bottom-4" "left-4" "right-4" "sm:right-auto"
-                 "sm:w-80" "max-h-[calc(100%-2rem)]" "overflow-y-auto" "p-3.5"
-                 "rounded-xl" "bg-surface-container-low/95" "backdrop-blur-xl"
-                 "border" "border-border-gold" "shadow-xl"]}
-   [:a {:id "connect-globe-card-link"
-        :href "#"
-        :class ["flex" "items-center" "gap-3" "group"]}
-    [:span {:id "connect-globe-card-picture"
-            :class ["w-16" "h-16" "rounded-lg" "overflow-hidden" "border"
-                    "border-border-gold" "bg-surface-container" "flex" "items-center"
-                    "justify-center" "shrink-0"]}
-     [:img {:id "connect-globe-card-img"
-            :src ""
-            :alt ""
-            :class ["hidden" "w-full" "h-full" "object-cover"]}]
-     [:span {:id "connect-globe-card-icon"
-             :class ["material-symbols-outlined" "text-[28px]" "text-text-muted"]}
-      "hub"]]
-    [:div {:class ["min-w-0" "flex-1"]}
-     [:span {:id "connect-globe-card-meta"
-             :class ["font-label" "text-label-sm" "text-secondary" "uppercase" "block"]}]
-     [:h3 {:id "connect-globe-card-title"
-           :class ["font-headline" "text-headline-sm" "text-text-primary" "truncate"]}]
-     [:span {:id "connect-globe-card-sub"
-             :class ["font-label" "text-label-sm" "text-on-surface-variant" "block"]}]]
-    (layout/icon ["text-primary-fixed" "group-hover:translate-x-1" "transition-transform"]
-                 "arrow_forward")]
-   [:div {:id "connect-globe-card-list"
-          :class ["hidden" "space-y-2"]}
-    [:span {:id "connect-globe-card-list-heading"
-            :class ["font-label" "text-label-sm" "text-secondary" "uppercase" "block"]}]
-    [:div {:id "connect-globe-card-list-rows"
-           :class ["space-y-1"]}]]])
+  [:div {:class ["flex" "items-center" "gap-2"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                   "text-on-surface-variant"]}
+    "Rotate"]
+   [:button {:type "button"
+             :id "connect-globe-rotate-toggle"
+             :role "switch"
+             :aria-checked "true"
+             :aria-label "Toggle globe rotation"
+             :data-attr:aria-checked "$autoRotate ? 'true' : 'false'"
+             :data-on:click "$autoRotate = !$autoRotate; window.GaltConnectGlobe && window.GaltConnectGlobe.setAutoRotate($autoRotate)"
+             :data-class:bg-primary "$autoRotate"
+             :data-class:bg-surface-container-highest "!$autoRotate"
+             :class ["w-9" "h-5" "rounded-full" "bg-primary" "relative"
+                     "transition-colors" "cursor-pointer"]}
+    [:span {:data-class:translate-x-4 "$autoRotate"
+            :data-class:bg-text-primary "$autoRotate"
+            :data-class:bg-text-muted "!$autoRotate"
+            :class ["absolute" "top-[2px]" "left-[2px]" "w-4" "h-4" "rounded-full"
+                    "bg-text-primary" "translate-x-4" "transition-transform"]}]]])
 
 (defn- globe-view
-  [mapped unmapped]
+  [mapped unmapped view-mode]
   [:div {:id "connect-globe-view"
          :data-class:hidden "$viewMode === 'list'"
-         :class ["hidden" "rounded-xl" "bg-surface-container-low" "border" "border-border"
-                 "overflow-hidden"]}
+         :class (cond-> ["rounded-xl" "bg-surface-container-low" "border" "border-border"
+                         "overflow-hidden"]
+                  (not= view-mode "globe") (conj "hidden"))}
    [:div {:class ["px-4" "py-3" "border-b" "border-border-subtle" "flex" "flex-wrap"
                   "items-center" "justify-between" "gap-2"]}
     [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                     "text-on-surface-variant"]}
-     "3D Network Globe • Click pin to inspect"]
-    [:span {:id "connect-globe-count"
-            :class ["font-label" "text-label-sm" "text-secondary"]}
-     (globe-count mapped unmapped)]]
+     "3D Network Globe"]
+    [:div {:class ["flex" "items-center" "gap-4"]}
+     (rotation-toggle)
+     [:span {:id "connect-globe-count"
+             :class ["font-label" "text-label-sm" "text-secondary"]}
+      (globe-count mapped unmapped)]]]
    [:div {:class ["relative" "w-full" "h-90" "sm:h-[460px]"
                   "bg-surface-container-lowest" "overflow-hidden"]}
     (maps/globe
@@ -210,8 +203,7 @@
       :class ["relative" "w-full" "h-full"]
       :aria-label "Interactive 3D globe of Connect Hits"
       :data-effect "window.GaltConnectGlobe && window.GaltConnectGlobe.init(el)"
-      :fallback-text "Interactive 3D Globe"})
-    (globe-inspect-card)]])
+      :fallback-text "Interactive 3D Globe"})]])
 
 (defn- picture
   [{:keys [type image]}]
@@ -348,7 +340,7 @@
       (segment-button "Online" "$eventFormat === 'online'" (set-format "online") "py-2")]]))
 
 (defn- location-filter
-  [labels]
+  [labels location-label]
   [:div {:class ["space-y-2" "pt-2" "border-t" "border-border-subtle"]}
    [:label {:for "connect-location"
             :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
@@ -364,7 +356,9 @@
                      "focus-visible:ring-primary" "focus:border-primary"]}
     [:option {:value ""} "All Locations"]
     (for [label labels]
-      [:option {:value label} label])]])
+      [:option (cond-> {:value label}
+                 (= label location-label) (assoc :selected true))
+       label])]])
 
 (defn- mobile-type-segments
   []
@@ -407,7 +401,7 @@
        (get counts t 0)]])])
 
 (defn- sidebar
-  [{:keys [query types counts labels]}]
+  [{:keys [query types counts labels location-label]}]
   [:aside {:class ["lg:col-span-4" "lg:sticky" "lg:top-24" "p-4" "lg:p-6" "rounded-xl"
                    "bg-surface-container-low" "border" "border-border" "space-y-3"
                    "lg:space-y-6"]}
@@ -428,7 +422,7 @@
           :data-class:hidden "!$filtersOpen"
           :class ["hidden" "lg:block" "space-y-4" "lg:space-y-5"]}
     (event-format-segments)
-    (location-filter labels)]])
+    (location-filter labels location-label)]])
 
 (def ^:private sort-options
   [["relevance" "Relevance"]
@@ -461,13 +455,14 @@
          label])]]))
 
 (defn- results
-  [{:keys [hits total sort globe]}]
+  [{:keys [hits total sort globe view-mode]}]
   (let [{:keys [mapped unmapped]} (or globe {})
-        points (globe-points (:hits globe))]
+        points (globe-points (:hits globe))
+        globe? (= view-mode "globe")]
     [:section {:class ["lg:col-span-8" "space-y-3.5" "lg:space-y-4"]}
      [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-2" "sm:gap-3"]}
       [:div {:class ["flex" "items-center" "gap-3"]}
-       (view-toggle)
+       (view-toggle view-mode)
        [:span {:id "connect-count"
                :aria-live "polite"
                :class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
@@ -475,17 +470,19 @@
         (results-count total)]]
       (sort-select sort)]
      [:div#connect-hits {:data-class:hidden "$viewMode === 'globe'"
-                        :class ["space-y-3"]}
+                        :class (cond-> ["space-y-3"]
+                                 globe? (conj "hidden"))}
       (hit-fragment hits)]
-     [:div {:class ["h-px"]
+     [:div {:class (cond-> ["h-px"]
+                     globe? (conj "hidden"))
             :aria-hidden "true"
             :data-class:hidden "$viewMode === 'globe'"
             :data-on-intersect "@get('/connect?patch-mode=append')"}]
-     (globe-view (or mapped 0) (or unmapped 0))
+     (globe-view (or mapped 0) (or unmapped 0) view-mode)
      (globe-data points)]))
 
 (defn- page-signals
-  [{:keys [query types limit next-offset event-format location-label sort]}]
+  [{:keys [query types limit next-offset event-format location-label sort view-mode]}]
   (js-literal {:offset (or next-offset 10)
                :limit (or limit 10)
                :query (or query "")
@@ -495,13 +492,15 @@
                :event-format (or (some-> event-format name) "all")
                :location-label (or location-label "")
                :sort (or (some-> sort name) "relevance")
-               :view-mode "list"
+               :view-mode (or view-mode "list")
+               :auto-rotate true
                :filters-open false}))
 
 (defn present
   [model]
   [:div#connect {:class ["max-w-7xl" "mx-auto" "w-full" "pt-4" "pb-0" "md:py-6"]
-                 :data-signals (page-signals model)}
+                 :data-signals (page-signals model)
+                 :data-effect "window.GaltConnectGlobe && window.GaltConnectGlobe.syncUrl({viewMode: $viewMode, query: $query, user: $user, group: $group, event: $event, eventFormat: $eventFormat, locationLabel: $locationLabel, sort: $sort})"}
    [:div {:class ["grid" "grid-cols-1" "lg:grid-cols-12" "gap-5" "lg:gap-8"
                   "items-start"]}
     (sidebar model)

@@ -8,11 +8,15 @@
  *   GaltConnectGlobe.setPoints(source)  read the Hits from `source` (a #connect-globe-data
  *                                       element carrying them as JSON in data-points) and
  *                                       keep following its changes
+ *   GaltConnectGlobe.setAutoRotate(on)  enable or disable globe auto-rotation
+ *   GaltConnectGlobe.syncUrl(signals)   sync active view & filters to the URL query string
  *
- * Markers are HTML buttons in globe.gl's HTML-elements layer, clustered by
- * GaltGlobeCluster. A click opens the inspect card (#connect-globe-card). Without
- * WebGL or globe.gl the view keeps its fallback text. The globe only draws the
- * Hits the server sends; it never invents a marker.
+ * Markers are HTML elements in globe.gl's HTML-elements layer, clustered by
+ * GaltGlobeCluster: single Hits render an SVG map pin with a compact card above
+ * it; multi-Hit clusters render a count pill that zooms in or switches to List
+ * view filtered by that location. Without WebGL or globe.gl the view keeps its
+ * fallback text. The globe only draws the Hits the server sends; it never invents
+ * a marker.
  */
 (function () {
   "use strict";
@@ -21,17 +25,8 @@
   var number = Globe.number;
   var theme = Globe.theme;
   var pinColour = Globe.pinColour;
-  var markerTextColour = Globe.markerTextColour;
 
-  var CONNECT_MARKER_CLASSES =
-    "connect-globe-marker pointer-events-auto border-0 cursor-pointer " +
-    "font-label text-label-sm leading-none flex items-center justify-center " +
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
-  var CONNECT_PIN_CLASSES = "connect-globe-marker--pin";
-  var CONNECT_CARD_ROW_CLASSES =
-    "connect-globe-card-row flex items-center gap-2 rounded-lg p-1 " +
-    "hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 " +
-    "focus-visible:ring-primary";
+  var SVG_NS = "http://www.w3.org/2000/svg";
   var CONNECT_MIN_ALTITUDE = 0.12;
 
   var state = {
@@ -41,7 +36,8 @@
     clusters: null,
     clusterAltitude: null,
     clusterFrame: null,
-    cameraListener: false
+    cameraListener: false,
+    autoRotate: true
   };
 
   var dataObserver = null;
@@ -77,15 +73,6 @@
       : null;
   }
 
-  function connectCard() {
-    return connectElement("connect-globe-card");
-  }
-
-  function hideConnectCard() {
-    var card = connectCard();
-    if (card) card.classList.add("hidden");
-  }
-
   function markerIcon(type) {
     if (type === "event") return "event";
     if (type === "group") return "groups";
@@ -106,35 +93,95 @@
       (first && first.location ? " near " + first.location : "");
   }
 
-  function setMarkerColour(button, type) {
-    var colours = theme();
-    button.style.backgroundColor = type ? pinColour(type) : colours.event;
-    button.style.color = type ? markerTextColour(type) : markerTextColour("event");
-    button.style.boxShadow = "0 0 0 2px " + colours.surface;
+  function createSvgPin(fillColour, strokeColour) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "20");
+    svg.setAttribute("viewBox", "0 0 16 20");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "-mt-px shrink-0 drop-shadow");
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute(
+      "d",
+      "M8 0C3.58 0 0 3.58 0 8c0 5.5 8 12 8 12s8-6.5 8-12c0-4.42-3.58-8-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"
+    );
+    path.setAttribute("fill", fillColour);
+    path.setAttribute("stroke", strokeColour);
+    path.setAttribute("stroke-width", "1.5");
+    svg.appendChild(path);
+    return svg;
   }
 
-  function createConnectMarker(cluster) {
+  function createCompactCard(point, borderColour) {
+    var card = document.createElement("a");
+    card.href = point.href || "#";
+    card.setAttribute("aria-label", pointAccessibleName(point));
+    card.className =
+      "connect-globe-card pointer-events-auto flex items-center gap-1.5 p-1 pr-2 " +
+      "rounded-lg bg-surface-container-low/95 backdrop-blur-md border shadow-lg " +
+      "max-w-[180px] hover:border-primary transition-colors no-underline";
+    card.style.borderColor = borderColour;
+    card.addEventListener("click", function (event) {
+      if (event) event.stopPropagation();
+    });
+
+    var thumb = document.createElement("span");
+    thumb.className =
+      "w-7 h-7 rounded overflow-hidden border border-border-gold bg-surface-container " +
+      "flex items-center justify-center shrink-0";
+    if (point.image) {
+      var img = document.createElement("img");
+      img.src = point.image;
+      img.alt = "";
+      img.className = "w-full h-full object-cover";
+      thumb.appendChild(img);
+    } else {
+      var icon = document.createElement("span");
+      icon.className = "material-symbols-outlined text-[15px] text-text-muted";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = markerIcon(point.type);
+      thumb.appendChild(icon);
+    }
+
+    var text = document.createElement("span");
+    text.className = "min-w-0 flex-1";
+    var title = document.createElement("span");
+    title.className =
+      "block font-headline text-[11px] font-semibold leading-tight text-text-primary truncate";
+    title.textContent = point.title;
+    var badge = document.createElement("span");
+    badge.className =
+      "block font-label text-[9px] leading-tight uppercase text-secondary truncate";
+    badge.textContent = point.badge;
+    text.appendChild(title);
+    text.appendChild(badge);
+
+    card.appendChild(thumb);
+    card.appendChild(text);
+    return card;
+  }
+
+  function createClusterPill(cluster, borderColour) {
     var button = document.createElement("button");
     button.type = "button";
     button.className =
-      CONNECT_MARKER_CLASSES + (cluster.count > 1 ? " " + CONNECT_PIN_CLASSES : "");
+      "connect-globe-cluster pointer-events-auto px-2.5 py-1 rounded-full " +
+      "bg-surface-container-low/95 backdrop-blur-md border shadow-lg font-label " +
+      "text-[10px] font-semibold text-text-primary whitespace-nowrap " +
+      "hover:border-primary cursor-pointer focus-visible:outline-none " +
+      "focus-visible:ring-2 focus-visible:ring-primary";
+    button.style.borderColor = borderColour;
     button.setAttribute("data-count", String(cluster.count));
-    if (cluster.count === 1) button.setAttribute("data-type", cluster.points[0].type);
 
     var accessible = document.createElement("span");
     accessible.className = "sr-only";
     accessible.textContent = clusterAccessibleName(cluster);
     button.appendChild(accessible);
 
-    if (cluster.count > 1) {
-      var count = document.createElement("span");
-      count.setAttribute("aria-hidden", "true");
-      count.textContent = String(cluster.count);
-      button.appendChild(count);
-      setMarkerColour(button, null);
-    } else {
-      setMarkerColour(button, cluster.points[0].type);
-    }
+    var label = document.createElement("span");
+    label.setAttribute("aria-hidden", "true");
+    label.textContent = String(cluster.count) + " Hits";
+    button.appendChild(label);
 
     button.addEventListener("click", function (event) {
       if (event) {
@@ -146,13 +193,48 @@
     return button;
   }
 
-  function sameLocation(points) {
-    if (!points.length) return true;
-    var first = points[0];
-    return points.every(function (point) {
-      return Math.abs(point.lat - first.lat) < 0.000001 &&
-        Math.abs(point.lng - first.lng) < 0.000001;
+  function createConnectMarker(cluster) {
+    var colours = theme();
+    var colour = cluster.count === 1 ? pinColour(cluster.points[0].type) : colours.event;
+    var wrap = document.createElement("div");
+    wrap.className = "connect-globe-marker-wrap relative w-0 h-0 pointer-events-none";
+    wrap.setAttribute("data-count", String(cluster.count));
+
+    var inner = document.createElement("div");
+    inner.className = "absolute bottom-0 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none";
+    if (cluster.count === 1) {
+      wrap.setAttribute("data-type", cluster.points[0].type);
+      inner.appendChild(createCompactCard(cluster.points[0], colour));
+    } else {
+      inner.appendChild(createClusterPill(cluster, colour));
+    }
+    inner.appendChild(createSvgPin(colour, colours.surface));
+    wrap.appendChild(inner);
+    return wrap;
+  }
+
+  function sameLocationLabel(points) {
+    if (!points.length || !points[0].location) return null;
+    var first = points[0].location;
+    var allSame = points.every(function (point) {
+      return point.location === first;
     });
+    return allSame ? first : null;
+  }
+
+  function primaryLocation(points) {
+    var counts = {};
+    var best = null;
+    var bestCount = 0;
+    points.forEach(function (point) {
+      if (!point.location) return;
+      counts[point.location] = (counts[point.location] || 0) + 1;
+      if (counts[point.location] > bestCount) {
+        bestCount = counts[point.location];
+        best = point.location;
+      }
+    });
+    return best;
   }
 
   function closestZoom() {
@@ -162,7 +244,6 @@
   }
 
   function zoomToCluster(cluster) {
-    hideConnectCard();
     var altitude = window.GaltGlobeCluster
       ? window.GaltGlobeCluster.fitAltitude(cluster.points)
       : 0.2;
@@ -172,115 +253,30 @@
     );
   }
 
-  function onClusterClick(cluster) {
-    if (!state.globe) return;
-    if (cluster.count === 1) {
-      showConnectCard(cluster.points[0]);
-      return;
+  function selectLocationAndShowList(location) {
+    var select = connectElement("connect-location");
+    if (select && location) {
+      var hasOption = Array.prototype.some.call(select.options || [], function (opt) {
+        return opt.value === location;
+      });
+      if (hasOption) {
+        select.value = location;
+        select.dispatchEvent(new Event("input", { bubbles: true }));
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
     }
-    if (sameLocation(cluster.points) || closestZoom()) {
-      showConnectCardList(cluster);
+    var listBtn = connectElement("connect-view-list");
+    if (listBtn) listBtn.click();
+  }
+
+  function onClusterClick(cluster) {
+    if (!state.globe || cluster.count <= 1) return;
+    var shared = sameLocationLabel(cluster.points);
+    if (shared || closestZoom()) {
+      selectLocationAndShowList(shared || primaryLocation(cluster.points));
       return;
     }
     zoomToCluster(cluster);
-  }
-
-  function setCardPicture(point) {
-    var image = connectElement("connect-globe-card-img");
-    var icon = connectElement("connect-globe-card-icon");
-    if (!image || !icon) return;
-    if (point.image) {
-      image.src = point.image;
-      image.alt = point.title;
-      image.classList.remove("hidden");
-      icon.classList.add("hidden");
-    } else {
-      image.removeAttribute("src");
-      image.alt = "";
-      image.classList.add("hidden");
-      icon.classList.remove("hidden");
-      icon.textContent = markerIcon(point.type);
-    }
-  }
-
-  function showConnectCard(point) {
-    var card = connectCard();
-    if (!card) return;
-    var link = connectElement("connect-globe-card-link");
-    var list = connectElement("connect-globe-card-list");
-    var meta = connectElement("connect-globe-card-meta");
-    var title = connectElement("connect-globe-card-title");
-    var sub = connectElement("connect-globe-card-sub");
-    if (!link || !list || !meta || !title || !sub) return;
-
-    link.href = point.href || "#";
-    setCardPicture(point);
-    meta.textContent = point.badge + (point.location ? " • " + point.location : "");
-    title.textContent = point.title;
-    sub.textContent = [point.date, point.size].filter(Boolean).join(" • ");
-    link.classList.remove("hidden");
-    list.classList.add("hidden");
-    card.classList.remove("hidden");
-  }
-
-  function connectCardRow(point) {
-    var row = document.createElement("a");
-    row.href = point.href || "#";
-    row.className = CONNECT_CARD_ROW_CLASSES;
-
-    var picture = document.createElement("span");
-    picture.className =
-      "w-8 h-8 rounded overflow-hidden border border-border-gold bg-surface-container " +
-      "flex items-center justify-center shrink-0";
-    if (point.image) {
-      var image = document.createElement("img");
-      image.src = point.image;
-      image.alt = "";
-      image.className = "w-full h-full object-cover";
-      picture.appendChild(image);
-    } else {
-      var icon = document.createElement("span");
-      icon.className = "material-symbols-outlined text-[16px] text-text-muted";
-      icon.setAttribute("aria-hidden", "true");
-      icon.textContent = markerIcon(point.type);
-      picture.appendChild(icon);
-    }
-
-    var text = document.createElement("span");
-    text.className = "min-w-0 flex-1";
-    var name = document.createElement("span");
-    name.className = "block font-body text-body-sm text-text-primary truncate";
-    name.textContent = point.title;
-    var meta = document.createElement("span");
-    meta.className = "block font-label text-label-xs text-on-surface-variant truncate";
-    meta.textContent = [point.location, point.date].filter(Boolean).join(" • ");
-    text.appendChild(name);
-    text.appendChild(meta);
-
-    row.appendChild(picture);
-    row.appendChild(text);
-    return row;
-  }
-
-  function showConnectCardList(cluster) {
-    var card = connectCard();
-    if (!card) return;
-    var link = connectElement("connect-globe-card-link");
-    var list = connectElement("connect-globe-card-list");
-    var heading = connectElement("connect-globe-card-list-heading");
-    var rows = connectElement("connect-globe-card-list-rows");
-    if (!link || !list || !heading || !rows) return;
-
-    var first = cluster.points[0];
-    heading.textContent = cluster.count + " Hits" +
-      (first && first.location ? " • " + first.location : "");
-    while (rows.firstChild) rows.removeChild(rows.firstChild);
-    cluster.points.forEach(function (point) {
-      rows.appendChild(connectCardRow(point));
-    });
-    link.classList.add("hidden");
-    list.classList.remove("hidden");
-    card.classList.remove("hidden");
   }
 
   function renderConnectClusters() {
@@ -331,6 +327,45 @@
     state.cameraListener = false;
   }
 
+  function prefersReducedMotion() {
+    return !!(
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  function applyAutoRotate() {
+    if (!state.globe) return;
+    state.globe.controls().autoRotate = state.autoRotate && !prefersReducedMotion();
+  }
+
+  function setAutoRotate(enabled) {
+    state.autoRotate = !!enabled;
+    applyAutoRotate();
+  }
+
+  function syncUrl(signals) {
+    if (typeof window === "undefined" || !window.history || !window.history.replaceState || !signals) {
+      return;
+    }
+    var params = new URLSearchParams();
+    if (signals.viewMode === "globe") params.set("view", "map");
+    if (signals.query) params.set("query", signals.query);
+    var types = [];
+    if (signals.user) types.push("user");
+    if (signals.group) types.push("group");
+    if (signals.event) types.push("event");
+    if (types.length > 0 && types.length < 3) params.set("types", types.join(","));
+    if (signals.eventFormat && signals.eventFormat !== "all") params.set("format", signals.eventFormat);
+    if (signals.locationLabel) params.set("location", signals.locationLabel);
+    if (signals.sort && signals.sort !== "relevance") params.set("sort", signals.sort);
+    var qs = params.toString();
+    var nextUrl = window.location.pathname + (qs ? "?" + qs : "");
+    if (nextUrl !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }
+
   function addLayers(globe) {
     globe
       .showGraticules(true)
@@ -339,7 +374,7 @@
       .htmlLat("lat")
       .htmlLng("lng")
       .htmlAltitude(function () {
-        return 0.06;
+        return 0;
       })
       .htmlElement(function (cluster) {
         return cluster.element;
@@ -348,6 +383,7 @@
       .htmlElementsData([]);
     state.globe = globe;
     state.clusterAltitude = 2.1;
+    applyAutoRotate();
     watchConnectCamera();
     renderConnectClusters();
   }
@@ -421,7 +457,6 @@
       points = [];
     }
     state.points = normalizeConnectPoints(points);
-    hideConnectCard();
     if (state.globe) renderConnectClusters();
   }
 
@@ -436,5 +471,11 @@
     readConnectPoints(element);
   }
 
-  window.GaltConnectGlobe = { init: init, show: show, setPoints: setPoints };
+  window.GaltConnectGlobe = {
+    init: init,
+    show: show,
+    setPoints: setPoints,
+    setAutoRotate: setAutoRotate,
+    syncUrl: syncUrl
+  };
 })();

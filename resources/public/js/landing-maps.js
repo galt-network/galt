@@ -100,7 +100,25 @@
       var endLat = number(arc["end-lat"] != null ? arc["end-lat"] : arc.endLat);
       var endLng = number(arc["end-lng"] != null ? arc["end-lng"] : arc.endLng);
       if (startLat === null || startLng === null || endLat === null || endLng === null) return result;
-      result.push({ startLat: startLat, startLng: startLng, endLat: endLat, endLng: endLng });
+      var animateMs = number(arc["animate-ms"] != null ? arc["animate-ms"] : arc.animateMs);
+      var dashLength = number(arc["dash-length"] != null ? arc["dash-length"] : arc.dashLength);
+      var dashGap = number(arc["dash-gap"] != null ? arc["dash-gap"] : arc.dashGap);
+      var initialGap = number(arc["initial-gap"] != null ? arc["initial-gap"] : arc.initialGap);
+      var altitude = number(arc.altitude);
+      var stroke = number(arc.stroke);
+      result.push({
+        startLat: startLat,
+        startLng: startLng,
+        endLat: endLat,
+        endLng: endLng,
+        color: arc.color && (arc.color.dark || arc.color.light) ? arc.color : null,
+        animateMs: animateMs !== null ? animateMs : 4000,
+        dashLength: dashLength !== null ? dashLength : 0.35,
+        dashGap: dashGap !== null ? dashGap : 0.15,
+        initialGap: initialGap !== null ? initialGap : 0,
+        altitude: altitude !== null ? altitude : 0.2,
+        stroke: stroke !== null ? stroke : 0.5
+      });
       return result;
     }, []);
   }
@@ -248,13 +266,17 @@
       colours.tooltipText + '">' + escapeHtml(point.label) + "</div>";
   }
 
+  function arcColorFor(arc) {
+    var mode = document.documentElement.classList.contains("light") ? "light" : "dark";
+    if (arc && arc.color && arc.color[mode]) return arc.color[mode];
+    return [theme().event, theme().user];
+  }
+
   function applyLandingTheme(globe) {
     globe.pointColor(function () {
       return theme().event;
     });
-    globe.arcColor(function () {
-      return [theme().event, theme().user];
-    });
+    globe.arcColor(arcColorFor);
     globe.pointLabel(landingTooltip);
     globe.pointsData(points);
     globe.arcsData(arcs);
@@ -305,11 +327,12 @@
           .arcStartLng("startLng")
           .arcEndLat("endLat")
           .arcEndLng("endLng")
-          .arcAltitude(0.2)
-          .arcStroke(0.5)
-          .arcDashLength(0.35)
-          .arcDashGap(0.15)
-          .arcDashAnimateTime(4000)
+          .arcAltitude("altitude")
+          .arcStroke("stroke")
+          .arcDashLength("dashLength")
+          .arcDashGap("dashGap")
+          .arcDashInitialGap("initialGap")
+          .arcDashAnimateTime("animateMs")
           .pointsTransitionDuration(0);
         applyPoints();
         applyArcs();
