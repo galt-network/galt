@@ -1,7 +1,8 @@
 (ns galt.invitations.adapters.presentation.invitations-dashboard
   (:require
     [galt.core.adapters.time-helpers :as th]
-    [galt.shared.translation :as translation]))
+    [galt.shared.translation :as translation]
+    [java-time.api :as jt]))
 
 (defn new-invitation-section
   [t]
@@ -31,7 +32,7 @@
          [:td (:inviting-user inv)]
          [:td (:to-group inv)]
          [:td (th/short-format (:created-at inv))]
-         [:td (th/relative-time translator locale (:expires-at inv))]
+         [:td (th/relative-time (:expires-at inv) (jt/zoned-date-time) translator locale)]
          [:td.has-text-centered (:max-usages inv)]
          [:td.has-text-centered (:current-usages inv)]
          [:td
@@ -57,7 +58,7 @@
          [:td (:inviting-user inv)]
          [:td (:to-group inv)]
          [:td (th/short-format (:created-at inv))]
-         [:td (th/relative-time translator locale (:expires-at inv))]
+         [:td (th/relative-time (:expires-at inv) (jt/zoned-date-time) translator locale)]
          [:td.has-text-centered (:max-usages inv)]
          [:td.has-text-centered (:current-usages inv)]])]]])
 
