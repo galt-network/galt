@@ -241,9 +241,7 @@
     globe
       .width(el.clientWidth || opts.defaultWidth || 640)
       .height(el.clientHeight || opts.defaultHeight || 320)
-      .backgroundColor("rgba(0,0,0,0)")
-      .globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
-      .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png');
+      .backgroundColor("rgba(0,0,0,0)");
     var controls = globe.controls();
     controls.autoRotate = wantsAutoRotate(instance);
     if (opts.autoRotateSpeed != null) controls.autoRotateSpeed = opts.autoRotateSpeed;

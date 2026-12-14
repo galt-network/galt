@@ -4,7 +4,7 @@
   "scripts": {
     "css": "tailwindcss -i resources/css/tailwind.css -o resources/public/css/tailwind.css --minify",
     "css:watch": "tailwindcss -i resources/css/tailwind.css -o resources/public/css/tailwind.css --watch",
-    "test:globe": "node --test test/js/globe_cluster_test.js test/js/connect_globe_test.js test/js/galt_globe_test.js"
+    "test:globe": "node --test test/js/globe_cluster_test.js test/js/connect_globe_test.js test/js/landing_maps_test.js test/js/galt_globe_test.js"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",

@@ -840,7 +840,7 @@
            (fn [{{:keys [map-points-repo live-connections]} ::ds/config}]
              (partial map-points-use-case
                       {:map-points-repo map-points-repo
-                       :live-connections live-connections
+                       :online-connected-at #(galt.core.infrastructure.web.live-connections/online-connected-at live-connections)
                        :clock (fn [] (java.time.LocalDateTime/now))}))
            :config
            {:map-points-repo (ds/ref [:storage :map-points])

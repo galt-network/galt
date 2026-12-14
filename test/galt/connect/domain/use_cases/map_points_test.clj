@@ -2,8 +2,7 @@
   (:require
    [clojure.test :refer [deftest is testing]]
    [galt.connect.domain.map-points-repository :as repo]
-   [galt.connect.domain.use-cases.map-points :as map-points]
-   [galt.core.infrastructure.web.live-connections :as lc])
+   [galt.connect.domain.use-cases.map-points :as map-points])
   (:import
    (java.time LocalDateTime)))
 
@@ -32,8 +31,7 @@
     {:map-points-repo (->MemoryMapPointsRepository
                        user-rows event-rows windows
                        (or connections []) (or rsvps []) (or groups []))
-     :live-connections (reify lc/LiveConnections
-                         (online-connected-at [_] (or online-at {})))
+     :online-connected-at (constantly (or online-at {}))
      :clock (constantly now)})))
 
 (defn- result
@@ -240,6 +238,20 @@
   (let [windows (atom [])]
     (run-use-case [] [] windows)
     (is (= [{:from (days -14) :to (days 14)}] @windows))))
+
+(deftest connection-arcs-limit-online-priority-to-top-10-users
+  (let [online-at (into {} (map (fn [i] [i (* i 1000)])) (range 1 12))
+        conns (concat
+               (for [i (range 2 7)]
+                 {:requester-id i :requester-lat (double i) :requester-lng 10.0
+                  :addressee-id (+ i 100) :addressee-lat (+ 50.0 i) :addressee-lng 20.0
+                  :updated-at 100})
+               [{:requester-id 1 :requester-lat 1.0 :requester-lng 10.0
+                 :addressee-id 11 :addressee-lat 61.0 :addressee-lng 20.0
+                 :updated-at 100}])
+        arcs (:arcs (result [] [] (atom []) {:connections conns :online-at online-at}))]
+    (is (= 5 (count arcs)))
+    (is (not-any? #(= 1.0 (:start-lat %)) arcs))))
 
 
 

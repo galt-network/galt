@@ -1,10 +1,6 @@
 (ns galt.connect.domain.use-cases.map-points
   (:require
-   [galt.connect.domain.map-points-repository :as repo]
-   [galt.core.infrastructure.web.live-connections :as lc])
-  (:import
-   (java.sql Timestamp)
-   (java.time Instant LocalDateTime OffsetDateTime ZoneOffset)))
+   [galt.connect.domain.map-points-repository :as repo]))
 
 (def ^:private qualifying-events 3)
 (def ^:private narrow-days 7)
@@ -85,17 +81,6 @@
                           :lng country-longitude}))
        vec))
 
-(defn- to-epoch-ms
-  [t]
-  (cond
-    (nil? t) nil
-    (number? t) (long t)
-    (instance? Instant t) (.toEpochMilli ^Instant t)
-    (instance? Timestamp t) (.getTime ^Timestamp t)
-    (instance? OffsetDateTime t) (.toEpochMilli (.toInstant ^OffsetDateTime t))
-    (instance? LocalDateTime t) (.toEpochMilli (.toInstant ^LocalDateTime t ZoneOffset/UTC))
-    :else nil))
-
 (defn- distinct-coords?
   [lat1 lng1 lat2 lng2]
   (and (some? lat1) (some? lng1) (some? lat2) (some? lng2)
@@ -131,7 +116,7 @@
   [online-at user-id last-used-at updated-at]
   (if-let [connected-at (get online-at user-id)]
     [1 (long connected-at)]
-    [0 (or (to-epoch-ms last-used-at) (to-epoch-ms updated-at) 0)]))
+    [0 (long (or last-used-at updated-at 0))]))
 
 (defn- connection-pair
   [online-at {:keys [requester-id requester-lat requester-lng requester-last-used-at
@@ -150,13 +135,14 @@
 
 (defn- connection-arcs
   [connections online-at]
-  (->> connections
-       (filter (fn [{:keys [requester-lat requester-lng addressee-lat addressee-lng]}]
-                 (distinct-coords? requester-lat requester-lng addressee-lat addressee-lng)))
-       (map #(connection-pair online-at %))
-       (sort-by :sort-key)
-       (map :coords)
-       (build-arcs :connections)))
+  (let [top-online (into {} (take 10 (sort-by (comp - val) online-at)))]
+    (->> connections
+         (filter (fn [{:keys [requester-lat requester-lng addressee-lat addressee-lng]}]
+                   (distinct-coords? requester-lat requester-lng addressee-lat addressee-lng)))
+         (map #(connection-pair top-online %))
+         (sort-by :sort-key)
+         (map :coords)
+         (build-arcs :connections))))
 
 (defn- window
   [now days]
@@ -219,20 +205,18 @@
       [])))
 
 (defn map-points-use-case
-  [{:keys [map-points-repo live-connections clock]}]
+  [{:keys [map-points-repo online-connected-at clock]}]
   (let [now (clock)
         user-rows (repo/user-locations map-points-repo)
-        event-rows (repo/events-around map-points-repo (window now wide-days))
-        events (events-around event-rows now)
-        online-at (if live-connections (lc/online-connected-at live-connections) {})
-        connections (repo/accepted-user-connections map-points-repo)
-        rsvps (if (seq events)
-                (repo/event-rsvps map-points-repo (map :id events))
-                [])
-        groups (repo/group-locations map-points-repo)]
+        events (events-around (repo/events-around map-points-repo (window now wide-days))
+                              now)]
     [:ok {:cities (city-counts user-rows)
           :countries (country-counts user-rows)
           :events events
-          :arcs (vec (concat (connection-arcs connections online-at)
-                             (rsvp-arcs events rsvps)
-                             (group-arcs groups)))}]))
+          :arcs (vec (concat (connection-arcs (repo/accepted-user-connections map-points-repo)
+                                              (if online-connected-at (online-connected-at) {}))
+                             (rsvp-arcs events
+                                        (if (seq events)
+                                          (repo/event-rsvps map-points-repo (map :id events))
+                                          []))
+                             (group-arcs (repo/group-locations map-points-repo))))}]))

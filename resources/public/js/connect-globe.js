@@ -388,9 +388,19 @@
     renderConnectClusters();
   }
 
+  function syncReducedMotionToggle() {
+    if (!prefersReducedMotion()) return;
+    state.autoRotate = false;
+    var toggle = connectElement("connect-globe-rotate-toggle");
+    if (toggle && toggle.getAttribute("aria-checked") === "true" && toggle.click) {
+      toggle.click();
+    }
+  }
+
   function init(element) {
     if (typeof element === "string") element = document.getElementById(element);
     if (!element || !Globe) return state.globe;
+    syncReducedMotionToggle();
     var dataElement = connectElement("connect-globe-data");
     if (dataElement) setPoints(dataElement);
     var mounted = Globe.mount(element, {
