@@ -144,17 +144,22 @@
          (str "Question " (inc question-index) " of " total)])]
      (if (= mode :summary)
        [:div {:class ["flex" "flex-col" "gap-2"]}
-        [:p {:class ["font-headline" "text-title-lg" "font-semibold" "text-text-primary"]}
+        [:p {:class ["font-headline" "text-headline-sm" "font-semibold" "text-text-primary"]}
          (str "Latest score: " correct-count " / " total " correct")]
         [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
          "You can retake the quiz anytime to improve your best score."]]
        [:div {:class ["flex" "flex-col" "gap-6"]}
-        [:p {:class ["font-headline" "text-title-lg" "font-semibold" "text-text-primary"]}
+        [:p {:class ["font-headline" "text-headline-sm" "font-semibold" "text-text-primary"]}
          (:prompt question)]
         [:div {:id "quiz-options" :role "radiogroup" :class ["flex" "flex-col" "gap-3"]}
          (map #(option-row % state) (:answers question))]])
-     [:div {:id "quiz-action-row" :class ["flex" "items-center" "justify-end" "pt-2"]}
-      (action-button slug signed-in? state)]]))
+     (let [show-score? (and (= mode :checked) (:last-question? state) (some? correct-count))]
+       [:div {:id "quiz-action-row"
+              :class ["flex" "flex-wrap" "items-center" (if show-score? "justify-between" "justify-end") "gap-4" "pt-2"]}
+        (when show-score?
+          [:p {:class ["font-headline" "text-headline-sm" "font-semibold" "text-text-primary"]}
+           (str "Score: " correct-count " / " total " correct")])
+        (action-button slug signed-in? state)])]))
 
 (defn- preview-option-row
   [idx {:keys [id body correct?]}]
@@ -205,7 +210,7 @@
               "Lesson Quiz"]]
             [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"]}
              (str "Question " (inc idx) " of " total)]]
-           [:p {:class ["font-headline" "text-title-lg" "font-semibold" "text-text-primary"]}
+           [:p {:class ["font-headline" "text-headline-sm" "font-semibold" "text-text-primary"]}
             prompt]
            [:div {:role "radiogroup" :class ["flex" "flex-col" "gap-3"]}
             (map #(preview-option-row idx %) answers)]

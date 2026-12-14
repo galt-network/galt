@@ -169,13 +169,13 @@
       (is (not (str/includes? body "id=\"quiz-card\""))))))
 
 (deftest anonymous-visitor-redirected-to-login-for-non-free-lesson
-  (let [locked (sample-lesson {:slug "members-only" :is-free false})
+  (let [locked (sample-lesson {:slug "login-required" :is-free false})
         free (sample-lesson {:slug "free-intro" :is-free true})
         app (app-fixture [locked free])]
-    (let [{:keys [status headers]} (get-page app "/learn/members-only")]
+    (let [{:keys [status headers]} (get-page app "/learn/login-required")]
       (is (= 303 status))
-      (is (= "/login?return_to=%2Flearn%2Fmembers-only" (get headers "Location"))))
-    (is (= 200 (:status (get-page app "/learn/members-only" {:user-id user-id}))))
+      (is (= "/login?return_to=%2Flearn%2Flogin-required" (get headers "Location"))))
+    (is (= 200 (:status (get-page app "/learn/login-required" {:user-id user-id}))))
     (is (= 200 (:status (get-page app "/learn/free-intro"))))))
 
 (deftest anonymous-visitor-sees-quiz-and-login-modal
@@ -213,7 +213,6 @@
         [a1 a2] (:answers q1)
         [a3 _a4] (:answers q2)
         session {:user-id user-id}
-        ;; Q1: wrong answer
         r1 (post-sse app "/learn/sound-money/quiz/check"
                      {:quizQuestionId (str (:id q1)) :quizAnswer (str (:id a2))}
                      session)
@@ -224,18 +223,18 @@
     (is (str/includes? html1 "disabled=\"disabled\""))
     (is (str/includes? html1 "Next question"))
     (is (str/includes? html1 "@post(&apos;/learn/sound-money/quiz/next&apos;)"))
-    ;; Revisit mid-take: resumes at Q2
     (let [{:keys [body]} (get-page app "/learn/sound-money" session)]
       (is (str/includes? body "Question 2 of 2"))
       (is (str/includes? body "Who sets time preference?")))
-    ;; Click Next question
+    (let [{:keys [body]} (get-page app "/learn" session)]
+      (is (str/includes? body "In Progress"))
+      (is (str/includes? body "Resume Lesson")))
     (let [r-next (post-sse app "/learn/sound-money/quiz/next" {} session)
           html-next (patched-html r-next)]
       (is (= 200 (:status r-next)))
       (is (str/includes? html-next "Question 2 of 2"))
       (is (str/includes? html-next "Who sets time preference?"))
       (is (= "" (:quizAnswer (sent-signals r-next)))))
-    ;; Q2 (last): correct answer
     (let [r2 (post-sse app "/learn/sound-money/quiz/check"
                        {:quizQuestionId (str (:id q2)) :quizAnswer (str (:id a3))}
                        session)
@@ -243,20 +242,18 @@
       (is (= 200 (:status r2)))
       (is (str/includes? html2 "quiz-correct-icon"))
       (is (not (str/includes? html2 "quiz-wrong-row")))
+      (is (str/includes? html2 "Score: 1 / 2 correct"))
       (is (str/includes? html2 "Take the quiz again"))
       (is (str/includes? html2 "@post(&apos;/learn/sound-money/quiz/retake&apos;)")))
-    ;; Revisit after finished take: shows latest score summary + retake button
     (let [{:keys [body]} (get-page app "/learn/sound-money" session)]
       (is (str/includes? body "1 / 2"))
       (is (str/includes? body "Take the quiz again")))
-    ;; Retake starts a new take at Q1
     (let [r-retake (post-sse app "/learn/sound-money/quiz/retake" {} session)
           html-retake (patched-html r-retake)]
       (is (= 200 (:status r-retake)))
       (is (str/includes? html-retake "Question 1 of 2"))
       (is (str/includes? html-retake "What gives sound money its value?"))
       (is (= 2 (count (:learn_quiz_takes @(:state (:db app)))))))
-    ;; Answer Q1 right on the new take
     (let [r3 (post-sse app "/learn/sound-money/quiz/check"
                        {:quizQuestionId (str (:id q1)) :quizAnswer (str (:id a1))}
                        session)
@@ -320,6 +317,7 @@
             html (patched-html resp)]
         (is (str/includes? html "In Progress"))
         (is (str/includes? html "40% COMPLETED"))
+        (is (true? (:readingDone (sent-signals resp))))
         (is (empty? (sse-notifications resp)))
         (is (empty? (:learn_lesson_obj_rewards @(:state (:db app)))))))
 
@@ -342,7 +340,8 @@
         (is (str/includes? html "Completed"))
         (is (str/includes? html "50% COMPLETED"))
         (is (= 1 (count toasts)))
-        (is (str/includes? (:text (first toasts)) "+50 OBJ"))
+        (is (string? (first toasts)))
+        (is (str/includes? (first toasts) "+50 OBJ"))
         (is (= 1 (count (:learn_lesson_obj_rewards @(:state (:db app))))))))
 
     (testing "worse retake keeps completion latched and does not re-award OBJ"
@@ -366,7 +365,8 @@
         (is (str/includes? html "Completed"))
         (is (str/includes? html "100% COMPLETED"))
         (is (= 1 (count toasts)))
-        (is (str/includes? (:text (first toasts)) "+25 OBJ"))
+        (is (string? (first toasts)))
+        (is (str/includes? (first toasts) "+25 OBJ"))
         (is (= 2 (count (:learn_lesson_obj_rewards @(:state (:db app)))))))
       (let [resp (post-sse app "/learn/no-quiz/progress/heartbeat" {} sess)]
         (is (empty? (sse-notifications resp)))

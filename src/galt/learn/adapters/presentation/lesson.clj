@@ -1,5 +1,6 @@
 (ns galt.learn.adapters.presentation.lesson
-  (:require [clojure.string :as str]
+  (:require [charred.api :as charred]
+            [clojure.string :as str]
             [galt.core.adapters.presentation-helpers :as presentation-helpers]
             [galt.core.views.new-layout :as layout]
             [galt.learn.adapters.presentation.admin.preview :as preview]
@@ -113,11 +114,12 @@
       (layout/icon ["text-body-sm"] "arrow_forward")])])
 
 (defn present
-  [{:keys [title slug signed-in? quiz-state site-wide-pct] :as lesson}]
+  [{:keys [title slug signed-in? quiz-state site-wide-pct reading-done?] :as lesson}]
   (let [enabled (quiz/enabled-quiz lesson)
         wrapper-attrs (if signed-in?
-                        {:data-on-interval__duration.15s
-                         (str "document.visibilityState === 'visible' && @post('/learn/" slug "/progress/heartbeat')")}
+                        {:data-signals (charred/write-json-str {:readingDone (boolean reading-done?)})
+                         :data-on-interval__duration.15s
+                         (str "!$readingDone && document.visibilityState === 'visible' && @post('/learn/" slug "/progress/heartbeat')")}
                         {})]
     {:page-title title
      :content (into [:div wrapper-attrs]

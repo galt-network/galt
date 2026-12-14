@@ -193,7 +193,7 @@
             (reduce (fn [acc [take-id correct-count]]
                       (let [lesson-id (get take->lesson take-id)]
                         (update acc lesson-id (fnil max 0) correct-count)))
-                    {}
+                    (into {} (map (fn [{:keys [lesson-id]}] [lesson-id 0])) takes)
                     correct-by-take))))))
 
   (enabled-quiz-question-counts [_ lesson-ids]

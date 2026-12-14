@@ -57,10 +57,15 @@
                           0)
           this-row (get progress-by-id (:id lesson))
           this-pct (get completions (:id lesson) 0.0)
-          this-best (get best-by-id (:id lesson) 0)]
-      {:status (lesson-status this-row this-best (some? latest-take) this-pct)
+          this-best (get best-by-id (:id lesson) 0)
+          status (lesson-status this-row this-best (or (some? latest-take) (contains? best-by-id (:id lesson))) this-pct)
+          target-seconds (* 60 (read-minutes (:content lesson)))
+          reading-done? (or (= :completed status)
+                            (>= (or (:reading-seconds this-row) 0) target-seconds))]
+      {:status status
        :lesson-pct this-pct
-       :site-wide-pct site-wide-pct})))
+       :site-wide-pct site-wide-pct
+       :reading-done? reading-done?})))
 
 (defn catalog-lesson-progress
   [{:keys [progress-repo]} user-id published-lessons]
@@ -82,7 +87,7 @@
                        best (get best-by-id id 0)
                        pct (if user-id (lesson-completion-pct l row best qcount) 0.0)]
                    [id {:status (if user-id
-                                  (lesson-status row best (pos? best) pct)
+                                  (lesson-status row best (contains? best-by-id id) pct)
                                   :not-started)
                         :has-quiz? (pos? qcount)
                         :read-minutes (read-minutes (:content l))}])))
@@ -169,22 +174,28 @@
             already-answered (set (map :question-id (:answers take)))
             answered-after (conj already-answered (:id question))
             last-question? (every? answered-after (map :id questions))
-            correct? (boolean (:correct? chosen))]
-        (progress/record-quiz-answer! progress-repo
-                                      {:take-id (:id take)
-                                       :question-id (:id question)
-                                       :answer-id (:id chosen)
-                                       :is-correct? correct?
-                                       :complete-take? last-question?})
-        [:ok {:mode :checked
-              :question-index q-idx
-              :total (count questions)
-              :question question
-              :chosen-answer-id (:id chosen)
-              :correct-answer-id (:id correct-answer)
-              :correct? correct?
-              :last-question? last-question?
-              :take-id (:id take)}
+            correct? (boolean (:correct? chosen))
+            updated-take (progress/record-quiz-answer! progress-repo
+                                                       {:take-id (:id take)
+                                                        :question-id (:id question)
+                                                        :answer-id (:id chosen)
+                                                        :is-correct? correct?
+                                                        :complete-take? last-question?})
+            question-ids (set (map :id questions))
+            correct-count (when last-question?
+                            (count (filter #(and (:is-correct? %)
+                                                 (contains? question-ids (:question-id %)))
+                                           (:answers updated-take))))]
+        [:ok (cond-> {:mode :checked
+                      :question-index q-idx
+                      :total (count questions)
+                      :question question
+                      :chosen-answer-id (:id chosen)
+                      :correct-answer-id (:id correct-answer)
+                      :correct? correct?
+                      :last-question? last-question?
+                      :take-id (:id take)}
+               last-question? (assoc :correct-count correct-count))
          nil]))))
 
 (defn next-quiz-question

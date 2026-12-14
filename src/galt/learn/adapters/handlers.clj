@@ -75,14 +75,15 @@
   (repo/list-lessons lesson-repo {:published-before (java.time.LocalDateTime/now)}))
 
 (defn- patch-progress!
-  [send! {:keys [status site-wide-pct newly-completed? reward-obj]}]
+  [send! {:keys [status site-wide-pct reading-done? newly-completed? reward-obj]}]
   (send! :html (lesson/status-badge status))
   (send! :html (lesson/progress-dock site-wide-pct))
+  (when reading-done?
+    (send! :signals {:readingDone true}))
   (when newly-completed?
-    (send! :notification {:text (if (pos? (or reward-obj 0))
-                                  (str "Lesson completed! +" reward-obj " OBJ")
-                                  "Lesson completed!")
-                          :danger? false})))
+    (send! :notification (if (pos? (or reward-obj 0))
+                           (str "Lesson completed! +" reward-obj " OBJ")
+                           "Lesson completed!"))))
 
 (defn show-lesson
   [{:keys [render layout lesson-repo learning-progress-repo] :as deps} req]
@@ -113,11 +114,12 @@
                                                  :latest-take latest-take})
                    page (-> (form-lesson deps lesson)
                             (merge (catalog/lesson-context lesson (:modules content)))
-                            (assoc :read-minutes (preview/read-minutes (:content lesson))
+                            (assoc :read-minutes (lp/read-minutes (:content lesson))
                                    :signed-in? (some? user-id)
                                    :quiz-state quiz-state
                                    :lesson-status (:status summary)
-                                   :site-wide-pct (:site-wide-pct summary)))]
+                                   :site-wide-pct (:site-wide-pct summary)
+                                   :reading-done? (:reading-done? summary)))]
                (-> page lesson/present layout render))})))
 
 (defn- published-lesson-by-slug

@@ -2,6 +2,7 @@
   (:require [galt.core.adapters.presentation-helpers :refer [render-markdown]]
             [galt.core.views.new-layout :as layout]
             [galt.learn.adapters.presentation.quiz :as quiz]
+            [galt.learn.domain.use-cases.learning-progress :as lp]
             [galt.learn.domain.use-cases.publish :as publish]))
 
 (def default-lesson-thumbnail "/assets/images/default-lesson-thumbnail.png")
@@ -17,7 +18,7 @@
 
 (defn read-minutes
   [content]
-  (max 1 (long (Math/ceil (/ (count (re-seq #"\S+" (str content))) 200)))))
+  (lp/read-minutes content))
 
 (defn media-block
   [{:keys [title thumbnail-url video-url]}]
