@@ -11,18 +11,19 @@ function loadLandingMaps(opts) {
   var light = Boolean(opts.light);
   var recorded = {};
   var arcsData = [];
-  var pointsData = [];
+  var htmlData = [];
+  var mountOptions = null;
+  var autoRotateCalls = [];
 
   var fakeGlobe = {
     showAtmosphere: function () { return fakeGlobe; },
     atmosphereAltitude: function () { return fakeGlobe; },
     showGraticules: function () { return fakeGlobe; },
-    pointLat: function (v) { recorded.pointLat = v; return fakeGlobe; },
-    pointLng: function (v) { recorded.pointLng = v; return fakeGlobe; },
-    pointAltitude: function (v) { recorded.pointAltitude = v; return fakeGlobe; },
-    pointRadius: function (v) { recorded.pointRadius = v; return fakeGlobe; },
-    pointColor: function (v) { recorded.pointColor = v; return fakeGlobe; },
-    pointLabel: function (v) { recorded.pointLabel = v; return fakeGlobe; },
+    pointOfView: function () { return fakeGlobe; },
+    htmlLat: function (v) { recorded.htmlLat = v; return fakeGlobe; },
+    htmlLng: function (v) { recorded.htmlLng = v; return fakeGlobe; },
+    htmlAltitude: function (v) { recorded.htmlAltitude = v; return fakeGlobe; },
+    htmlElement: function (v) { recorded.htmlElement = v; return fakeGlobe; },
     arcStartLat: function (v) { recorded.arcStartLat = v; return fakeGlobe; },
     arcStartLng: function (v) { recorded.arcStartLng = v; return fakeGlobe; },
     arcEndLat: function (v) { recorded.arcEndLat = v; return fakeGlobe; },
@@ -34,8 +35,7 @@ function loadLandingMaps(opts) {
     arcDashInitialGap: function (v) { recorded.arcDashInitialGap = v; return fakeGlobe; },
     arcDashAnimateTime: function (v) { recorded.arcDashAnimateTime = v; return fakeGlobe; },
     arcColor: function (v) { recorded.arcColor = v; return fakeGlobe; },
-    pointsTransitionDuration: function () { return fakeGlobe; },
-    pointsData: function (d) { if (d) { pointsData = d; return fakeGlobe; } return pointsData; },
+    htmlElementsData: function (d) { if (d) { htmlData = d; return fakeGlobe; } return htmlData; },
     arcsData: function (d) { if (d) { arcsData = d; return fakeGlobe; } return arcsData; }
   };
 
@@ -45,6 +45,17 @@ function loadLandingMaps(opts) {
         classList: {
           contains: function (cls) { return cls === "light" && light; }
         }
+      },
+      createElement: function (tag) {
+        var attrs = {};
+        return {
+          tagName: tag.toUpperCase(),
+          style: {},
+          className: "",
+          innerHTML: "",
+          setAttribute: function (k, v) { attrs[k] = v; },
+          getAttribute: function (k) { return attrs[k]; }
+        };
       },
       getElementById: function () { return { id: "landing-globe" }; }
     },
@@ -62,9 +73,13 @@ function loadLandingMaps(opts) {
         return { event: "#f5c242", user: "#38bdf8", tooltipBg: "#000", tooltipBorder: "#333", tooltipText: "#fff" };
       },
       mount: function (_el, mountOpts) {
+        mountOptions = mountOpts;
         mountOpts.onReady(fakeGlobe);
         mountOpts.onTheme(fakeGlobe);
-        return { getGlobe: function () { return fakeGlobe; } };
+        return {
+          getGlobe: function () { return fakeGlobe; },
+          setAutoRotate: function (v) { autoRotateCalls.push(v); }
+        };
       }
     }
   };
@@ -79,6 +94,9 @@ function loadLandingMaps(opts) {
     api: sandbox.window.GaltLandingMaps,
     recorded: recorded,
     getArcsData: function () { return arcsData; },
+    getHtmlData: function () { return htmlData; },
+    getMountOptions: function () { return mountOptions; },
+    getAutoRotateCalls: function () { return autoRotateCalls; },
     setLight: function (next) { light = next; }
   };
 }
@@ -121,4 +139,39 @@ test("landing-maps normalizes per-arc config and binds globe accessors", functio
   assert.deepEqual(env.recorded.arcColor(arcs[0]), ["#38bdf8", "#a5f3fc"]);
   env.setLight(true);
   assert.deepEqual(env.recorded.arcColor(arcs[0]), ["#0284c7", "#38bdf8"]);
+});
+
+test("landing-maps configures 3x zoom, non-clickable SVG htmlElements for points + groups, and setAutoRotate", function () {
+  var env = loadLandingMaps({ light: false });
+  env.api.initGlobe("landing-globe");
+
+  var opts = env.getMountOptions();
+  assert.equal(opts.enableZoom, true);
+  assert.equal(opts.minAltitude, 0.6);
+  assert.equal(opts.maxAltitude, 1.8);
+
+  env.api.setPoints([
+    { id: "city-1", kind: "city", lat: 59.44, lng: 24.75, label: "Tallinn", count: 3 },
+    { id: "event-1", kind: "event", lat: 52.52, lng: 13.4, label: "Meetup" }
+  ]);
+  env.api.setGroups([
+    { id: "group-1", kind: "group", lat: 21.16, lng: -86.85, memberCount: 12 }
+  ]);
+
+  var items = env.getHtmlData();
+  assert.equal(items.length, 3);
+  assert.deepEqual(Array.from(items, function (i) { return i.kind; }), ["city", "event", "group"]);
+
+  var cityEl = env.recorded.htmlElement(items[0]);
+  var eventEl = env.recorded.htmlElement(items[1]);
+  var groupEl = env.recorded.htmlElement(items[2]);
+  assert.equal(cityEl.tagName, "DIV");
+  assert.ok(cityEl.className.includes("pointer-events-none"));
+  assert.ok(cityEl.innerHTML.includes("#38bdf8"));
+  assert.ok(eventEl.innerHTML.includes("#f5c242"));
+  assert.ok(groupEl.innerHTML.includes("#2dd4bf"));
+
+  env.api.setAutoRotate(false);
+  env.api.setAutoRotate(true);
+  assert.deepEqual(Array.from(env.getAutoRotateCalls()), [false, true]);
 });

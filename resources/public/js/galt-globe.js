@@ -241,16 +241,21 @@
     globe
       .width(el.clientWidth || opts.defaultWidth || 640)
       .height(el.clientHeight || opts.defaultHeight || 320)
+      .globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+      .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
       .backgroundColor("rgba(0,0,0,0)");
     var controls = globe.controls();
     controls.autoRotate = wantsAutoRotate(instance);
     if (opts.autoRotateSpeed != null) controls.autoRotateSpeed = opts.autoRotateSpeed;
     if (opts.enableZoom != null) controls.enableZoom = opts.enableZoom;
-    if (opts.minAltitude != null && "minAltitude" in controls) {
-      controls.minAltitude = opts.minAltitude;
+    var radius = typeof globe.getGlobeRadius === "function" ? globe.getGlobeRadius() : 100;
+    if (opts.minAltitude != null) {
+      if ("minAltitude" in controls) controls.minAltitude = opts.minAltitude;
+      else if ("minDistance" in controls) controls.minDistance = radius * (1 + opts.minAltitude);
     }
-    if (opts.maxAltitude != null && "maxAltitude" in controls) {
-      controls.maxAltitude = opts.maxAltitude;
+    if (opts.maxAltitude != null) {
+      if ("maxAltitude" in controls) controls.maxAltitude = opts.maxAltitude;
+      else if ("maxDistance" in controls) controls.maxDistance = radius * (1 + opts.maxAltitude);
     }
     if (opts.pointOfView) globe.pointOfView(opts.pointOfView);
 

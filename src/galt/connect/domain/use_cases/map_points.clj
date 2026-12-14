@@ -189,34 +189,47 @@
   [events rsvps]
   (let [events-by-id (into {} (map (juxt :id identity)) events)]
     (->> rsvps
-         (keep (fn [{:keys [event-id lat lng]}]
+         (keep (fn [{:keys [event-id latitude longitude]}]
                  (when-let [ev (get events-by-id event-id)]
-                   [(:lat ev) (:lng ev) lat lng])))
+                   [(:lat ev) (:lng ev) latitude longitude])))
          (build-arcs :rsvps))))
 
 (defn- group-arcs
   [groups]
   (let [sorted (sort-by (juxt (comp - :member-count) :id) groups)]
     (if-let [[hub & others] (seq sorted)]
-      (let [spokes (map (fn [g] [(:lat hub) (:lng hub) (:lat g) (:lng g)]) others)
-            chain (map (fn [[a b]] [(:lat a) (:lng a) (:lat b) (:lng b)])
+      (let [spokes (map (fn [g] [(:latitude hub) (:longitude hub) (:latitude g) (:longitude g)]) others)
+            chain (map (fn [[a b]] [(:latitude a) (:longitude a) (:latitude b) (:longitude b)])
                        (partition 2 1 others))]
         (build-arcs :groups (concat spokes chain)))
       [])))
+
+(defn- group-points
+  [groups]
+  (->> groups
+       (keep (fn [{:keys [id latitude longitude member-count]}]
+               (when (and (some? latitude) (some? longitude))
+                 {:id id
+                  :lat latitude
+                  :lng longitude
+                  :member-count member-count})))
+       vec))
 
 (defn map-points-use-case
   [{:keys [map-points-repo online-connected-at clock]}]
   (let [now (clock)
         user-rows (repo/user-locations map-points-repo)
         events (events-around (repo/events-around map-points-repo (window now wide-days))
-                              now)]
+                              now)
+        groups (repo/group-locations map-points-repo)]
     [:ok {:cities (city-counts user-rows)
           :countries (country-counts user-rows)
           :events events
+          :groups (group-points groups)
           :arcs (vec (concat (connection-arcs (repo/accepted-user-connections map-points-repo)
                                               (if online-connected-at (online-connected-at) {}))
                              (rsvp-arcs events
                                         (if (seq events)
                                           (repo/event-rsvps map-points-repo (map :id events))
                                           []))
-                             (group-arcs (repo/group-locations map-points-repo))))}]))
+                             (group-arcs groups)))}]))

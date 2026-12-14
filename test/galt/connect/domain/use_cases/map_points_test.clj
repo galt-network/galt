@@ -43,7 +43,7 @@
    (second (run-use-case user-rows event-rows windows opts))))
 
 (deftest empty-database-yields-nothing
-  (is (= [:ok {:cities [] :countries [] :events [] :arcs []}]
+  (is (= [:ok {:cities [] :countries [] :events [] :groups [] :arcs []}]
          (run-use-case [] []))))
 
 (defn- city-row
@@ -204,10 +204,10 @@
   (let [ev-1 (event-row 1 "Bitcoin Meetup" (days 1) nil :lat 59.44 :lng 24.75)
         ev-2 (event-row 2 "Too Far" (days 30) nil :lat 52.52 :lng 13.40)
         rsvps (concat
-               [{:event-id 1 :user-id 10 :lat 59.4402 :lng 24.7501 :created-at 100}
-                {:event-id 2 :user-id 11 :lat 48.85 :lng 2.35 :created-at 200}]
+               [{:event-id 1 :user-id 10 :latitude 59.4402 :longitude 24.7501 :created-at 100}
+                {:event-id 2 :user-id 11 :latitude 48.85 :longitude 2.35 :created-at 200}]
                (for [i (range 8)]
-                 {:event-id 1 :user-id (+ 20 i) :lat (+ 50.0 i) :lng (+ 10.0 i) :created-at (+ 300 i)}))
+                 {:event-id 1 :user-id (+ 20 i) :latitude (+ 50.0 i) :longitude (+ 10.0 i) :created-at (+ 300 i)}))
         arcs (:arcs (result [] [ev-1 ev-2] (atom []) {:rsvps rsvps}))]
     (is (= 6 (count arcs)))
     (is (every? #(= :rsvps (:set %)) arcs))
@@ -217,12 +217,13 @@
            (:color (first arcs))))))
 
 (deftest group-arcs-pair-top-groups-in-hub-and-chain-up-to-six
-  (let [groups [{:id 1 :name "G1" :lat 59.44 :lng 24.75 :member-count 50}
-                {:id 2 :name "G2" :lat 58.38 :lng 26.72 :member-count 30}
-                {:id 3 :name "G3" :lat 56.95 :lng 24.11 :member-count 20}
-                {:id 4 :name "G4" :lat 60.17 :lng 24.94 :member-count 10}
-                {:id 5 :name "G5" :lat 59.33 :lng 18.07 :member-count 5}]
-        arcs (:arcs (result [] [] (atom []) {:groups groups}))]
+  (let [groups [{:id 1 :name "G1" :latitude 59.44 :longitude 24.75 :member-count 50}
+                {:id 2 :name "G2" :latitude 58.38 :longitude 26.72 :member-count 30}
+                {:id 3 :name "G3" :latitude 56.95 :longitude 24.11 :member-count 20}
+                {:id 4 :name "G4" :latitude 60.17 :longitude 24.94 :member-count 10}
+                {:id 5 :name "G5" :latitude 59.33 :longitude 18.07 :member-count 5}]
+        res (result [] [] (atom []) {:groups groups})
+        arcs (:arcs res)]
     (is (= 6 (count arcs)))
     (is (every? #(= :groups (:set %)) arcs))
     (is (= {:dark ["#2dd4bf" "#34d399"]
@@ -230,9 +231,12 @@
            (:color (first arcs))))
     (is (= [59.44 24.75 58.38 26.72]
            [(:start-lat (first arcs)) (:start-lng (first arcs))
-            (:end-lat (first arcs)) (:end-lng (first arcs))])))
+            (:end-lat (first arcs)) (:end-lng (first arcs))]))
+    (is (= 5 (count (:groups res))))
+    (is (= {:id 1 :lat 59.44 :lng 24.75 :member-count 50}
+           (first (:groups res)))))
   (is (= [] (:arcs (result [] [] (atom [])
-                           {:groups [{:id 1 :name "Solo" :lat 59.44 :lng 24.75 :member-count 5}]})))))
+                           {:groups [{:id 1 :name "Solo" :latitude 59.44 :longitude 24.75 :member-count 5}]})))))
 
 (deftest the-repository-is-asked-for-the-widest-window
   (let [windows (atom [])]

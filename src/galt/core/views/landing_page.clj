@@ -56,6 +56,14 @@
    :label title
    :href (str "/events/" id)})
 
+(defn- group-point
+  [{:keys [id lat lng member-count]}]
+  {:id (str "group-" id)
+   :kind "group"
+   :lat lat
+   :lng lng
+   :memberCount member-count})
+
 (defn points
   [{:keys [cities countries events]}]
   (into (into (mapv #(place-point "city-" %) cities)
@@ -416,7 +424,9 @@
 (defn- map-signals
   [model]
   {:mapPoints (points model)
+   :mapGroups (mapv group-point (:groups model))
    :mapArcs (:arcs model)
+   :autoRotate true
    :learnIndex 0
    :learnPages (max 1 (count (:lessons model)))
    :learnAtStart true
@@ -451,6 +461,29 @@
    [:p {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted" "pt-1"]}
     footnote]])
 
+(defn- rotation-toggle
+  []
+  [:div {:class ["flex" "items-center" "gap-2"]}
+   [:span {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                   "text-on-surface-variant"]}
+    "Rotate"]
+   [:button {:type "button"
+             :id "landing-globe-rotate-toggle"
+             :role "switch"
+             :aria-checked "true"
+             :aria-label "Toggle globe rotation"
+             :data-attr:aria-checked "$autoRotate ? 'true' : 'false'"
+             :data-on:click "$autoRotate = !$autoRotate; window.GaltLandingMaps && window.GaltLandingMaps.setAutoRotate($autoRotate)"
+             :data-class:bg-primary "$autoRotate"
+             :data-class:bg-surface-container-highest "!$autoRotate"
+             :class ["w-9" "h-5" "rounded-full" "bg-primary" "relative"
+                     "transition-colors" "cursor-pointer"]}
+    [:span {:data-class:translate-x-4 "$autoRotate"
+            :data-class:bg-text-primary "$autoRotate"
+            :data-class:bg-text-muted "!$autoRotate"
+            :class ["absolute" "top-[2px]" "left-[2px]" "w-4" "h-4" "rounded-full"
+                    "bg-text-primary" "translate-x-4" "transition-transform"]}]]])
+
 (defn- map-card
   []
   [:div {:class ["bg-surface-container-low" "border" "border-border-gold/30" "rounded-xl"
@@ -460,10 +493,7 @@
     [:div {:class ["flex" "items-center" "gap-2"]}
      (layout/icon ["text-[18px]" "text-primary-fixed"] "public")
      [:span {:class ["font-headline" "text-headline-sm" "text-text-primary"]} "GALT map"]]
-    [:span {:class ["px-2.5" "py-0.5" "rounded-full" "bg-primary-container" "border"
-                    "border-border-gold/40" "font-label" "text-label-sm" "uppercase"
-                    "text-primary-fixed" "whitespace-nowrap"]}
-     "Liberty Signals"]]
+    (rotation-toggle)]
    (maps/globe
     {:id "galt-globe"
      :class ["relative" "w-full" "h-72" "sm:h-80" "overflow-hidden"
@@ -503,4 +533,5 @@
      (founding-phase-section signed-in?)
      (dialogs/dialogs signed-in?)
      [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setPoints($mapPoints)"}]
+     [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setGroups($mapGroups)"}]
      [:div {:class ["hidden"] :data-effect "window.GaltLandingMaps && window.GaltLandingMaps.setArcs($mapArcs)"}]]))
