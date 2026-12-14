@@ -15,12 +15,14 @@
    ))
 
 (defn new-invitation
-  [{:keys [render layout link-for-route]} req]
+  [{:keys [render layout link-for-route translator]} req]
   (let [model {:form (get-in req [:params])
                :form-action (link-for-route :invitations/new)
                :expiration-min "2025-09-12"
-               :expiration-max "2026-01-01"}]
-    {:status 200 :body (-> model new-invitation/present layout render)}))
+               :expiration-max "2026-01-01"
+               :translator translator
+               :locale (:locale req)}]
+    {:status 200 :body (render (layout (new-invitation/present model) req))}))
 
 (defn create-invitation
   [{:keys [create-invitation-use-case gen-uuid link-for-route]} req]
@@ -35,18 +37,22 @@
     {:status 303 :headers {"Location" (link-for-route :invitations/by-id {:id (:id result)})}}))
 
 (defn show-invitation
-  [{:keys [render layout invitation-repo]} req]
+  [{:keys [render layout invitation-repo translator]} req]
   (let [invitation (ir/invitation-by-id invitation-repo (parse-uuid (get-in req [:path-params :id])))
-        model {:invitation invitation}]
-    {:status 200 :body (render (layout (invitation-page/present model)))}))
+        model {:invitation invitation
+               :translator translator
+               :locale (:locale req)}]
+    {:status 200 :body (render (layout (invitation-page/present model) req))}))
 
 (defn list-invitations
-  [{:keys [render invitation-dashboard-use-case layout link-for-route]} req]
+  [{:keys [render invitation-dashboard-use-case layout link-for-route translator]} req]
   (let [[_status result] (invitation-dashboard-use-case {:user-id (get-in req [:session :user-id])})
         active (map #(assoc % :href (link-for-route :invitations/by-id {:id (:id %)})) (:active result))
         model {:active active
-               :inactive (:inactive result)}]
-    {:status 200 :body (render (layout (dashboard/present model))) }))
+               :inactive (:inactive result)
+               :translator translator
+               :locale (:locale req)}]
+    {:status 200 :body (render (layout (dashboard/present model) req))}))
 
 
 (defn search-groups

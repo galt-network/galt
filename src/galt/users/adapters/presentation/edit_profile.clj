@@ -8,7 +8,7 @@
    [galt.core.views.datastar-helpers :refer [d*-backend-action js-literal js-regex]]
    [galt.core.views.new-layout :as layout]
    [galt.locations.adapters.picker :as location-picker]
-   [galt.users.domain.profile :as profile]))
+   [galt.shared.translation :as translation]))
 
 (def ^:private page-classes
   ["max-w-4xl" "mx-auto" "pt-4" "pb-6" "md:py-6" "space-y-6"])
@@ -29,16 +29,17 @@
 (def ^:private error-classes
   ["flex" "items-center" "gap-1.5" "font-label" "text-label-xs" "text-status-error"])
 
-(def ^:private name-validation
+(defn- name-validation
+  [t]
   (str "$nameError = $name.trim().length < 3"
-       " ? 'Name must be at least 3 characters.'"
+       " ? " (js-literal (t :users/err-name-min))
        " : ($name.trim().length > 42"
-       " ? 'Name must be 42 characters or fewer.' : '')"))
+       " ? " (js-literal (t :users/err-name-max)) " : '')"))
 
 (defn- handle-validation
-  []
+  [t]
   (str "$handleError = /^[A-Za-z][A-Za-z0-9_]{2,15}$/.test($handle.trim())"
-       " ? '' : " (js-literal profile/handle-format-error) "; "
+       " ? '' : " (js-literal (t :users/err-handle-format)) "; "
        (d*-backend-action "/users/me/handle-check" :get {}
                           {:filter-signals {:include (js-regex "/^handle$/")}})))
 
@@ -52,7 +53,7 @@
    [:span {:data-text (str "$" signal-name)} (or error "")]])
 
 (defn- page-head
-  [{:keys [admin? profile-url]}]
+  [t {:keys [admin? profile-url]}]
   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
    [:div {:class ["space-y-1"]}
     [:a {:href profile-url
@@ -60,29 +61,29 @@
                  "uppercase" "tracking-wider" "text-on-surface-variant"
                  "hover:text-primary-fixed" "transition-colors"]}
      (layout/icon ["text-[16px]"] "arrow_back")
-     [:span "Back to Profile"]]
+     [:span (t :users/back-to-profile)]]
     [:h1 {:class ["font-headline" "text-headline-md" "sm:text-headline-lg" "text-text-primary"]}
-     "Edit Profile"]]
+     (t :users/edit-profile)]]
    (when admin?
      [:span {:class ["inline-flex" "items-center" "gap-1.5" "px-3" "py-1" "rounded-full"
                      "bg-primary-container" "border" "border-border-gold"
                      "text-on-primary-container" "font-label" "text-label-xs"
                      "uppercase" "tracking-wider"]}
-      "Role: Admin"])])
+      (t :users/role-admin)])])
 
 (defn- avatar-field
-  [{:keys [avatar avatar-value]}]
+  [t {:keys [avatar avatar-value]}]
   [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center" "gap-5"]}
    [:div {:class ["relative" "w-24" "h-24" "rounded-full" "overflow-hidden"
                   "border-2" "border-border-gold" "bg-surface-container" "shrink-0"]}
     [:img {:id "avatar-preview"
            :class ["w-full" "h-full" "object-cover"]
            :src avatar
-           :alt "Avatar preview"
+           :alt (t :users/avatar-preview)
            :data-attr:src (str "$avatarUrl || "
                                (js-literal presentation-helpers/default-user-avatar))}]]
    [:div {:class ["flex" "flex-col" "gap-2"]}
-    [:span {:class label-classes} "Avatar"]
+    [:span {:class label-classes} (t :users/avatar)]
     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}
      [:label {:class ["inline-flex" "items-center" "gap-2" "px-4" "py-2" "rounded-lg"
                       "bg-surface-container-high" "hover:bg-surface-container-highest"
@@ -90,7 +91,7 @@
                       "text-label-xs" "uppercase" "tracking-wider" "cursor-pointer"
                       "transition-colors"]}
       (layout/icon ["text-[16px]" "text-primary-fixed"] "upload")
-      [:span "Upload New Avatar"]
+      [:span (t :users/upload-new-avatar)]
       [:input {:id "avatar-input"
                :type "file"
                :name "uploaded-file"
@@ -109,15 +110,15 @@
                                    "const inp = document.getElementById('avatar-input'); "
                                    "if (inp) inp.value = ''")}
       (layout/icon ["text-[16px]"] "delete")
-      [:span "Remove"]]]
+      [:span (t :users/remove)]]]
     [:input {:type "hidden" :name "uploaded-url" :value avatar-value
              :data-bind "avatarUrl"}]]])
 
 (defn- name-field
-  [name error]
+  [t name error]
   [:div {:class ["space-y-1.5"]}
    [:div {:class ["flex" "items-center" "justify-between" "gap-2"]}
-    [:label {:class label-classes :for "user-name"} "Name"]
+    [:label {:class label-classes :for "user-name"} (t :users/name)]
     [:span {:id "name-counter"
             :class ["font-label" "text-label-xs" "tabular-nums"]
             :data-class:text-text-muted "!$nameError"
@@ -132,21 +133,21 @@
                     :aria-describedby "name-error"
                     :class (cond-> input-classes error (conj "border-status-error"))
                     :data-bind "name"
-                    :data-on:input name-validation
+                    :data-on:input (name-validation t)
                     :data-attr:aria-invalid "$nameError ? 'true' : 'false'"
                     :data-class:border-status-error "$nameError"}
              error (assoc :aria-invalid "true"))]
    (field-error "name" "nameError" error)])
 
 (defn- handle-field
-  [handle error]
+  [t handle error]
   (let [wrapper-classes
         (cond-> ["flex" "items-center" "gap-1.5" "px-3.5" "py-2.5" "rounded-lg"
                  "bg-surface-container-lowest" "border" "border-border-subtle"
                  "focus-within:border-primary" "transition-colors"]
           error (conj "border-status-error" "focus-within:border-status-error"))]
     [:div {:class ["space-y-1.5"]}
-     [:label {:class label-classes :for "user-handle"} "Handle"]
+     [:label {:class label-classes :for "user-handle"} (t :users/handle)]
      [:div {:class wrapper-classes
             :data-class:border-status-error "$handleError"}
       [:span {:class ["font-label" "text-label-sm" "text-secondary"]} "@"]
@@ -161,29 +162,29 @@
                                "focus:outline-none" "focus-visible:ring-2"
                                "focus-visible:ring-primary"]
                        :data-bind "handle"
-                       :data-on:input__debounce.400ms (handle-validation)
-                       :data-on:blur (handle-validation)
+                       :data-on:input__debounce.400ms (handle-validation t)
+                       :data-on:blur (handle-validation t)
                        :data-attr:aria-invalid "$handleError ? 'true' : 'false'"
                        :data-class:text-status-error "$handleError"}
                 error (assoc :aria-invalid "true"))]]
      (field-error "handle" "handleError" error)]))
 
 (defn- identity-fields
-  [{:keys [name handle avatar avatar-value errors]}]
+  [t {:keys [name handle avatar avatar-value errors]}]
   [:section {:class (into card-classes ["relative" "z-20" "space-y-5"])}
-   (avatar-field {:avatar avatar :avatar-value avatar-value})
+   (avatar-field t {:avatar avatar :avatar-value avatar-value})
    [:div {:class ["grid" "grid-cols-1" "sm:grid-cols-2" "gap-4" "pt-4"
                   "border-t" "border-border-subtle"]}
-    (name-field name (first (:name errors)))
-    (handle-field handle (first (:handle errors)))]])
+    (name-field t name (first (:name errors)))
+    (handle-field t handle (first (:handle errors)))]])
 
 (defn- description-field
-  [description]
+  [t description]
   [:section {:class (into card-classes ["relative" "z-10" "space-y-2"])}
    [:div {:class ["flex" "items-center" "justify-between" "gap-2"]}
-    [:label {:class label-classes :for "user-description"} "Description"]
+    [:label {:class label-classes :for "user-description"} (t :users/description)]
     [:span {:class ["font-label" "text-label-xs" "text-secondary" "uppercase"]}
-     "Markdown"]]
+     (t :users/markdown)]]
    [:textarea {:id "user-description"
                :name "user-description"
                :rows 6
@@ -195,15 +196,17 @@
     description]])
 
 (defn- location-section
-  [{:keys [countries location-values]}]
+  [t {:keys [countries location-values translator locale]}]
   [:section {:class (into card-classes ["relative" "z-10"])}
    (location-picker/location-picker
     {:countries countries
      :values location-values
-     :heading "Location"
-     :privacy-notice "Your location is shown with your name on the Connect map."
+     :heading (t :users/location)
+     :privacy-notice (t :users/location-privacy)
      :map-id "profile-edit-map"
-     :map-height-classes ["h-64"]})])
+     :map-height-classes ["h-64"]
+     :translator translator
+     :locale locale})])
 
 (defn- form-error
   [errors]
@@ -216,16 +219,16 @@
      [:p {:class ["font-body" "text-body-sm"]} message]]))
 
 (defn- actions
-  [{:keys [profile-url]}]
+  [t {:keys [profile-url]}]
   [:div {:class ["flex" "flex-col-reverse" "sm:flex-row" "items-stretch" "sm:items-center"
                  "justify-between" "gap-3"]}
    [:a {:href profile-url
         :class (conj layout/secondary-button-classes "text-center")}
-    "Cancel"]
+    (t :users/cancel)]
    [:button {:type "submit"
              :class (conj layout/primary-button-classes "cursor-pointer")}
     (layout/icon ["text-[18px]"] "save")
-    [:span "Save Profile"]]])
+    [:span (t :users/save-profile)]]])
 
 (defn- initial-signals
   [{:keys [name handle description avatar-value errors location-values]}]
@@ -239,20 +242,21 @@
          (location-picker/initial-signals location-values)))
 
 (defn present
-  [{:keys [action-url errors] :as model}]
-  [:div {:class page-classes}
-   (page-head model)
-   [:form {:id "edit-profile-form"
-           :method "POST"
-           :action action-url
-           :enctype "multipart/form-data"
-           :class ["space-y-6"]
-           :data-signals (json/generate-string (initial-signals model))
-           :onkeydown (str "if (event.keyCode === 13 && event.target.type !== 'textarea') "
-                           "{ event.preventDefault(); }")}
-    [:input {:type "hidden" :name "_method" :value "PUT"}]
-    (form-error errors)
-    (identity-fields model)
-    (description-field (:description model))
-    (location-section model)
-    (actions model)]])
+  [{:keys [action-url errors translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class page-classes}
+     (page-head t model)
+     [:form {:id "edit-profile-form"
+             :method "POST"
+             :action action-url
+             :enctype "multipart/form-data"
+             :class ["space-y-6"]
+             :data-signals (json/generate-string (initial-signals model))
+             :onkeydown (str "if (event.keyCode === 13 && event.target.type !== 'textarea') "
+                             "{ event.preventDefault(); }")}
+      [:input {:type "hidden" :name "_method" :value "PUT"}]
+      (form-error errors)
+      (identity-fields t model)
+      (description-field t (:description model))
+      (location-section t model)
+      (actions t model)]]))

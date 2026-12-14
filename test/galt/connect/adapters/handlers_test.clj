@@ -340,7 +340,9 @@
 
 (deftest connect-page-adds-the-globe-scripts-to-the-head
   (let [model (atom nil)
-        deps (stub-deps :layout (fn [m] (reset! model m) (:content m)))]
+        deps (stub-deps :layout (fn
+                                  ([m] (reset! model m) (:content m))
+                                  ([m _req] (reset! model m) (:content m))))]
     (body deps (mock/request :get "/connect"))
     (let [sources (map second (filter #(= :script (first %)) (:head-tags @model)))]
       (is (= ["/assets/js/galt-globe.js" "/assets/js/galt-globe-cluster.js" "/assets/js/connect-globe.js"]

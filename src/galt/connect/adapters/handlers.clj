@@ -7,6 +7,7 @@
    [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.infrastructure.web.helpers :refer [get-signals]]
    [galt.core.views.maps :as maps]
+   [galt.shared.translation :as translation]
    [ring.util.http-status :as http-status]
    [starfederation.datastar.clojure.api :refer [datastar-request?]]))
 
@@ -98,13 +99,13 @@
       image (assoc :image image))))
 
 (defn- send-results!
-  [send! presentation-data patch-mode]
+  [send! presentation-data patch-mode translator locale]
   (send! :html (if (= "inner" patch-mode)
-                 (presentation/hit-fragment (:hits presentation-data))
-                 (map presentation/hit-card (:hits presentation-data)))
+                 (presentation/hit-fragment (:hits presentation-data) translator locale)
+                 (map #(presentation/hit-card % translator locale) (:hits presentation-data)))
          {:selector "#connect-hits"
           :patch-mode patch-mode})
-  (send! :html (presentation/results-count (:total presentation-data))
+  (send! :html (presentation/results-count (:total presentation-data) translator locale)
          {:selector "#connect-count"
           :patch-mode "inner"})
   (doseq [t type-flags]
@@ -112,18 +113,21 @@
            {:selector (str "#connect-count-" (name t))
             :patch-mode "inner"}))
   (send! :html (presentation/globe-data
-                (presentation/globe-points (get-in presentation-data [:globe :hits])))
+                (presentation/globe-points (get-in presentation-data [:globe :hits]) translator locale))
          {:selector "#connect-globe-data"
           :patch-mode "outer"})
   (send! :html (presentation/globe-count
                 (get-in presentation-data [:globe :mapped] 0)
-                (get-in presentation-data [:globe :unmapped] 0))
+                (get-in presentation-data [:globe :unmapped] 0)
+                translator locale)
          {:selector "#connect-globe-count"
           :patch-mode "inner"}))
 
 (defn show-connect
-  [{:keys [render layout] :as deps} req]
-  (let [command (command-from req)
+  [{:keys [render layout translator] :as deps} req]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)
+        command (command-from req)
         patch-mode (or (get-in req [:query-params "patch-mode"])
                        (get-in req [:params :patch-mode])
                        "append")
@@ -140,11 +144,12 @@
     (if (datastar-request? req)
       (with-sse req
         (fn [send!]
-          (send-results! send! presentation-data patch-mode)
+          (send-results! send! presentation-data patch-mode translator locale)
           (send! :signals {:offset (+ (:offset command) (:limit command))
                            :limit (:limit command)})))
       {:status http-status/ok
-       :body (-> {:content (presentation/present
+       :body (-> {:page-title (t :connect/page-title)
+                  :content (presentation/present
                             (assoc presentation-data
                                    :query (:query command)
                                    :types (:types command)
@@ -154,7 +159,9 @@
                                    :view-mode view-mode
                                    :labels labels
                                    :limit (:limit command)
-                                   :next-offset (+ (:offset command) (:limit command))))
+                                   :next-offset (+ (:offset command) (:limit command))
+                                   :translator translator
+                                   :locale locale))
                   :head-tags head-tags}
-                 layout
+                 (layout req)
                  render)})))

@@ -110,6 +110,7 @@
    [galt.connect.external.routes]
    [galt.learn.external.routes]
    [galt.events.external.routes]
+   [galt.shared.translation :as translation]
    [reitit.ring])
   (:import
    [com.zaxxer.hikari HikariDataSource]))
@@ -870,11 +871,15 @@
             :asset-store-config (ds/ref [:env :asset-store])}}}
 
     :app
-    {:route-deps
+    {:translator
+     #::ds{:start (fn [_] (translation/build-translator))}
+
+     :route-deps
      #::ds{:start
            (fn [{:keys [::ds/config]}]
              (merge
               {:render web-helpers/render-html
+               :translator (config :translator)
                :with-layout web-helpers/with-layout
                :with-new-layout web-helpers/with-new-layout
                :group-repo (config :group-repo)
@@ -938,6 +943,7 @@
              :galt-root-url (ds/ref [:env :galt-root-url])
              :nostr-relays (ds/ref [:env :nostr-relays])
             :live-connections (ds/ref [:storage :live-connections])
+            :translator (ds/ref [:app :translator])
             :use-cases (ds/ref [:use-cases])}}
       :auth/routes
       #::ds{:start

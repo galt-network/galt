@@ -1,8 +1,11 @@
-(ns galt.invitations.adapters.presentation.invitation)
+(ns galt.invitations.adapters.presentation.invitation
+  (:require
+    [galt.shared.translation :as translation]))
 
 (defn present
-  [model]
-  [:div
-   [:h1.title.is-1 "You are invited to join GALT - Global Alliance for Libertarian Transformation"]
-   [:div.content
-    (get-in model [:invitation :content])]])
+  [{:keys [translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div
+     [:h1.title.is-1 (t :invitations/invited-heading)]
+     [:div.content
+      (get-in model [:invitation :content])]]))

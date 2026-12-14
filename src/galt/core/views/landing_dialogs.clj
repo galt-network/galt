@@ -1,7 +1,8 @@
 (ns galt.core.views.landing-dialogs
   (:require
    [charred.api :as charred]
-   [galt.core.views.landing-buttons :as buttons]))
+   [galt.core.views.landing-buttons :as buttons]
+   [galt.shared.translation :as translation]))
 
 (def join-dialog-id "join-dialog")
 (def be-first-dialog-id "be-first-dialog")
@@ -36,20 +37,20 @@
         buttons))
 
 (defn- anonymous-login-dialog
-  [{:keys [id title copy login-href]}]
+  [t {:keys [id title-key copy-key login-href]}]
   [:dialog (dialog-attributes id)
    [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
     [:h2 {:id (str id "-title")
           :class ["font-headline" "text-headline-md" "text-text-primary"]}
-     title]
+     (t title-key)]
     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "text-pretty"]}
-     copy]
+     (t copy-key)]
     (button-row
      [[:button {:type "button"
                 :data-on:click "$dialog = ''"
                 :class buttons/secondary-dialog-classes}
-       "Not now"]
-      [:a {:href login-href :class buttons/primary-dialog-classes} "Log in"]])]])
+       (t :landing/not-now)]
+      [:a {:href login-href :class buttons/primary-dialog-classes} (t :nav/login)]])]])
 
 (def ^:private field-label-classes
   ["font-label" "text-label-sm" "uppercase" "tracking-wider" "text-on-surface-variant"])
@@ -63,13 +64,13 @@
   ["font-body" "text-body-sm" "text-status-error"])
 
 (defn- suggestion-form
-  []
+  [t]
   [:form {:id "topic-suggestion-form"
           :class ["flex" "flex-col" "gap-4"]
           :data-show "!$suggestionSent"
           :data-on:submit__prevent "@post('/learn/topic-suggestions')"}
    [:div {:class ["flex" "flex-col" "gap-1.5"]}
-    [:label {:for "topic-suggestion-title" :class field-label-classes} "Topic title"]
+    [:label {:for "topic-suggestion-title" :class field-label-classes} (t :landing/topic-title-label)]
     [:input {:id "topic-suggestion-title"
              :name "title"
              :type "text"
@@ -82,7 +83,7 @@
          :data-text "$titleError"}]]
    [:div {:class ["flex" "flex-col" "gap-1.5"]}
     [:label {:for "topic-suggestion-description" :class field-label-classes}
-     "What should it be about?"]
+     (t :landing/topic-desc-label)]
     [:textarea {:id "topic-suggestion-description"
                 :name "description"
                 :rows "5"
@@ -97,25 +98,25 @@
     [[:button {:type "button"
                :data-on:click "$dialog = ''"
                :class buttons/secondary-dialog-classes}
-      "Cancel"]
+      (t :common/cancel)]
      [:button {:type "submit" :class buttons/primary-dialog-classes}
-      "Submit suggestion"]])])
+      (t :landing/submit-suggestion)]])])
 
 (defn- suggestion-thanks
-  []
+  [t]
   [:div {:class ["flex" "flex-col" "gap-4"]
          :style "display: none"
          :data-show "$suggestionSent"}
    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
-    "Thank you for your suggestion."]
+    (t :landing/suggestion-thanks)]
    (button-row
     [[:button {:type "button"
                :data-on:click "$dialog = ''"
                :class buttons/primary-dialog-classes}
-      "Close"]])])
+      (t :common/close)]])])
 
 (defn- suggestion-dialog
-  []
+  [t]
   [:dialog (assoc (dialog-attributes suggestion-dialog-id)
                   :data-signals (charred/write-json-str {:title "" :description ""
                                                          :titleError "" :descriptionError ""
@@ -125,31 +126,33 @@
    [:div {:class ["flex" "flex-col" "gap-4" "p-6"]}
     [:h2 {:id (str suggestion-dialog-id "-title")
           :class ["font-headline" "text-headline-md" "text-text-primary"]}
-     "Propose a Lesson Topic"]
+     (t :landing/propose-topic-cta)]
     [:div {:id "topic-suggestion-form-slot"}
-     (suggestion-form)
-     (suggestion-thanks)]]])
+     (suggestion-form t)
+     (suggestion-thanks t)]]])
 
 (def ^:private anonymous-dialog-specs
   [{:id join-dialog-id
-    :title "Join the founding phase"
-    :copy "By logging in you can join the founding phase: add your city to the map, find allies near you and shape the curriculum. No email, no KYC: log in with Nostr or Lightning."
+    :title-key :landing/dialog-join-title
+    :copy-key :landing/dialog-join-copy
     :login-href "/login"}
    {:id be-first-dialog-id
-    :title "Be the first in your area"
-    :copy "By logging in you can set your city on the map and seed the first circle in your area."
+    :title-key :landing/dialog-be-first-title
+    :copy-key :landing/dialog-be-first-copy
     :login-href "/login"}
    {:id start-group-dialog-id
-    :title "Start a Group"
-    :copy "By logging in you can start a group and set its rules."
+    :title-key :landing/dialog-start-group-title
+    :copy-key :landing/dialog-start-group-copy
     :login-href "/login?return_to=/groups/new"}
    {:id propose-dialog-id
-    :title "Propose a Lesson Topic"
-    :copy "To suggest a topic, please log in first. No personal information needed."
+    :title-key :landing/dialog-propose-title
+    :copy-key :landing/dialog-propose-copy
     :login-href "/login"}])
 
 (defn dialogs
-  [signed-in?]
-  (if signed-in?
-    (list (suggestion-dialog))
-    (map anonymous-login-dialog anonymous-dialog-specs)))
+  ([signed-in?] (dialogs signed-in? {}))
+  ([signed-in? opts]
+   (let [t (translation/translator-fn opts)]
+     (if signed-in?
+       (list (suggestion-dialog t))
+       (map (partial anonymous-login-dialog t) anonymous-dialog-specs)))))

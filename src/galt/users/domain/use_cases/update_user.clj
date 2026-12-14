@@ -43,7 +43,7 @@
         {:keys [name handle errors]} (validate user)]
     (cond
       (nil? db-user)
-      [:error nil {:user ["This profile could not be found."]}]
+      [:error nil {:user [:users/err-profile-not-found]}]
 
       errors
       [:error nil errors]
@@ -68,4 +68,4 @@
           [:ok result nil]
 
           :else
-          [:error nil {:user ["There was an error updating this user"]}])))))
+          [:error nil {:user [:users/err-update-failed]}])))))

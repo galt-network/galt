@@ -2,4 +2,4 @@
 
 (defn delete-post-use-case
   [_deps _command]
-  [:error "Not implemented"])
+  [:error :posts/err-not-implemented])

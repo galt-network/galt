@@ -10,10 +10,9 @@
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
+   [galt.shared.translation :as translation]
    [galt.users.domain.user-repository :as ur]
    [ring.util.http-status :as http-status]))
-
-(def ^:private default-author-name "Galt User")
 
 (defn- entity-route-name
   [entity-type]
@@ -46,9 +45,9 @@
          (d*-backend-action base-route :get {:action "open-modal" :parent-id (:id comment)})))
 
 (defn- enrich-comment
-  [asset-url comment-base-url comment]
+  [asset-url comment-base-url translator locale default-author-name comment]
   (-> comment
-      (assoc :created-at (th/short-format-with-time (:created-at comment))
+      (assoc :created-at (th/short-format-with-time (:created-at comment) translator locale)
              :author-name (if (str/blank? (:author-name comment))
                             default-author-name
                             (:author-name comment))
@@ -57,8 +56,11 @@
       (->> (add-datastar-action comment-base-url))))
 
 (defn show-comments
-  [{:keys [comment-repo user-repo asset-url link-for-route]} req]
-  (let [entity-type (keyword (get-in req [:path-params :entity-type]))
+  [{:keys [comment-repo user-repo asset-url link-for-route translator]} req]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)
+        default-author-name (t :comments/default-author)
+        entity-type (keyword (get-in req [:path-params :entity-type]))
         entity-id (parse-uuid (get-in req [:path-params :entity-id]))
         action (keyword (get-in req [:params :action]))
         entity-url (link-for-route (entity-route-name entity-type) {:id entity-id})
@@ -73,7 +75,7 @@
         comments (cr/list-comments comment-repo entity-id entity-type query-params)
         comment-base-url (link-for-route :comments {:entity-id entity-id :entity-type (name entity-type)})
         rich-comments (->> comments
-                           (map (partial enrich-comment asset-url comment-base-url))
+                           (map (partial enrich-comment asset-url comment-base-url translator locale default-author-name))
                            nest-comments)
         model {:add-comment-action comment-base-url
                :return-to entity-url
@@ -84,7 +86,9 @@
                :current-user-name (or (not-empty (:name current-user)) default-author-name)
                :total-count (count comments)
                :parent-id nil
-               :comments rich-comments}]
+               :comments rich-comments
+               :translator translator
+               :locale locale}]
     (with-sse req
       (fn [send!]
         (if (= action :open-modal)
@@ -93,7 +97,9 @@
                    (presentation/comment-form-modal (merge (first rich-comments)
                                                            {:parent-id parent-id
                                                             :add-comment-action comment-base-url
-                                                            :return-to entity-url}))
+                                                            :return-to entity-url
+                                                            :translator translator
+                                                            :locale locale}))
                    {:selector "#comment-modal" :patch-mode "inner"})
             (send! :signals {:showCommentModal true}))
           (send! :html (presentation/present model) {:selector "#comments"}))))))

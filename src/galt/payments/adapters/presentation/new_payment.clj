@@ -2,36 +2,41 @@
   (:require
    [galt.core.views.components :refer [errors-list]]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
-   [galt.core.adapters.qr-code :refer [qr-code-img]]))
+   [galt.core.adapters.qr-code :refer [qr-code-img]]
+   [galt.shared.translation :as translation]))
 
 (defn show-invoice-payable
-  [model]
-  [:div#payment-container
-   [:h1.title.is-2 "Pay by scanning this QR code with your Lightning wallet"]
-   (qr-code-img (:invoice-url model))
-   [:pre (str model)]
-   [:input {:type "text" :data-bind "payment-status"}]])
+  [{:keys [translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div#payment-container
+     [:h1.title.is-2 (t :payments/scan-qr)]
+     (qr-code-img (:invoice-url model))
+     [:pre (str model)]
+     [:input {:type "text" :data-bind "payment-status"}]]))
 
 (defn show-invoice-paid
-  [model]
-  [:div#payment-container
-   [:h1.title.is-1 "Invoice successfully paid"]
-   [:a.button {:href (:return-to model)} "Return to your previous page"]])
+  [{:keys [translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div#payment-container
+     [:h1.title.is-1 (t :payments/invoice-paid)]
+     [:a.button {:href (:return-to model)} (t :payments/return-previous)]]))
 
 (defn show-invoice-expired
-  [_model]
-  [:div#payment-container
-   [:h1.title.is-1 "Invoice expired"]])
+  [{:keys [translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div#payment-container
+     [:h1.title.is-1 (t :payments/invoice-expired)]]))
 
 (defn payment-container
-  [model]
-  [:div#payment-container
-    (case (:invoice-status model)
-      "created" (show-invoice-payable model)
-      "unpaid" (show-invoice-payable model)
-      "expired" (show-invoice-expired model)
-      "paid" (show-invoice-paid model)
-      :error (errors-list "Error processing the invoice" (:message model)))])
+  [{:keys [translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div#payment-container
+      (case (:invoice-status model)
+        "created" (show-invoice-payable model)
+        "unpaid" (show-invoice-payable model)
+        "expired" (show-invoice-expired model)
+        "paid" (show-invoice-paid model)
+        :error (errors-list (t :payments/invoice-error) (:message model)))]))
 
 (defn refetch-action
   [return-to]

@@ -16,6 +16,7 @@
    [galt.groups.domain.group-repository :as gr]
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.domain.resolve-location :as resolve-location]
+   [galt.shared.translation :as translation]
    [galt.users.domain.user-repository :as ur]
    [java-time.api :as jt]
    [ring.util.http-status :as http-status]))
@@ -47,22 +48,23 @@
   (group-presentation/group-avatar-url asset-url avatar))
 
 (defn- error-page
-  [{:keys [layout render]} title message]
-  (-> {:page-title title
-       :content [:div {:class ["max-w-xl" "mx-auto" "py-16" "text-center"]}
-                 [:div {:class ["rounded-xl" "bg-surface-container-low" "border" "border-border"
-                                "p-8" "space-y-4"]}
-                  [:h1 {:class ["font-headline" "text-headline-md" "text-text-primary"]} title]
-                  [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]} message]
-                  [:div {:class ["pt-2"]}
-                   [:a {:href "/connect"
-                        :class ["inline-flex" "items-center" "gap-2" "px-4" "py-2" "rounded-lg"
-                                "bg-surface-container-high" "hover:bg-surface-container-highest"
-                                "border" "border-border" "font-label" "text-label-sm"
-                                "uppercase" "tracking-wider" "text-text-primary" "transition-colors"]}
-                    "Back to Connect"]]]]}
-      layout
-      render))
+  [{:keys [layout render translator]} req title message]
+  (let [t (translation/translator-fn translator (:locale req))]
+    (-> {:page-title title
+         :content [:div {:class ["max-w-xl" "mx-auto" "py-16" "text-center"]}
+                   [:div {:class ["rounded-xl" "bg-surface-container-low" "border" "border-border"
+                                  "p-8" "space-y-4"]}
+                    [:h1 {:class ["font-headline" "text-headline-md" "text-text-primary"]} title]
+                    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]} message]
+                    [:div {:class ["pt-2"]}
+                     [:a {:href "/connect"
+                          :class ["inline-flex" "items-center" "gap-2" "px-4" "py-2" "rounded-lg"
+                                  "bg-surface-container-high" "hover:bg-surface-container-highest"
+                                  "border" "border-border" "font-label" "text-label-sm"
+                                  "uppercase" "tracking-wider" "text-text-primary" "transition-colors"]}
+                      (t :events/back-to-connect)]]]]}
+        (layout req)
+        render)))
 
 (defn- user-group-options
   [group-repo asset-url user-id existing-group-id]
@@ -128,44 +130,52 @@
               :longitude (or (:longitude params) "")}}))
 
 (defn- render-event-form
-  [{:keys [render layout]} status model]
+  [{:keys [render layout]} req status model]
   {:status status
    :body (-> {:page-title (:page-title model)
               :content (presentation.event-form/present model)
               :head-tags (maps/leaflet-head-tags)}
-             layout
+             (layout req)
              render)})
 
 (defn- create-form-model
-  [{:keys [location-repo group-repo asset-url link-for-route]} user-id values errors]
-  {:mode :create
-   :page-title "Create Event"
-   :back-href (or (when link-for-route (link-for-route :connect)) "/connect")
-   :back-label "Back to Connect"
-   :action-url (or (when link-for-route (link-for-route :events)) "/events")
-   :http-method "POST"
-   :submit-label "Create Event"
-   :values values
-   :default-picture-url default-event-picture
-   :groups (user-group-options group-repo asset-url user-id nil)
-   :countries (sorted-countries location-repo)
-   :errors errors})
+  [{:keys [location-repo group-repo asset-url link-for-route translator]} req user-id values errors]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)]
+    {:mode :create
+     :page-title (t :events/create-title)
+     :back-href (or (when link-for-route (link-for-route :connect)) "/connect")
+     :back-label (t :events/back-to-connect)
+     :action-url (or (when link-for-route (link-for-route :events)) "/events")
+     :http-method "POST"
+     :submit-label (t :events/create-title)
+     :values values
+     :default-picture-url default-event-picture
+     :groups (user-group-options group-repo asset-url user-id nil)
+     :countries (sorted-countries location-repo)
+     :errors errors
+     :translator translator
+     :locale locale}))
 
 (defn- edit-form-model
-  [{:keys [location-repo group-repo asset-url link-for-route]} user-id event values errors]
-  (let [event-url (link-for-route :events/by-id {:id (:id event)})]
+  [{:keys [location-repo group-repo asset-url link-for-route translator]} req user-id event values errors]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)
+        event-url (link-for-route :events/by-id {:id (:id event)})]
     {:mode :edit
-     :page-title "Edit Event"
+     :page-title (t :events/edit-title)
      :back-href event-url
-     :back-label "Back to Event"
+     :back-label (t :events/back-to-event)
      :action-url event-url
      :http-method "PUT"
-     :submit-label "Save Event"
+     :submit-label (t :events/save-event)
      :values values
      :default-picture-url default-event-picture
      :groups (user-group-options group-repo asset-url user-id (:group-id event))
      :countries (sorted-countries location-repo)
-     :errors errors}))
+     :errors errors
+     :translator translator
+     :locale locale}))
 
 (defn- event->form-values
   [asset-url event location]
@@ -190,8 +200,9 @@
   [deps req]
   (let [user-id (get-in req [:session :user-id])]
     (render-event-form deps
+                       req
                        http-status/ok
-                       (create-form-model deps user-id {:type "live"} {}))))
+                       (create-form-model deps req user-id {:type "live"} {}))))
 
 (defn create
   [{:keys [gen-uuid add-event-use-case asset-key location-repo group-repo asset-url link-for-route] :as deps} req]
@@ -202,8 +213,9 @@
         errors (event-domain/validate-event parsed {:allowed-group-ids (set (map :uuid groups))})]
     (if (seq errors)
       (render-event-form deps
+                         req
                          http-status/bad-request
-                         (create-form-model deps user-id values errors))
+                         (create-form-model deps req user-id values errors))
       (let [event-id (gen-uuid)
             live? (= "live" (:type parsed))
             location (when live? (resolve-location/resolve-location location-repo params))
@@ -224,40 +236,43 @@
          :headers {"Location" (link-for-route :events/by-id {:id target-id})}}))))
 
 (defn edit-event
-  [{:keys [event-repo location-repo asset-url] :as deps} req]
-  (let [event-id (safe-parse-uuid (get-in req [:path-params :id]))
+  [{:keys [event-repo location-repo asset-url translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        event-id (safe-parse-uuid (get-in req [:path-params :id]))
         event (when event-id (er/get-event event-repo event-id))
         user-id (get-in req [:session :user-id])]
     (cond
       (nil? event)
       {:status http-status/not-found
-       :body (error-page deps "Event Not Found" "The event you are looking for could not be found.")}
+       :body (error-page deps req (t :events/not-found-title) (t :events/not-found-desc))}
 
       (not= (:author-id event) user-id)
       {:status http-status/forbidden
-       :body (error-page deps "Access Denied" "Only the creator of this event can edit it.")}
+       :body (error-page deps req (t :events/access-denied) (t :events/only-creator-edit-desc))}
 
       :else
       (let [location (when (and location-repo (:location-id event))
                        (lr/find-location-by-id location-repo (:location-id event)))
             values (event->form-values asset-url event location)]
         (render-event-form deps
+                           req
                            http-status/ok
-                           (edit-form-model deps user-id event values {}))))))
+                           (edit-form-model deps req user-id event values {}))))))
 
 (defn update-event
-  [{:keys [event-repo update-event-use-case asset-key location-repo group-repo asset-url link-for-route] :as deps} req]
-  (let [event-id (safe-parse-uuid (get-in req [:path-params :id]))
+  [{:keys [event-repo update-event-use-case asset-key location-repo group-repo asset-url link-for-route translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        event-id (safe-parse-uuid (get-in req [:path-params :id]))
         existing (when event-id (er/get-event event-repo event-id))
         user-id (get-in req [:session :user-id])]
     (cond
       (nil? existing)
       {:status http-status/not-found
-       :body (error-page deps "Event Not Found" "The event you are looking for could not be found.")}
+       :body (error-page deps req (t :events/not-found-title) (t :events/not-found-desc))}
 
       (not= (:author-id existing) user-id)
       {:status http-status/forbidden
-       :body (error-page deps "Access Denied" "Only the creator of this event can edit it.")}
+       :body (error-page deps req (t :events/access-denied) (t :events/only-creator-edit-desc))}
 
       :else
       (let [params (get req :params)
@@ -266,8 +281,9 @@
             errors (event-domain/validate-event parsed {:allowed-group-ids (set (map :uuid groups))})]
         (if (seq errors)
           (render-event-form deps
+                             req
                              http-status/bad-request
-                             (edit-form-model deps user-id existing values errors))
+                             (edit-form-model deps req user-id existing values errors))
           (let [live? (= "live" (:type parsed))
                 location (when live? (resolve-location/resolve-location location-repo params))
                 event-attrs {:name (:name parsed)
@@ -290,11 +306,11 @@
 
               (:forbidden uc-errors)
               {:status http-status/forbidden
-               :body (error-page deps "Access Denied" "Only the creator of this event can edit it.")}
+               :body (error-page deps req (t :events/access-denied) (t :events/only-creator-edit-desc))}
 
               :else
               {:status http-status/not-found
-               :body (error-page deps "Event Not Found" "The event you are looking for could not be found.")})))))))
+               :body (error-page deps req (t :events/not-found-title) (t :events/not-found-desc))})))))))
 
 (defn- resolve-host
   [{:keys [group-repo user-repo asset-url link-for-route]} event]
@@ -328,8 +344,9 @@
          :longitude (:longitude loc)}))))
 
 (defn- event-page
-  [{:keys [event-repo location-repo clock link-for-route asset-url layout render] :as deps} req event error]
-  (let [event-id (:id event)
+  [{:keys [event-repo location-repo clock link-for-route asset-url layout render translator] :as deps} req event error]
+  (let [locale (:locale req)
+        event-id (:id event)
         user-id (get-in req [:session :user-id])
         now (clock)
         creator? (and (some? user-id) (= (:author-id event) user-id))
@@ -352,11 +369,13 @@
                :ended? (event-domain/ended? event now)
                :rsvp-action (link-for-route :events/rsvp {:id event-id})
                :login-url (url-helpers/add-query-params "/login" {:return_to event-url})
-               :error error}]
+               :error error
+               :translator translator
+               :locale locale}]
     (-> {:page-title (:name event)
          :content (presentation.show-event/present model)
          :head-tags (if has-map? (maps/leaflet-head-tags) [])}
-        layout
+        (layout req)
         render)))
 
 (defn- valid-companions
@@ -369,19 +388,20 @@
 
 (defn- rsvp-event
   "Finds the Event in the request. Returns [:ok event] or the error response to send."
-  [{:keys [event-repo clock] :as deps} req]
-  (let [event-id (safe-parse-uuid (get-in req [:path-params :id]))
+  [{:keys [event-repo clock translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        event-id (safe-parse-uuid (get-in req [:path-params :id]))
         event (when event-id (er/get-event event-repo event-id))
         user-id (get-in req [:session :user-id])
         now (clock)]
     (cond
       (or (nil? event) (not (event-domain/visible-to? event user-id now)))
       [:error {:status http-status/not-found
-               :body (error-page deps "Event Not Found" "Event not found.")}]
+               :body (error-page deps req (t :events/not-found-title) (t :events/err-not-found))}]
 
       (event-domain/ended? event now)
       [:error {:status http-status/bad-request
-               :body (event-page deps req event "This Event has ended.")}]
+               :body (event-page deps req event :events/ended-error)}]
 
       :else [:ok event])))
 
@@ -391,15 +411,16 @@
    :headers {"Location" (link-for-route :events/by-id {:id event-id})}})
 
 (defn show-event
-  [{:keys [event-repo clock] :as deps} req]
-  (let [event-id (safe-parse-uuid (get-in req [:path-params :id]))
+  [{:keys [event-repo clock translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        event-id (safe-parse-uuid (get-in req [:path-params :id]))
         event (when event-id (er/get-event event-repo event-id))
         user-id (get-in req [:session :user-id])
         now (clock)]
     (if (and event (event-domain/visible-to? event user-id now))
       {:status http-status/ok :body (event-page deps req event nil)}
       {:status http-status/not-found
-       :body (error-page deps "Event Not Found" "Event not found.")})))
+       :body (error-page deps req (t :events/not-found-title) (t :events/err-not-found))})))
 
 (defn set-rsvp
   [{:keys [event-repo link-for-route] :as deps} req]
@@ -411,7 +432,7 @@
             companions (valid-companions (get-in req [:params :companions]))]
         (if (nil? companions)
           {:status http-status/bad-request
-           :body (event-page deps req event "Companions must be a whole number from 0 to 9.")}
+           :body (event-page deps req event :events/companions-error)}
           (do
             (er/save-rsvp event-repo {:event-id (:id event)
                                       :user-id user-id

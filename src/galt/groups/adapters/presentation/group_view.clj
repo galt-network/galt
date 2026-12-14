@@ -6,6 +6,7 @@
     [galt.core.adapters.presentation-helpers :refer [render-safe-markdown]]
     [galt.core.views.maps :as maps]
     [galt.core.views.new-layout :as layout]
+    [galt.shared.translation :as translation]
     [java-time.api :as jt])
   (:import
     [java.time.format DateTimeFormatter]
@@ -192,17 +193,16 @@
    "bg-surface-container-lowest" "border-border-subtle"
    "text-on-surface-variant" "rounded-full" "border"])
 
-(def ^:private event-date-format
-  (DateTimeFormatter/ofPattern "MMM d, uuuu • HH:mm" Locale/US))
-
 (defn- event-date
-  [start-time]
+  [start-time locale]
   (when start-time
-    (jt/format event-date-format start-time)))
+    (let [loc (Locale/forLanguageTag (name (or locale translation/default-locale)))
+          fmt (DateTimeFormatter/ofPattern "MMM d, uuuu • HH:mm" loc)]
+      (jt/format fmt start-time))))
 
 (defn- member-label
-  [count]
-  (str count " " (if (= 1 count) "member" "members")))
+  [t count]
+  (t :groups/member-count count))
 
 (defn location-label
   "The Group Location as a single line: name and country when both are known."
@@ -212,18 +212,18 @@
       (str/join " • " parts))))
 
 (defn- viewer-role-label
-  [role]
+  [t role]
   (case role
-    :founder "Founder"
-    (:admin :member) "Already a member"
+    :founder (t :groups/role-founder)
+    (:admin :member) (t :groups/already-a-member)
     nil))
 
 (defn- member-role-label
-  [role]
+  [t role]
   (case role
-    :founder "Founder"
-    :admin "Admin"
-    "Member"))
+    :founder (t :groups/role-founder)
+    :admin (t :groups/role-admin)
+    (t :groups/role-member)))
 
 (defn- member-role-classes
   [role]
@@ -233,25 +233,25 @@
     member-pill-classes))
 
 (defn- top-bar
-  [{:keys [back-href]}]
+  [t {:keys [back-href]}]
   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
    [:a {:href (or back-href "/connect") :class back-link-classes}
     (layout/icon ["text-lg"] "arrow_back")
-    "Back to Connect"]])
+    (t :groups/back-to-connect)]])
 
 (defn- role-badge
-  [{:keys [viewer-role]}]
-  (when-let [label (viewer-role-label viewer-role)]
+  [t {:keys [viewer-role]}]
+  (when-let [label (viewer-role-label t viewer-role)]
     [:span {:id "group-viewer-role"
             :data-role (name viewer-role)
             :class role-badge-classes}
      label]))
 
 (defn- deleted-badge
-  [{:keys [group]}]
+  [t {:keys [group]}]
   (when (:deleted? group)
     [:span {:id "group-deleted-badge" :class deleted-badge-classes}
-     "Group deleted"]))
+     (t :groups/group-deleted)]))
 
 (defn- action-button
   [icon-name label classes]
@@ -260,48 +260,48 @@
    [:span label]])
 
 (defn- banner-actions
-  [{:keys [edit-href can-leave? leave-href signed-in? request-join?
-           join-request? request-join-href
-           invitation? accept-invitation-href decline-invitation-href
-           login-href]}]
+  [t {:keys [edit-href can-leave? leave-href signed-in? request-join?
+             join-request? request-join-href
+             invitation? accept-invitation-href decline-invitation-href
+             login-href]}]
   [:div {:class ["flex" "flex-col" "items-stretch" "shrink-0" "w-full"
                  "gap-2.5" "sm:flex-row" "sm:items-center" "sm:w-auto"]}
    (when edit-href
      [:a {:href edit-href :class edit-action-classes}
       (layout/icon ["text-base"] "edit")
-      [:span "Edit Group"]])
+      [:span (t :groups/edit-group)]])
    (when can-leave?
      [:form {:method "post" :action leave-href
              :class ["w-full" "sm:w-auto"]}
-      (action-button "logout" "Leave the group" leave-action-classes)])
+      (action-button "logout" (t :groups/leave-the-group) leave-action-classes)])
    (cond
      (not signed-in?)
      [:a {:href login-href :class full-width-edit-action-classes}
       (layout/icon ["text-base"] "person_add")
-      [:span "Request to join"]]
+      [:span (t :groups/request-to-join-lower)]]
 
      invitation?
      (list
       [:form {:method "post" :action accept-invitation-href
               :class ["w-full" "sm:w-auto"]}
-       (action-button "check" "Accept invitation to join" edit-action-classes)]
+       (action-button "check" (t :groups/accept-invitation-join) edit-action-classes)]
       [:form {:method "post" :action decline-invitation-href
               :class ["w-full" "sm:w-auto"]}
-       (action-button "close" "Decline" secondary-action-classes)])
+       (action-button "close" (t :groups/decline) secondary-action-classes)])
 
      (and request-join? join-request?)
      [:span {:class full-width-pending-action-classes
              :aria-disabled "true"}
       (layout/icon ["text-base"] "schedule")
-      [:span "Request sent"]]
+      [:span (t :groups/request-sent)]]
 
      request-join?
      [:form {:method "post" :action request-join-href
              :class ["w-full" "sm:w-auto"]}
-      (action-button "person_add" "Request to join" edit-action-classes)])])
+      (action-button "person_add" (t :groups/request-to-join-lower) edit-action-classes)])])
 
 (defn- identity-banner
-  [{:keys [group location country-name] :as model}]
+  [t {:keys [group location country-name] :as model}]
   (let [label (location-label location country-name)]
     [:section {:class banner-classes}
      [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center"
@@ -316,50 +316,50 @@
          [:h1 {:class ["font-headline" "text-headline-md" "text-text-primary"
                        "text-balance" "sm:text-headline-lg"]}
           (:name group)]
-         (deleted-badge model)
-         (role-badge model)]
+         (deleted-badge t model)
+         (role-badge t model)]
         [:div {:class ["flex" "flex-wrap" "items-center" "gap-x-4" "gap-y-1"
                        "font-label" "text-label-sm" "text-on-surface-variant"]}
          [:span {:class ["inline-flex" "items-center" "gap-1" "text-secondary"
                          "tabular-nums"]}
           (layout/icon ["text-base"] "group")
-          [:span (member-label (:member-count group))]]
+          [:span (member-label t (:member-count group))]]
          (when label
            [:span {:class ["inline-flex" "items-center" "gap-1"]}
             (layout/icon ["text-base" "text-primary-fixed"] "location_on")
             [:span label]])]]]
-      (banner-actions model)]]))
+      (banner-actions t model)]]))
 
 (defn- about-section
-  [{:keys [group has-map?]}]
+  [t {:keys [group has-map?]}]
   [:section {:class (if has-map?
                       about-with-map-classes
                       about-full-width-classes)}
    [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-    "About this group"]
+    (t :groups/about-this-group)]
    (if (str/blank? (:description group))
      [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
-      "This group has not added a description yet."]
+      (t :groups/no-description-yet)]
      [:div {:class ["space-y-3" "font-body" "text-body-md"
                     "text-on-surface-variant" "text-pretty"]}
       (render-safe-markdown (:description group))])])
 
 (defn- map-section
-  [{:keys [group location country-name]}]
+  [t {:keys [group location country-name]}]
   (when-let [markup (maps/location-map {:id "group-view-map"
                                         :class map-classes
-                                        :aria-label (str "Location map for " (:name group))
+                                        :aria-label (t :groups/location-map-for (:name group))
                                         :location location
                                         :title (:name group)
                                         :subtitle (or (location-label location country-name) "")})]
     [:section {:class map-section-classes} markup]))
 
 (defn- middle-split
-  [model]
+  [t model]
   [:div {:class ["grid" "grid-cols-1" "items-stretch" "gap-6"
                  "lg:grid-cols-12"]}
-   (about-section model)
-   (map-section model)])
+   (about-section t model)
+   (map-section t model)])
 
 (defn- event-tab
   [filter-key label active?]
@@ -374,12 +374,12 @@
      label]))
 
 (defn- event-pill
-  [{:keys [upcoming?]}]
+  [t {:keys [upcoming?]}]
   [:span {:class (if upcoming? upcoming-pill-classes past-pill-classes)}
-   (if upcoming? "Upcoming" "Past")])
+   (if upcoming? (t :groups/upcoming-badge) (t :groups/past-badge))])
 
 (defn- event-card
-  [{:keys [href name start-time picture-url location-label upcoming?]}]
+  [t locale {:keys [href name start-time picture-url location-label upcoming?]}]
   [:a {:href href
        :data-event-status (if upcoming? "upcoming" "past")
        :data-show "$eventFilter === 'all' || $eventFilter === el.dataset.eventStatus"
@@ -387,35 +387,35 @@
    [:img {:src picture-url :alt name :class event-image-classes}]
    [:div {:class ["min-w-0" "flex-1" "space-y-1"]}
     [:div {:class ["flex" "items-center" "justify-between" "gap-2"]}
-     (event-pill {:upcoming? upcoming?})]
+     (event-pill t {:upcoming? upcoming?})]
     [:h3 {:class ["font-body" "text-body-sm" "font-semibold" "text-text-primary"
                   "group-hover:text-primary-fixed" "transition-colors"
                   "leading-snug"]}
      name]
     [:p {:class ["font-label" "text-label-xs" "text-secondary" "tabular-nums"]}
-     (event-date start-time)]
+     (event-date start-time locale)]
     (when-not (str/blank? location-label)
       [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"
                    "truncate"]}
        location-label])]])
 
 (defn- events-section
-  [{:keys [events event-counts]}]
+  [t locale {:keys [events event-counts]}]
   (let [{:keys [all upcoming past]} event-counts]
     [:section {:class section-classes}
      [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
       [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-       "Group Events"]
-      [:div {:role "group" :aria-label "Event timeframe" :class tab-track-classes}
-       (event-tab "all" (str "All (" all ")") true)
-       (event-tab "upcoming" (str "Upcoming (" upcoming ")") false)
-       (event-tab "past" (str "Past (" past ")") false)]]
+       (t :groups/group-events)]
+      [:div {:role "group" :aria-label (t :groups/event-timeframe) :class tab-track-classes}
+       (event-tab "all" (t :groups/all-tab all) true)
+       (event-tab "upcoming" (t :groups/upcoming-tab upcoming) false)
+       (event-tab "past" (t :groups/past-tab past) false)]]
      (if (seq events)
        [:div {:class events-grid-classes}
-        (map event-card events)]
+        (map (partial event-card t locale) events)]
        [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
                     "text-text-muted"]}
-        "This group has no events yet."])]))
+        (t :groups/no-events-yet)])]))
 
 (defn- member-search
   [member]
@@ -436,89 +436,89 @@
        handle-label])]])
 
 (defn- member-card
-  [{:keys [role removable? remove-action name] :as member}]
+  [t {:keys [role removable? remove-action name] :as member}]
   [:div {:class member-card-classes
          :data-member-search (member-search member)
          :data-show "$membersFilter.trim() === '' || el.dataset.memberSearch.includes($membersFilter.trim().toLowerCase())"}
    (user-identity member)
    [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
     [:span {:class (member-role-classes role)}
-     (member-role-label role)]
+     (member-role-label t role)]
     (when removable?
       [:form {:method "post" :action remove-action}
        [:button {:type "submit"
                  :class remove-action-classes
-                 :aria-label (str "Remove " name " from the group")}
-        "Remove"]])]])
+                 :aria-label (t :groups/remove-member-aria name)}
+        (t :groups/remove-member)]])]])
 
 (defn- no-matching-members
-  [members]
+  [t members]
   [:p {:class ["hidden" "py-6" "text-center" "font-body" "text-body-sm"
                "text-text-muted"]
        :data-members (json/generate-string (mapv member-search members))
        :data-class:hidden "JSON.parse(el.dataset.members || '[]').some(s => s.includes($membersFilter.trim().toLowerCase()))"}
-   "No matching members found."])
+   (t :groups/no-matching-members)])
 
 (defn- members-section
-  [{:keys [members]}]
+  [t {:keys [members]}]
   [:section {:class section-classes}
    [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center"
                   "justify-between" "gap-3"]}
     [:div {:class ["flex" "items-center" "gap-2.5"]}
      [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-      "Members"]
+      (t :groups/members-heading-plain)]
      [:span {:class member-count-badge-classes} (count members)]]
     (when (seq members)
       [:div {:class search-box-classes}
        (layout/icon ["text-base" "text-outline" "shrink-0"] "search")
        [:input {:id "group-member-filter"
                 :type "text"
-                :placeholder "Filter members..."
-                :aria-label "Filter members by name or handle"
+                :placeholder (t :groups/filter-members)
+                :aria-label (t :groups/filter-members-aria)
                 :data-bind:members-filter ""
                 :class search-input-classes}]])]
    (if (seq members)
      (list
        [:div {:class members-grid-classes}
-        (map member-card members)]
-       (no-matching-members members))
+        (map (partial member-card t) members)]
+       (no-matching-members t members))
      [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
                   "text-text-muted"]}
-      "This group has no members yet."])])
+      (t :groups/no-members-yet)])])
 
 (defn- join-request-card
-  [{:keys [name approve-action decline-action] :as request}]
+  [t {:keys [name approve-action decline-action] :as request}]
   [:div {:class member-card-classes}
    (user-identity request)
    [:div {:class ["flex" "items-center" "gap-2" "shrink-0"]}
     [:form {:method "post" :action approve-action}
      [:button {:type "submit"
                :class approve-action-classes
-               :aria-label (str "Approve " name " to join the group")}
-      "Approve"]]
+               :aria-label (t :groups/approve-member-aria name)}
+      (t :groups/approve)]]
     [:form {:method "post" :action decline-action}
      [:button {:type "submit"
                :class decline-action-classes
-               :aria-label (str "Decline " name " from joining the group")}
-      "Decline"]]]])
+               :aria-label (t :groups/decline-member-aria name)}
+      (t :groups/decline)]]]])
 
 (defn- join-requests-section
-  [{:keys [join-requests]}]
+  [t {:keys [join-requests]}]
   [:section {:class section-classes}
    [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
     [:div {:class ["flex" "items-center" "gap-2.5"]}
      [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-      "Join requests"]
+      (t :groups/join-requests-plain)]
      [:span {:class member-count-badge-classes} (count join-requests)]]]
    (if (seq join-requests)
      [:div {:class members-grid-classes}
-      (map join-request-card join-requests)]
+      (map (partial join-request-card t) join-requests)]
      [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
                   "text-text-muted"]}
-      "No pending join requests."])])
+      (t :groups/no-pending-join-requests)])])
 
 (defn- invite-search-form
-  [{:keys [group-href invite-query]}]
+  [t {:keys [group-href invite-query]}]
   [:form {:method "get"
           :action group-href
           :role "search"
@@ -529,13 +529,13 @@
              :type "search"
              :name "invite-query"
              :value invite-query
-             :placeholder "Search users by name or @handle..."
-             :aria-label "Search Users to invite by name or Handle"
+             :placeholder (t :groups/invite-search-placeholder)
+             :aria-label (t :groups/invite-search-aria)
              :class search-input-classes}]]
-   [:button {:type "submit" :class secondary-action-classes} "Search"]])
+   [:button {:type "submit" :class secondary-action-classes} (t :groups/search-btn)]])
 
 (defn- invite-candidate-card
-  [{:keys [id name invited? invite-action invite-query] :as candidate}]
+  [t {:keys [id name invited? invite-action invite-query] :as candidate}]
   [:div {:class member-card-classes
          :data-invite-candidate (str id)}
    (user-identity candidate)
@@ -543,73 +543,77 @@
     (if invited?
       [:span {:class full-width-pending-action-classes
               :aria-disabled "true"}
-       "Invited"]
+       (t :groups/invited-badge)]
       [:form {:method "post" :action invite-action}
        [:input {:type "hidden" :name "user-id" :value (str id)}]
        [:input {:type "hidden" :name "invite-query" :value invite-query}]
        [:button {:type "submit"
                  :class invite-action-classes
-                 :aria-label (str "Invite " name " to the group")}
-        "Invite"]])]])
+                 :aria-label (t :groups/invite-member-aria name)}
+        (t :groups/invite-btn)]])]])
 
 (defn- invite-members-section
-  [{:keys [invite-candidates invite-query] :as model}]
+  [t {:keys [invite-candidates invite-query] :as model}]
   [:section {:class section-classes}
    [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-center"
                   "justify-between" "gap-3"]}
     [:div {:class ["space-y-1"]}
      [:h2 {:class ["font-headline" "text-headline-sm" "text-text-primary"]}
-      "Invite members"]
+      (t :groups/invite-members)]
      [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant"]}
-      "Search GALT users who are not yet in this group and send an invitation."]]
-    (invite-search-form model)]
+      (t :groups/invite-members-desc)]]
+    (invite-search-form t model)]
    (cond
      (str/blank? invite-query)
      [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
                   "text-text-muted"]}
-      "Search by name or @handle to find Users to invite."]
+      (t :groups/invite-search-hint)]
 
      (seq invite-candidates)
      [:div {:class members-grid-classes}
-      (map #(invite-candidate-card (assoc % :invite-query invite-query))
+      (map #(invite-candidate-card t (assoc % :invite-query invite-query))
            invite-candidates)]
 
      :else
      [:p {:class ["py-6" "text-center" "font-body" "text-body-sm"
                   "text-text-muted"]}
-      "No matching non-members found."])])
+      (t :groups/no-matching-non-members)])])
 
 (defn present
   "The Group View: Identity Banner, About + Location Map, Group Events, Join
   requests and invitations for Founders and Admins, and Members. Posts are
   deliberately absent from this page."
-  [model]
-  [:div {:class page-classes
-         :data-signals (json/generate-string {:membersFilter ""
-                                              :eventFilter "all"})}
-   (top-bar model)
-   (identity-banner model)
-   (middle-split model)
-   (events-section model)
-   (when (:manage-join-requests? model)
-     (join-requests-section model))
-   (when (:manage-invitations? model)
-     (invite-members-section model))
-   (members-section model)])
+  [{:keys [translator locale] :as model}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class page-classes
+           :data-signals (json/generate-string {:membersFilter ""
+                                                :eventFilter "all"})}
+     (top-bar t model)
+     (identity-banner t model)
+     (middle-split t model)
+     (events-section t locale model)
+     (when (:manage-join-requests? model)
+       (join-requests-section t model))
+     (when (:manage-invitations? model)
+       (invite-members-section t model))
+     (members-section t model)]))
 
 (defn present-error
-  [status message]
-  [:div {:class ["max-w-4xl" "mx-auto" "px-4" "sm:px-6" "lg:px-8" "py-16"]}
-   [:section {:class ["rounded-xl" "bg-surface-container-low" "border"
-                      "border-border" "p-8" "space-y-4"]}
-    [:p {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
-                 "text-text-muted"]}
-     (str "Error " status)]
-    [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary"]}
-     message]
-    [:a {:href "/connect"
-         :class ["inline-flex" "items-center" "gap-2" "text-secondary"
-                 "hover:text-primary-fixed" "transition-colors"
-                 "font-label" "text-label-sm" "uppercase" "tracking-wider"]}
-     (layout/icon ["text-base"] "arrow_back")
-     [:span "Back to Connect"]]]])
+  ([status message]
+   (present-error status message nil nil))
+  ([status message translator locale]
+   (let [t (translation/translator-fn translator locale)]
+     [:div {:class ["max-w-4xl" "mx-auto" "px-4" "sm:px-6" "lg:px-8" "py-16"]}
+      [:section {:class ["rounded-xl" "bg-surface-container-low" "border"
+                         "border-border" "p-8" "space-y-4"]}
+       [:p {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                    "text-text-muted"]}
+        (t :users/error-status status)]
+       [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary"]}
+        (translation/translate-error translator locale message)]
+       [:a {:href "/connect"
+            :class ["inline-flex" "items-center" "gap-2" "text-secondary"
+                    "hover:text-primary-fixed" "transition-colors"
+                    "font-label" "text-label-sm" "uppercase" "tracking-wider"]}
+        (layout/icon ["text-base"] "arrow_back")
+        [:span (t :groups/back-to-connect)]]]])))

@@ -1,5 +1,6 @@
 (ns galt.auth.adapters.presentation.login-selection
-  (:require [galt.core.views.new-layout :as layout]))
+  (:require [galt.core.views.new-layout :as layout]
+            [galt.shared.translation :as translation]))
 
 (def ^:private page-classes
   ["flex" "flex-col" "items-center" "justify-center" "gap-6"
@@ -40,38 +41,39 @@
                 "arrow_forward")])
 
 (defn login-selection
-  [_model]
-  [:div {:class page-classes}
-   [:section {:class card-classes}
-    [:div {:class ["flex" "flex-col" "gap-2" "mb-8"]}
-     [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
-      "Sovereign Authentication"]
-     [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
-      "Log in"]
-     [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
-      "Sign in cryptographically with your Lightning wallet or Nostr key."]]
-    [:div {:class ["grid" "grid-cols-1" "gap-4"]}
-     (method-card {:href "/login/lightning"
-                   :icon-name "bolt"
-                   :title "Login with Lightning"
-                   :description "Scan a QR code with your Lightning wallet"})
-     (method-card {:href "/login/nostr"
-                   :icon-name "key"
-                   :title "Login with Nostr"
-                   :description "Use a browser extension or remote signer"})]
-    [:div {:class ["mt-6" "pt-6" "border-t" "border-border-subtle"
-                   "flex" "flex-col" "items-center" "gap-4" "text-center"]}
-     [:a {:href "/"
-          :class (into ["font-label" "text-label-md" "uppercase" "text-text-muted"
-                        "hover:text-primary-fixed" "transition-colors" "duration-150"
-                        "rounded" "px-2" "py-1"]
-                       focus-classes)}
-      "Continue without an account"]
-     [:p {:class ["font-body" "text-body-sm" "text-text-muted" "text-pretty"]}
-      "No password or email required. You can link both methods later."]]]
-   [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "sm:flex-row" "items-center"
-                  "justify-between" "gap-2" "text-center" "sm:text-left"]}
-    [:span {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted"]}
-     "GALT · Sovereign Curriculum"]
-    [:span {:class ["font-body" "text-body-sm" "text-text-muted"]}
-     "LNURL-auth & NIP-07 / NIP-46 Compatible"]]])
+  [{:keys [translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class page-classes}
+     [:section {:class card-classes}
+      [:div {:class ["flex" "flex-col" "gap-2" "mb-8"]}
+       [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
+        (t :auth/sovereign-auth)]
+       [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
+        (t :auth/login)]
+       [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
+        (t :auth/login-subtitle)]]
+      [:div {:class ["grid" "grid-cols-1" "gap-4"]}
+       (method-card {:href "/login/lightning"
+                     :icon-name "bolt"
+                     :title (t :auth/login-lightning)
+                     :description (t :auth/login-lightning-desc)})
+       (method-card {:href "/login/nostr"
+                     :icon-name "key"
+                     :title (t :auth/login-nostr)
+                     :description (t :auth/login-nostr-desc)})]
+      [:div {:class ["mt-6" "pt-6" "border-t" "border-border-subtle"
+                     "flex" "flex-col" "items-center" "gap-4" "text-center"]}
+       [:a {:href "/"
+            :class (into ["font-label" "text-label-md" "uppercase" "text-text-muted"
+                          "hover:text-primary-fixed" "transition-colors" "duration-150"
+                          "rounded" "px-2" "py-1"]
+                         focus-classes)}
+        (t :auth/continue-without-account)]
+       [:p {:class ["font-body" "text-body-sm" "text-text-muted" "text-pretty"]}
+        (t :auth/no-password-required)]]]
+     [:div {:class ["w-full" "max-w-xl" "flex" "flex-col" "sm:flex-row" "items-center"
+                    "justify-between" "gap-2" "text-center" "sm:text-left"]}
+      [:span {:class ["font-label" "text-label-sm" "uppercase" "text-text-muted"]}
+       (t :auth/footer-brand)]
+      [:span {:class ["font-body" "text-body-sm" "text-text-muted"]}
+       (t :auth/footer-compat)]]]))

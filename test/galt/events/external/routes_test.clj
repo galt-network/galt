@@ -58,7 +58,7 @@
   [repo]
   {:with-new-layout (fn [d handler] (fn [req] (handler d req)))
    :render web-helpers/render-html
-   :layout (fn [x] (if (map? x) (:content x) x))
+   :layout (fn [x & _] (if (map? x) (:content x) x))
    :event-repo repo
    :location-repo (reify lr/LocationRepository
                     (all-countries [_] [])

@@ -1,29 +1,69 @@
 (ns galt.core.adapters.handlers
   (:require
+   [charred.api :as charred]
    [clojure.string :as str]
+   [clojure.walk :as walk]
    [galt.core.adapters.sse-helpers :refer [with-sse]]
+   [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.live-connections :as live-connections]
    [galt.core.infrastructure.web.sse-connection-store :refer [add-connection
                                                                remove-connection]]
    [galt.core.views.about-page :as about-page]
    [galt.core.views.landing-page :as landing-page]
    [galt.core.views.maps :as maps]
+   [galt.shared.translation :as translation]
+   [galt.users.domain.user-repository :as ur]
    [starfederation.datastar.clojure.adapter.http-kit :refer [->sse-response
                                                               on-close
                                                               on-open]]
    [starfederation.datastar.clojure.api :as d*]
    [starfederation.datastar.clojure.api.sse :as d*-sse]))
 
-(def ^:private landing-title
-  "GALT — Global Alliance for Libertarian Transformation")
-
-(def ^:private landing-description
-  "A high-signal coordination network for bitcoiners and libertarians. Find nearby allies, study open treatises together, and fund local action directly with Bitcoin.")
+(defn set-locale
+  [{:keys [user-repo]} req]
+  (let [signals (when (d*/datastar-request? req)
+                  (try
+                    (some-> req d*/get-signals charred/read-json walk/keywordize-keys)
+                    (catch Exception _ nil)))
+        raw-locale (or (get-in req [:params :locale]) (:locale signals))
+        locale (translation/normalize-locale raw-locale)]
+    (if-not locale
+      {:status 400 :body "Unsupported locale"}
+      (do
+        (when-let [user-id (and user-repo (get-in req [:session :user-id]))]
+          (ur/update-user user-repo user-id {:locale (name locale)}))
+        (let [cookie {translation/locale-cookie-name
+                      {:value (name locale)
+                       :path "/"
+                       :max-age (* 365 24 3600)
+                       :http-only true
+                       :same-site :lax}}
+              cookie-str (str translation/locale-cookie-name "=" (name locale)
+                              "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+              target (or (url-helpers/safe-return-to (get-in req [:params :return_to])) "/")]
+          (if (d*/datastar-request? req)
+            (->sse-response
+              req
+              {:headers {"Set-Cookie" cookie-str}
+               on-open (fn [sse]
+                         (d*/with-open-sse
+                           sse
+                           (d*/execute-script! sse "window.location.reload()")
+                           (Thread/sleep 50)))})
+            {:status 303
+             :headers {"Location" target}
+             :cookies {translation/locale-cookie-name
+                       {:value (name locale)
+                        :path "/"
+                        :max-age (* 365 24 3600)
+                        :http-only true
+                        :same-site :lax}}}))))))
 
 (defn view-landing
   [{:keys [render layout map-points-use-case recent-published-lessons-use-case
-           asset-url signed-in?]} _req]
-  (let [[map-status map-result] (map-points-use-case)
+           asset-url signed-in?]} req]
+  (let [t (translation/translator-fn req)
+        [map-status map-result] (map-points-use-case)
         [lessons-status lessons] (recent-published-lessons-use-case)
         model (cond-> (case map-status
                         :ok map-result
@@ -33,16 +73,24 @@
                        (mapv #(assoc % :thumbnail-url (some-> % :thumbnail-key asset-url))
                              lessons)))]
     {:status (if (= :ok map-status) 200 500)
-     :body (render (layout {:document-title landing-title
+     :body (render (layout {:document-title (t :landing/document-title)
                             :head-tags (into [[:meta {:name "description"
-                                                :content landing-description}]]
+                                                :content (t :landing/meta-description)}]]
                                         (maps/globe-head-tags "/assets/js/landing-maps.js"))
-                            :content (landing-page/page (assoc model :signed-in? signed-in?))}))}))
+                            :content (landing-page/page (assoc model
+                                                               :signed-in? signed-in?
+                                                               :translator (:translator req)
+                                                               :locale (:locale req)))}))}))
 
 (defn view-about
-  [{:keys [render layout]} _req]
-  {:status 200
-   :body (-> {:page-title "About" :content (about-page/page)} layout render)})
+  [{:keys [render layout]} req]
+  (let [t (translation/translator-fn req)]
+    {:status 200
+     :body (-> {:page-title (t :about/page-title)
+                :content (about-page/page {:translator (:translator req)
+                                           :locale (:locale req)})}
+               layout
+               render)}))
 
 (defn serve-file
   [{:keys [file-storage]} req]

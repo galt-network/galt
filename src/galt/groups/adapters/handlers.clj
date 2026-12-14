@@ -13,6 +13,7 @@
    [galt.groups.domain.group-repository :as gr]
    [galt.locations.domain.location-repository :as lr]
    [galt.locations.domain.resolve-location :as resolve-location]
+   [galt.shared.translation :as translation]
    [ring.util.http-status :as http-status]))
 
 (defn- sorted-countries
@@ -107,58 +108,63 @@
    "transition-colors" "hover:bg-surface-container-highest"])
 
 (defn- error-page-content
-  [{:keys [link-for-route]} title message]
-  [:div {:class error-page-wrapper-classes}
-   [:div {:class error-card-classes}
-    [:h1 {:class error-title-classes} title]
-    [:p {:class error-message-classes} message]
-    [:div {:class error-action-wrapper-classes}
-     [:a {:href (or (when link-for-route (link-for-route :connect))
-                    "/connect")
-          :class error-action-classes}
-      "Back to Connect"]]]])
+  [{:keys [link-for-route translator]} locale title message]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class error-page-wrapper-classes}
+     [:div {:class error-card-classes}
+      [:h1 {:class error-title-classes} title]
+      [:p {:class error-message-classes} message]
+      [:div {:class error-action-wrapper-classes}
+       [:a {:href (or (when link-for-route (link-for-route :connect))
+                      "/connect")
+            :class error-action-classes}
+        (t :groups/back-to-connect)]]]]))
 
 (defn- error-page
-  [{:keys [layout render] :as deps} status title message]
+  [{:keys [layout render] :as deps} req status title message]
   {:status status
    :body (-> {:page-title title
-              :content (error-page-content deps title message)}
-             layout
+              :content (error-page-content deps (:locale req) title message)}
+             (layout req)
              render)})
 
 (defn- render-group-form
-  [{:keys [layout render]} status model]
+  [{:keys [layout render]} req status model]
   {:status status
    :body (-> {:page-title (:page-title model)
               :document-title (str (:page-title model) " — GALT")
               :content (presentation.group-form/present model)
               :head-tags (maps/leaflet-head-tags)}
-             layout
+             (layout req)
              render)})
 
 (defn- create-form-model
-  [{:keys [link-for-route location-repo asset-url]} values errors]
-  {:mode :create
-   :page-title "Create Group"
-   :back-href (or (when link-for-route (link-for-route :connect)) "/connect")
-   :back-label "Back to Connect"
-   :action-url (or (when link-for-route (link-for-route :groups/new)) "/groups/new")
-   :http-method "POST"
-   :submit-label "Create Group"
-   :values values
-   :avatar-url (group-presentation/group-avatar-url asset-url (:avatar-value values))
-   :countries (sorted-countries location-repo)
-   :errors errors})
+  [{:keys [link-for-route location-repo asset-url translator]} locale values errors]
+  (let [t (translation/translator-fn translator locale)]
+    {:mode :create
+     :page-title (t :groups/create-group)
+     :back-href (or (when link-for-route (link-for-route :connect)) "/connect")
+     :back-label (t :groups/back-to-connect)
+     :action-url (or (when link-for-route (link-for-route :groups/new)) "/groups/new")
+     :http-method "POST"
+     :submit-label (t :groups/create-group)
+     :values values
+     :avatar-url (group-presentation/group-avatar-url asset-url (:avatar-value values))
+     :countries (sorted-countries location-repo)
+     :errors errors
+     :translator translator
+     :locale locale}))
 
 (defn- edit-form-model
-  [{:keys [link-for-route location-repo asset-url]} group membership values errors]
-  (let [group-url (or (when link-for-route
+  [{:keys [link-for-route location-repo asset-url translator]} locale group membership values errors]
+  (let [t (translation/translator-fn translator locale)
+        group-url (or (when link-for-route
                         (link-for-route :groups/by-id {:id (:id group)}))
                       (str "/groups/" (:id group)))]
     {:mode :edit
-     :page-title "Edit Group"
+     :page-title (t :groups/edit-group)
      :back-href group-url
-     :back-label "Back to Group"
+     :back-label (t :groups/back-to-group)
      :action-url (or (when link-for-route
                        (link-for-route :groups/edit-group {:id (:id group)}))
                      (str group-url "/edit"))
@@ -169,19 +175,21 @@
                                    (link-for-route :groups/reestablish-group {:id (:id group)}))
                                  (str group-url "/reestablish"))
      :http-method "PUT"
-     :submit-label "Edit Group"
+     :submit-label (t :groups/edit-group)
      :group-name (:name group)
      :deleted? (boolean (:deleted-at group))
      :founder? (group-membership/allowed-action? membership :reestablish)
      :values values
      :avatar-url (group-presentation/group-avatar-url asset-url (:avatar-value values))
      :countries (sorted-countries location-repo)
-     :errors errors}))
+     :errors errors
+     :translator translator
+     :locale locale}))
 
 (defn new-group
-  [deps _req]
-  (render-group-form deps http-status/ok
-                     (create-form-model deps (blank-form-values) {})))
+  [deps req]
+  (render-group-form deps req http-status/ok
+                     (create-form-model deps (:locale req) (blank-form-values) {})))
 
 ; TODO add spec for deps (to have repo key with correct type)
 (defn create-group
@@ -197,12 +205,13 @@
     (if (= :ok status)
       {:status http-status/see-other
        :headers {"Location" ((:link-for-route deps) :groups/by-id {:id (:id group)})}}
-      (render-group-form deps http-status/unprocessable-entity
-                         (create-form-model deps values (errors-by-field errors))))))
+      (render-group-form deps req http-status/unprocessable-entity
+                         (create-form-model deps (:locale req) values (errors-by-field errors))))))
 
 (defn edit-group
-  [{:keys [edit-group-use-case group-repo location-repo] :as deps} req]
-  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+  [{:keys [edit-group-use-case group-repo location-repo translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        group-id (safe-parse-uuid (get-in req [:path-params :id]))
         editor-id (get-in req [:session :user-id])
         [status result errors] (edit-group-use-case {:group-id group-id
                                                      :editor-id editor-id})]
@@ -211,19 +220,20 @@
                        (lr/find-location-by-id location-repo (:location-id result)))
             membership (gr/find-membership-by-user group-repo group-id editor-id)
             values (group-form-values deps result location)]
-        (render-group-form deps http-status/ok
-                           (edit-form-model deps result membership values {})))
+        (render-group-form deps req http-status/ok
+                           (edit-form-model deps (:locale req) result membership values {})))
       (if (:not-found errors)
-        (error-page deps http-status/not-found "Group not found" "Group not found.")
-        (error-page deps http-status/forbidden "Access Denied"
-                     "Only the Group's Founder and Admins can edit it.")))))
+        (error-page deps req http-status/not-found (t :groups/group-not-found) (t :groups/group-not-found-desc))
+        (error-page deps req http-status/forbidden (t :groups/access-denied)
+                    (t :groups/only-managers-edit))))))
 
 (defn update-group
-  [{:keys [group-repo update-group-use-case asset-key location-repo] :as deps} req]
-  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+  [{:keys [group-repo update-group-use-case asset-key location-repo translator] :as deps} req]
+  (let [t (translation/translator-fn translator (:locale req))
+        group-id (safe-parse-uuid (get-in req [:path-params :id]))
         existing (when group-id (gr/find-group-by-id group-repo group-id))]
     (if (nil? (:id existing))
-      (error-page deps http-status/not-found "Group not found" "Group not found.")
+      (error-page deps req http-status/not-found (t :groups/group-not-found) (t :groups/group-not-found-desc))
       (let [params (get req :params)
             location (when (:location-id existing)
                        (lr/find-location-by-id location-repo (:location-id existing)))
@@ -242,27 +252,28 @@
                                   {:id (or (:id result) group-id)})}}
 
           (:not-found errors)
-          (error-page deps http-status/not-found "Group not found" "Group not found.")
+          (error-page deps req http-status/not-found (t :groups/group-not-found) (t :groups/group-not-found-desc))
 
           (:forbidden errors)
-          (error-page deps http-status/forbidden "Access Denied"
-                       "Only the Group's Founder and Admins can edit it.")
+          (error-page deps req http-status/forbidden (t :groups/access-denied)
+                      (t :groups/only-managers-edit))
 
           :else
-          (render-group-form deps http-status/unprocessable-entity
+          (render-group-form deps req http-status/unprocessable-entity
                              (edit-form-model
-                              deps existing
+                              deps (:locale req) existing
                               (gr/find-membership-by-user
                                group-repo group-id (get-in req [:session :user-id]))
                               values
                               (errors-by-field errors))))))))
 
 (defn- group-action-error-page
-  [deps errors]
-  (if (:not-found errors)
-    (error-page deps http-status/not-found "Group not found" "Group not found.")
-    (error-page deps http-status/forbidden "Access Denied"
-                 "Only the Group's Founder can delete or reestablish it.")))
+  [{:keys [translator] :as deps} req errors]
+  (let [t (translation/translator-fn translator (:locale req))]
+    (if (:not-found errors)
+      (error-page deps req http-status/not-found (t :groups/group-not-found) (t :groups/group-not-found-desc))
+      (error-page deps req http-status/forbidden (t :groups/access-denied)
+                  (t :groups/only-founder-delete)))))
 
 (defn delete-group
   [{:keys [delete-group-use-case clock] :as deps} req]
@@ -276,7 +287,7 @@
     (if (= :ok status)
       {:status http-status/see-other
        :headers {"Location" (or ((:link-for-route deps) :connect) "/connect")}}
-      (group-action-error-page deps errors))))
+      (group-action-error-page deps req errors))))
 
 (defn reestablish-group
   [{:keys [reestablish-group-use-case] :as deps} req]
@@ -289,7 +300,7 @@
     (if (= :ok status)
       {:status http-status/see-other
        :headers {"Location" ((:link-for-route deps) :groups/by-id {:id group-id})}}
-      (group-action-error-page deps errors))))
+      (group-action-error-page deps req errors))))
 (def ^:private default-event-picture
   "/assets/images/default-event-picture.png")
 
@@ -347,19 +358,19 @@
     (or (when asset-url (asset-url picture)) picture default-event-picture)))
 
 (defn- event-location-label
-  [{:keys [type location]}]
+  [t {:keys [type location]}]
   (if (= "online" type)
-    "Online"
+    (t :groups/online)
     (not-empty (:name location))))
 
 (defn- event-view
-  [{:keys [asset-url link-for-route]} event]
+  [{:keys [asset-url link-for-route]} t event]
   {:id (:id event)
    :name (:name event)
    :start-time (:start-time event)
    :upcoming? (boolean (:upcoming? event))
    :picture-url (event-picture-url asset-url (:picture event))
-   :location-label (event-location-label event)
+   :location-label (event-location-label t event)
    :href (link-for-route :events/by-id {:id (:id event)})})
 
 (defn- event-counts
@@ -369,12 +380,14 @@
    :past (count (remove :upcoming? events))})
 
 (defn- group-view-model
-  [{:keys [asset-url link-for-route] :as deps}
+  [{:keys [asset-url link-for-route translator] :as deps}
+   locale
    {:keys [group location country membership members events
            invitation invite-query invite-candidates
            join-request join-requests]}
    signed-in?]
-  (let [id (:id group)]
+  (let [t (translation/translator-fn translator locale)
+        id (:id group)]
     {:group {:id id
              :name (:name group)
              :description (:description group)
@@ -407,23 +420,29 @@
                               invite-candidates)
      :join-requests (mapv #(join-request-view deps id %) join-requests)
      :members (mapv #(member-view deps id membership %) members)
-     :events (mapv #(event-view deps %) events)
+     :events (mapv #(event-view deps t %) events)
      :event-counts (event-counts events)
      :back-href (or (link-for-route :connect) "/connect")}))
 
 (defn- group-not-found
-  [{:keys [layout render]}]
-  {:status http-status/not-found
-   :body (-> {:page-title "Group not found"
-              :document-title "Group not found — GALT"
-              :content (presentation.group-view/present-error http-status/not-found
-                                                             "Group not found")}
-             layout
-             render)})
+  [{:keys [layout render translator]} req]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)
+        title (t :groups/group-not-found)]
+    {:status http-status/not-found
+     :body (-> {:page-title title
+                :document-title (str title " — GALT")
+                :content (presentation.group-view/present-error http-status/not-found
+                                                               title
+                                                               translator
+                                                               locale)}
+               (layout req)
+               render)}))
 
 (defn show-group
   [{:keys [layout render show-group-use-case clock] :as deps} req]
-  (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
+  (let [locale (:locale req)
+        group-id (safe-parse-uuid (get-in req [:path-params :id]))
         [status result] (if group-id
                           (show-group-use-case
                            {:viewing-user-id (get-in req [:session :user-id])
@@ -432,7 +451,7 @@
                             :now (clock)})
                           [:error nil {:not-found true}])]
     (if (= :ok status)
-      (let [model (group-view-model deps result
+      (let [model (group-view-model deps locale result
                                     (some? (get-in req [:session :user-id])))
             name (get-in result [:group :name])]
         {:status http-status/ok
@@ -441,26 +460,30 @@
                     :content (presentation.group-view/present model)
                     :head-tags (when (has-map? (:location result))
                                  (maps/leaflet-head-tags))}
-                   layout
+                   (layout req)
                    render)})
-      (group-not-found deps))))
+      (group-not-found deps req))))
 
 (defn- group-action-error
-  [{:keys [layout render]} status message]
-  (let [title (cond
+  [{:keys [layout render translator]} req status message]
+  (let [locale (:locale req)
+        t (translation/translator-fn translator locale)
+        translated-msg (translation/translate-error translator locale message)
+        title (cond
                 (and (= status http-status/not-found)
-                     (= message "Group not found")) "Group not found"
-                (= status http-status/not-found) "Not found"
-                (= status http-status/conflict) "Already a Member"
-                :else "Action not allowed")]
+                     (or (= message :groups/group-not-found)
+                         (= message "Group not found"))) (t :groups/group-not-found)
+                (= status http-status/not-found) (t :groups/not-found-title)
+                (= status http-status/conflict) (t :groups/already-member-title)
+                :else (t :groups/action-not-allowed))]
     (-> {:page-title title
          :document-title (str title " — GALT")
-         :content (presentation.group-view/present-error status message)}
-        layout
+         :content (presentation.group-view/present-error status translated-msg translator locale)}
+        (layout req)
         render)))
 
 (defn- mutation-response
-  [{:keys [link-for-route] :as deps} group-id [status _ errors]]
+  [{:keys [link-for-route] :as deps} req group-id [status _ errors]]
   (if (= :ok status)
     {:status http-status/see-other
      :headers {"Location" (link-for-route :groups/by-id {:id group-id})}}
@@ -470,29 +493,30 @@
                    :else http-status/forbidden)
           message (or (:message errors)
                       (cond
-                        (= status http-status/not-found) "Group not found"
-                        (= status http-status/conflict) "This User is already a Member of the Group"
-                        :else "You are not allowed to do that"))]
+                        (= status http-status/not-found) :groups/group-not-found
+                        (= status http-status/conflict) :groups/err-user-already-member
+                        :else :groups/not-allowed-desc))]
       {:status status
-       :body (group-action-error deps status message)})))
+       :body (group-action-error deps req status message)})))
 
 (defn- run-group-action
   [deps req action]
   (if-let [group-id (safe-parse-uuid (get-in req [:path-params :id]))]
-    (mutation-response deps group-id (action group-id))
-    (group-not-found deps)))
+    (mutation-response deps req group-id (action group-id))
+    (group-not-found deps req)))
 
 (defn- run-target-action
   [deps req action]
   (let [group-id (safe-parse-uuid (get-in req [:path-params :id]))
         user-id (safe-parse-uuid (get-in req [:path-params :user-id]))]
     (cond
-      (nil? group-id) (group-not-found deps)
+      (nil? group-id) (group-not-found deps req)
       (nil? user-id) {:status http-status/not-found
                       :body (group-action-error deps
+                                                req
                                                 http-status/not-found
-                                                "This User is not a Group Member")}
-      :else (mutation-response deps group-id (action group-id user-id)))))
+                                                :groups/target-not-member-desc)}
+      :else (mutation-response deps req group-id (action group-id user-id)))))
 
 (defn request-to-join
   [{:keys [request-join-use-case] :as deps} req]
@@ -544,15 +568,15 @@
         query (get-in req [:params :invite-query])]
     (cond
       (nil? group-id)
-      (group-not-found deps)
+      (group-not-found deps req)
 
       (nil? user-id)
       {:status http-status/not-found
-       :body (group-action-error deps http-status/not-found "User not found")}
+       :body (group-action-error deps req http-status/not-found :groups/err-user-not-found)}
 
       :else
       (let [response (mutation-response
-                      deps group-id
+                      deps req group-id
                       (invite-user-use-case
                        {:group-id group-id
                         :actor-id (get-in req [:session :user-id])

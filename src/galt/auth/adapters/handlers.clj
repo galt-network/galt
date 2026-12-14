@@ -15,6 +15,8 @@
             [galt.core.infrastructure.web.helpers :refer [->json read-json]]
             [galt.core.infrastructure.web.sse-connection-store :as sse-store]
             [galt.core.views.datastar-helpers :as datastar]
+            [galt.shared.translation :as translation]
+            [galt.users.domain.user-repository :as ur]
             [starfederation.datastar.clojure.api :as d*]))
 
 (def ^:private challenge-rate-limit 30)
@@ -31,11 +33,15 @@
   [path purpose]
   (if (= :link purpose) (str path "?purpose=link") path))
 
+(defn- tr
+  [{:keys [translator]} req]
+  (translation/translator-fn translator (:locale req)))
+
 (defn- auth-page
   "A login page. Gives the browser a session cookie and remembers a same-origin return target."
-  [{:keys [layout render]} req content]
+  [{:keys [layout render]} req page-title content]
   (let [target (url-helpers/safe-return-to (get-in req [:query-params "return_to"]))
-        response {:status 200 :body (render (layout {:auth? true :content content}))}]
+        response {:status 200 :body (render (layout {:auth? true :page-title page-title :content content}))}]
     (if (or target (nil? (:session/key req)))
       (assoc response :session (cond-> (or (:session req) {}) target (assoc :return-to target)))
       response)))
@@ -49,11 +55,13 @@
     :login))
 
 (defn- page-model
-  [{:keys [root-url nostr-relays]} req path]
+  [{:keys [root-url nostr-relays translator]} req path]
   (let [purpose (purpose-of req)]
     (cond-> {:link-mode? (= :link purpose)
              :cancel-url (after-login-url purpose)
-             :challenge-url (challenge-url path purpose)}
+             :challenge-url (challenge-url path purpose)
+             :translator translator
+             :locale (:locale req)}
       (= "/login/nostr/challenge" path)
       (assoc :relays (str/join "," nostr-relays)
              :origin (str/replace root-url #"/+$" "")
@@ -70,11 +78,12 @@
 (defn- challenge-response
   "Issues a Challenge for the browser session and hands it to `send`. Link Challenges need a signed-in User."
   [deps req method send]
-  (if (or (nil? (:session/key req))
-          (and (= :link (purpose-of req)) (nil? (get-in req [:session :user-id]))))
-    {:status 403 :body "Start from the login page"}
-    (let [[_ {challenge :challenge}] (issue-challenge deps req method)]
-      (send challenge))))
+  (let [t (tr deps req)]
+    (if (or (nil? (:session/key req))
+            (and (= :link (purpose-of req)) (nil? (get-in req [:session :user-id]))))
+      {:status 403 :body (t :auth/err-start-from-login)}
+      (let [[_ {challenge :challenge}] (issue-challenge deps req method)]
+        (send challenge)))))
 
 (defn- rate-limited
   [handler]
@@ -89,21 +98,31 @@
 
 (defn show-login-selection
   [deps req]
-  (if (get-in req [:session :user-id])
-    {:status 302 :headers {"Location" (or (url-helpers/safe-return-to (get-in req [:query-params "return_to"])) "/")}}
-    (auth-page deps req (selection-view/login-selection {}))))
+  (let [t (tr deps req)]
+    (if (get-in req [:session :user-id])
+      {:status 302 :headers {"Location" (or (url-helpers/safe-return-to (get-in req [:query-params "return_to"])) "/")}}
+      (auth-page deps req (t :auth/page-title-login)
+                 (selection-view/login-selection {:translator (:translator deps) :locale (:locale req)})))))
 
 (defn show-lightning-login
   [deps req]
-  (auth-page deps req (lightning-view/lightning-login (page-model deps req "/login/lightning/challenge"))))
+  (let [t (tr deps req)
+        model (page-model deps req "/login/lightning/challenge")]
+    (auth-page deps req
+               (if (:link-mode? model) (t :auth/page-title-link-lightning) (t :auth/page-title-lightning))
+               (lightning-view/lightning-login model))))
 
 (defn show-nostr-login
   [deps req]
-  (auth-page deps req (nostr-view/nostr-login (page-model deps req "/login/nostr/challenge"))))
+  (let [t (tr deps req)
+        model (page-model deps req "/login/nostr/challenge")]
+    (auth-page deps req
+               (if (:link-mode? model) (t :auth/page-title-link-nostr) (t :auth/page-title-nostr))
+               (nostr-view/nostr-login model))))
 
 (defn lightning-challenge
   "Datastar GET: replaces `#qr-code` with the QR of a fresh Challenge."
-  [{:keys [generate-lnurl] :as deps}]
+  [{:keys [generate-lnurl translator] :as deps}]
   (rate-limited
     (fn [req]
       (challenge-response
@@ -125,7 +144,9 @@
                          :qr-png (qr/qr-png lnurl)
                          :lnurl (str "lightning:" lnurl)
                          :lnurl-text lnurl
-                         :challenge-url (challenge-url "/login/lightning/challenge" purpose)})
+                         :challenge-url (challenge-url "/login/lightning/challenge" purpose)
+                         :translator translator
+                         :locale (:locale req)})
                        {:selector "#qr-code" :patch-mode "replace"})))))))))
 
 (defn nostr-challenge
@@ -141,33 +162,44 @@
 
 (defn lightning-callback
   "The wallet's LUD-04 callback. Answers the wallet and tells the waiting page where to go."
-  [{:keys [verify-lightning-login-use-case find-challenge]} req]
+  [{:keys [verify-lightning-login-use-case find-challenge translator]} req]
   (let [[status result] (verify-lightning-login-use-case (select-keys (:params req) [:k1 :key :sig]))]
     (if (= :ok status)
       (do (tell-browser result [:to-url (after-login-url (:purpose result))])
           (json 200 {:status "OK"}))
-      (do (some-> (find-challenge (get-in req [:params :k1]))
-                  (tell-browser [:signals {:feedback result}]))
-          (json 400 {:status "ERROR" :reason result})))))
+      (let [msg (translation/translate-error translator (:locale req) result)]
+        (some-> (find-challenge (get-in req [:params :k1]))
+                (tell-browser [:signals {:feedback msg}]))
+        (json 400 {:status "ERROR" :reason msg})))))
 
 (defn nostr-verify
   "POST of the signed NIP-42 event. Answers the browser with the page to continue to."
-  [{:keys [verify-nostr-login-use-case]} req]
+  [{:keys [verify-nostr-login-use-case translator]} req]
   (let [event (try (some-> (read-json (slurp (:body req))) walk/keywordize-keys :event) (catch Exception _ nil))
         [status result] (verify-nostr-login-use-case {:event event})]
     (if (= :ok status)
       (json 200 {:status "OK" :redirect (after-login-url (:purpose result))})
-      (json 400 {:status "ERROR" :reason result}))))
+      (json 400 {:status "ERROR" :reason (translation/translate-error translator (:locale req) result)}))))
 
 (defn nostr-connect-qr
   "QR of a `nostrconnect://` URI, for pairing a NIP-46 bunker from another device."
-  [_]
+  [deps]
   (rate-limited
     (fn [req]
-      (let [uri (get-in req [:query-params "uri"])]
+      (let [t (tr deps req)
+            uri (get-in req [:query-params "uri"])]
         (if (and uri (str/starts-with? uri "nostrconnect://"))
           {:status 200 :headers {"Content-Type" "image/png"} :body (qr/png-bytes uri)}
-          {:status 400 :body "Expected a nostrconnect URI"})))))
+          {:status 400 :body (t :auth/err-nostrconnect-uri)})))))
+
+(defn- persist-cookie-locale!
+  [{:keys [user-repo]} req user-id]
+  (when user-repo
+    (when-let [cookie-locale (translation/normalize-locale
+                               (get-in req [:cookies translation/locale-cookie-name :value]))]
+      (let [user (ur/find-user-by-id user-repo user-id)]
+        (when (and user (nil? (translation/normalize-locale (:locale user))))
+          (ur/update-user user-repo user-id {:locale (name cookie-locale)}))))))
 
 (defn show-login-success
   "Completes the login of this browser session once, rotates its session and sends the User on."
@@ -178,16 +210,21 @@
       (let [target (or (url-helpers/safe-return-to (get-in req [:query-params "return_to"]))
                        (url-helpers/safe-return-to (get-in req [:session :return-to]))
                        "/")
+            _ (persist-cookie-locale! deps req (:user-id challenge))
             created? (:created-user challenge)
             welcome-url (add-query-params "/users/me/welcome" {:return_to target})
             edit-url (add-query-params "/users/me/edit" {:return_to target})
             profile-url (if created? welcome-url edit-url)
             session (with-meta {:user-id (:user-id challenge)}
                       {:recreate true})]
-        (-> (auth-page deps req (success-view/login-success
-                                 (view-models/login-success challenge
-                                                            {:continue-url (if created? welcome-url target)
-                                                             :profile-url profile-url})))
+        (-> (auth-page deps req
+                       ((tr deps req) :auth/page-title-success)
+                       (success-view/login-success
+                        (view-models/login-success challenge
+                                                   {:continue-url (if created? welcome-url target)
+                                                    :profile-url profile-url}
+                                                   (:translator deps)
+                                                   (:locale req))))
             (assoc :session session))))))
 
 (defn logout
@@ -198,20 +235,28 @@
            {:status 303 :headers {"Location" "/"}})))
 
 (defn show-linked-identities
-  [{:keys [linked-identities-use-case layout render]} req]
-  (let [[_ identities] (linked-identities-use-case {:user-id (get-in req [:session :user-id])})]
+  [{:keys [linked-identities-use-case layout render translator] :as deps} req]
+  (let [t (tr deps req)
+        [_ identities] (linked-identities-use-case {:user-id (get-in req [:session :user-id])})
+        raw-err (get-in req [:query-params "error"])
+        error-msg (when (seq raw-err)
+                    (translation/translate-error translator (:locale req)
+                                                 (if (str/includes? raw-err "/")
+                                                   (keyword raw-err)
+                                                   raw-err)))]
     {:status 200
-     :body (render (layout {:content (identities-view/linked-identities
-                                       (view-models/linked-identities identities
-                                                                      (get-in req [:query-params "error"])))}))}))
+     :body (render (layout {:page-title (t :auth/page-title-identities)
+                            :content (identities-view/linked-identities
+                                      (view-models/linked-identities identities error-msg translator (:locale req)))}))}))
 
 (defn unlink-identity
   [{:keys [unlink-identity-use-case]} req]
   (let [[status reason] (unlink-identity-use-case {:user-id (get-in req [:session :user-id])
                                                    :method (keyword (get-in req [:path-params :method]))})
+        err-param (if (keyword? reason) (str (namespace reason) "/" (name reason)) reason)
         location (if (= :ok status)
                    "/users/me/identities"
-                   (add-query-params "/users/me/identities" {:error reason}))]
+                   (add-query-params "/users/me/identities" {:error err-param}))]
     (if (d*/datastar-request? req)
       (sse/with-sse req (fn [send!] (send! :to-url location)))
       {:status 303 :headers {"Location" location}})))

@@ -3,7 +3,8 @@
    [clojure.string :as str]
    [galt.connections.domain.entities.connection :as connection]
    [galt.core.views.datastar-helpers :refer [js-literal]]
-   [galt.core.views.new-layout :as layout]))
+   [galt.core.views.new-layout :as layout]
+   [galt.shared.translation :as translation]))
 
 (def ^:private action-classes
   ["inline-flex" "items-center" "justify-center" "gap-2" "px-4" "py-2.5"
@@ -39,25 +40,26 @@
 (defn person-card
   "One accepted Connection. `:name`, `:handle-label`, `:href`, `:avatar-url`
   and `:mutual?` come from people-view-model."
-  [{:keys [name handle-label href avatar-url mutual?]}]
-  [:a {:href href :class card-classes}
-   [:div {:class ["flex" "items-center" "gap-3" "min-w-0"]}
-    [:img {:src avatar-url :alt "" :class person-avatar-classes}]
-    [:div {:class ["min-w-0"]}
-     [:span {:class ["font-body" "text-body-sm" "font-semibold" "text-text-primary"
-                     "group-hover:text-primary-fixed" "transition-colors"
-                     "block" "truncate"]}
-      name]
-     (when handle-label
-       [:span {:class ["font-label" "text-label-xs" "text-secondary"
+  [{:keys [name handle-label href avatar-url mutual? translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:a {:href href :class card-classes}
+     [:div {:class ["flex" "items-center" "gap-3" "min-w-0"]}
+      [:img {:src avatar-url :alt "" :class person-avatar-classes}]
+      [:div {:class ["min-w-0"]}
+       [:span {:class ["font-body" "text-body-sm" "font-semibold" "text-text-primary"
+                       "group-hover:text-primary-fixed" "transition-colors"
                        "block" "truncate"]}
-        handle-label])]]
-   (when mutual?
-     [:span {:class ["material-symbols-outlined" "text-[16px]" "text-primary-fixed"
-                     "shrink-0"]
-             :title "Common connection"
-             :aria-label "Common connection"}
-      "handshake"])])
+        name]
+       (when handle-label
+         [:span {:class ["font-label" "text-label-xs" "text-secondary"
+                         "block" "truncate"]}
+          handle-label])]]
+     (when mutual?
+       [:span {:class ["material-symbols-outlined" "text-[16px]" "text-primary-fixed"
+                       "shrink-0"]
+               :title (t :connections/common-connection)
+               :aria-label (t :connections/common-connection)}
+        "handshake"])]))
 
 (def ^:private modal-dialog-classes
   ["overflow-hidden" "w-[calc(100%-2rem)]" "max-w-lg" "m-auto" "p-0"
@@ -104,51 +106,53 @@
 (defn connection-action
   "The banner control for another User's Profile. Returns nil for :self and
   :anonymous so the caller can render Edit Profile or nothing."
-  [{:keys [state accept-url]}]
-  (case state
-    :none
-    [:div {:id "profile-connection-action" :class ["shrink-0"]}
-     [:button {:type "button"
-               :class (conj primary-action-classes "cursor-pointer")
-               :data-on:click (str "$connectNote = "
-                                   (js-literal connection/default-note)
-                                   "; $connectNoteError = ''; $connectModalOpen = true")}
-      (layout/icon ["text-[16px]"] "person_add")
-      [:span "Connect"]]]
+  [{:keys [state accept-url translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    (case state
+      :none
+      [:div {:id "profile-connection-action" :class ["shrink-0"]}
+       [:button {:type "button"
+                 :class (conj primary-action-classes "cursor-pointer")
+                 :data-on:click (str "$connectNote = "
+                                     (js-literal (t :connections/default-note))
+                                     "; $connectNoteError = ''; $connectModalOpen = true")}
+        (layout/icon ["text-[16px]"] "person_add")
+        [:span (t :connections/connect)]]]
 
-    :pending-outgoing
-    [:div {:id "profile-connection-action" :class ["shrink-0"]}
-     [:button {:type "button" :disabled true :aria-disabled "true"
-               :class quiet-action-classes}
-      (layout/icon ["text-[16px]"] "schedule")
-      [:span "Pending"]]]
+      :pending-outgoing
+      [:div {:id "profile-connection-action" :class ["shrink-0"]}
+       [:button {:type "button" :disabled true :aria-disabled "true"
+                 :class quiet-action-classes}
+        (layout/icon ["text-[16px]"] "schedule")
+        [:span (t :connections/pending)]]]
 
-    :pending-incoming
-    [:div {:id "profile-connection-action" :class ["shrink-0"]}
-     [:button {:type "button"
-               :class (conj primary-action-classes "cursor-pointer")
-               :data-on:click (str "@post('" accept-url "')")}
-      (layout/icon ["text-[16px]"] "handshake")
-      [:span "Accept connection"]]]
+      :pending-incoming
+      [:div {:id "profile-connection-action" :class ["shrink-0"]}
+       [:button {:type "button"
+                 :class (conj primary-action-classes "cursor-pointer")
+                 :data-on:click (str "@post('" accept-url "')")}
+        (layout/icon ["text-[16px]"] "handshake")
+        [:span (t :connections/accept-connection)]]]
 
-    :connected
-    [:div {:id "profile-connection-action" :class ["shrink-0"]}
-     [:span {:class connected-action-classes :aria-disabled "true"}
-      (layout/icon ["text-[16px]"] "check_circle")
-      [:span "Connected"]]]
+      :connected
+      [:div {:id "profile-connection-action" :class ["shrink-0"]}
+       [:span {:class connected-action-classes :aria-disabled "true"}
+        (layout/icon ["text-[16px]"] "check_circle")
+        [:span (t :connections/connected)]]]
 
-    nil))
+      nil)))
 
 (defn connect-modal
   "Native dialog for composing the personal note on a Connection request.
   Rendered only when the viewer can send a new request (:state :none)."
-  [{:keys [banner user location-label]}]
+  [{:keys [banner user location-label translator locale]}]
   (when (= :none (:state banner))
-    (let [{:keys [name handle-label avatar-url]} user
+    (let [t (translation/translator-fn translator locale)
+          {:keys [name handle-label avatar-url]} user
           connect-url (:connect-url banner)
           min-len connection/min-note-length
           max-len connection/max-note-length
-          default-note connection/default-note]
+          default-note (t :connections/default-note)]
       [:dialog {:id "connect-modal"
                 :aria-labelledby "connect-modal-title"
                 :class modal-dialog-classes
@@ -165,9 +169,9 @@
          [:h2 {:id "connect-modal-title"
                :class ["truncate" "font-headline" "text-headline-sm"
                        "text-text-primary"]}
-          (str "Connect with " name)]]
+          (t :connections/connect-with name)]]
         [:button {:type "button"
-                  :aria-label "Close dialog"
+                  :aria-label (t :connections/close-dialog)
                   :class modal-close-classes
                   :data-on:click "$connectModalOpen = false"}
          (layout/icon ["text-[18px]"] "close")]]
@@ -196,15 +200,15 @@
              meta-line])]]
         [:p {:class ["font-body" "text-body-sm" "text-pretty"
                      "text-on-surface-variant"]}
-         "Add a small message to your connection request so "
+         (t :connections/modal-intro-before)
          [:strong {:class ["text-text-primary"]} name]
-         " has a better idea who is contacting them."]
+         (t :connections/modal-intro-after)]
         [:div {:class ["space-y-2"]}
          [:div {:class ["flex" "items-center" "justify-between" "gap-2"]}
           [:label {:for "connect-message-input"
                    :class ["font-label" "text-label-xs" "uppercase"
                            "tracking-wider" "text-on-surface-variant"]}
-           "Personal note"]
+           (t :connections/personal-note)]
           [:span {:id "connect-message-count"
                   :class ["font-label" "text-label-xs" "tabular-nums"
                           "text-text-muted"]
@@ -223,7 +227,7 @@
          [:p {:id "connect-note-hint"
               :class ["hidden" "font-label" "text-label-xs" "text-text-muted"]
               :data-class:hidden (str "$connectNote.trim().length >= " min-len)}
-          (str "Minimum " min-len " characters required.")]
+          (t :connections/minimum-chars min-len)]
          [:p {:id "connect-note-error"
               :role "alert"
               :class modal-error-classes
@@ -235,19 +239,20 @@
          [:button {:type "button"
                    :class modal-cancel-classes
                    :data-on:click "$connectModalOpen = false"}
-          "Cancel"]
+          (t :connections/cancel)]
          [:button {:type "submit"
                    :class modal-submit-classes
                    :data-attr:disabled (str "$connectNote.trim().length < " min-len
                                             " || $connectNote.trim().length > " max-len)}
           (layout/icon ["text-[16px]"] "send")
-          [:span "Send Request"]]]]])))
+          [:span (t :connections/send-request)]]]]])))
 
 (defn people-tab
   "The reusable People tab button. Place it in the Connections tablist next to
   the Groups tab, or use people-section for the whole People panel."
-  [{:keys [total active? on-click]}]
-  (let [active? (if (some? active?) active? true)]
+  [{:keys [total active? on-click translator locale]}]
+  (let [t (translation/translator-fn translator locale)
+        active? (if (some? active?) active? true)]
     [:button (cond-> {:type "button"
                       :role "tab"
                       :id "connections-people-tab"
@@ -260,89 +265,93 @@
                                 "uppercase" "tracking-wider" "transition-colors"
                                 "whitespace-nowrap" "text-text-muted" "hover:text-text-primary"])}
                on-click (assoc :data-on:click on-click))
-     "People ("
+     (t :connections/people-tab)
+     " ("
      [:span {:id "connections-people-count" :class ["tabular-nums"]}
       (str (or total 0))]
      ")"]))
 
 (defn people-search
   "The debounced People filter. Sends `connectionsQuery` and resets paging."
-  [{:keys [query people-url]}]
-  [:div {:class ["flex" "items-center" "gap-2" "px-3.5" "py-2" "rounded-lg"
-                 "bg-surface-container-lowest" "border" "border-border-subtle"
-                 "focus-within:border-primary" "w-full" "sm:w-64"]}
-   (layout/icon ["text-[16px]" "text-outline" "shrink-0"] "search")
-   [:input {:id "connections-people-search"
-            :type "text"
-            :name "connections-query"
-            :autocomplete "off"
-            :value (or query "")
-            :placeholder "Filter by name or @handle..."
-            :class ["w-full" "bg-transparent" "border-0" "p-0" "font-body"
-                    "text-body-sm" "text-on-surface" "placeholder:text-text-muted"
-                    "focus:outline-none" "focus-visible:ring-2"
-                    "focus-visible:ring-primary"]
-            :data-bind "connectionsQuery"
-            :data-on:input__debounce.300ms
-            (str "$connectionsOffset = 0; @get('" people-url "?patch-mode=inner')")}]])
+  [{:keys [query people-url translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:class ["flex" "items-center" "gap-2" "px-3.5" "py-2" "rounded-lg"
+                   "bg-surface-container-lowest" "border" "border-border-subtle"
+                   "focus-within:border-primary" "w-full" "sm:w-64"]}
+     (layout/icon ["text-[16px]" "text-outline" "shrink-0"] "search")
+     [:input {:id "connections-people-search"
+              :type "text"
+              :name "connections-query"
+              :autocomplete "off"
+              :value (or query "")
+              :placeholder (t :connections/filter-placeholder)
+              :class ["w-full" "bg-transparent" "border-0" "p-0" "font-body"
+                      "text-body-sm" "text-on-surface" "placeholder:text-text-muted"
+                      "focus:outline-none" "focus-visible:ring-2"
+                      "focus-visible:ring-primary"]
+              :data-bind "connectionsQuery"
+              :data-on:input__debounce.300ms
+              (str "$connectionsOffset = 0; @get('" people-url "?patch-mode=inner')")}]]))
 
 (defn common-connections-switch
   "The mutual-only filter switch. Rendered only when a signed-in User views
   another User's Profile (`:show-common?`)."
-  [{:keys [show-common? common-only? people-url]}]
+  [{:keys [show-common? common-only? people-url translator locale]}]
   (when show-common?
-    [:button {:type "button"
-              :id "common-connections-switch"
-              :role "switch"
-              :aria-checked (if common-only? "true" "false")
-              :class ["inline-flex" "items-center" "gap-2.5" "px-3" "py-1.5"
-                      "rounded-full" "bg-surface-container" "border"
-                      "border-border-subtle" "hover:border-primary/50"
-                      "transition-colors" "cursor-pointer" "select-none"]
-              :data-on:click
-              (str "$connectionsCommonOnly = !$connectionsCommonOnly; "
-                   "$connectionsOffset = 0; "
-                   "@get('" people-url "?patch-mode=inner')")}
-     [:span {:class ["font-label" "text-label-xs" "uppercase" "tracking-wider"
-                     "text-on-surface-variant"]}
-      "Common connections"]
-     [:span {:class ["relative" "inline-flex" "items-center" "w-9" "h-5"
-                     "rounded-full" "border" "transition-colors" "shrink-0"
-                     (if common-only?
-                       "bg-primary border-primary"
-                       "bg-surface-container-highest border-border")]}
-      [:span {:class ["inline-block" "w-3.5" "h-3.5" "rounded-full"
-                      "transition-transform" "duration-200"
-                      (if common-only?
-                        "translate-x-4 bg-on-primary"
-                        "translate-x-0.5 bg-text-muted")]}]]]))
+    (let [t (translation/translator-fn translator locale)]
+      [:button {:type "button"
+                :id "common-connections-switch"
+                :role "switch"
+                :aria-checked (if common-only? "true" "false")
+                :class ["inline-flex" "items-center" "gap-2.5" "px-3" "py-1.5"
+                        "rounded-full" "bg-surface-container" "border"
+                        "border-border-subtle" "hover:border-primary/50"
+                        "transition-colors" "cursor-pointer" "select-none"]
+                :data-on:click
+                (str "$connectionsCommonOnly = !$connectionsCommonOnly; "
+                     "$connectionsOffset = 0; "
+                     "@get('" people-url "?patch-mode=inner')")}
+       [:span {:class ["font-label" "text-label-xs" "uppercase" "tracking-wider"
+                       "text-on-surface-variant"]}
+        (t :connections/common-connections)]
+       [:span {:class ["relative" "inline-flex" "items-center" "w-9" "h-5"
+                       "rounded-full" "border" "transition-colors" "shrink-0"
+                       (if common-only?
+                         "bg-primary border-primary"
+                         "bg-surface-container-highest border-border")]}
+        [:span {:class ["inline-block" "w-3.5" "h-3.5" "rounded-full"
+                        "transition-transform" "duration-200"
+                        (if common-only?
+                          "translate-x-4 bg-on-primary"
+                          "translate-x-0.5 bg-text-muted")]}]]])))
 
 (defn people-results
   "The People grid, empty state and infinite-scroll sentinel. The root carries
   the paging signals and is the outer-patch target for search and filtering."
-  [{:keys [people empty? exhausted? next-offset common-only? summary people-url]}]
-  [:div {:id "connections-people-results"
-         :data-signals (js-literal {:connections-offset (or next-offset 0)
-                                    :connections-exhausted (boolean exhausted?)
-                                    :connections-common-only (boolean common-only?)})}
-   [:div {:id "connections-people-grid"
-          :class grid-classes
-          :style "overflow-anchor: none;"}
-    (map person-card people)]
-   [:div {:id "connections-people-empty"
-          :class (if empty?
-                   ["py-8" "text-center" "font-body" "text-body-sm" "text-text-muted"]
-                   ["hidden" "py-8" "text-center" "font-body" "text-body-sm"
-                    "text-text-muted"])}
-    "No matching connections found."]
-   [:div {:id "connections-people-sentinel"
-          :class ["pt-2" "flex" "flex-col" "items-center" "justify-center" "gap-2"]
-          :data-on-intersect
-          (str "$connectionsOffset > 0 && !$connectionsExhausted && "
-               "@get('" people-url "?patch-mode=append')")}
-    [:span {:id "connections-people-summary"
-            :class ["font-label" "text-label-xs" "text-text-muted"]}
-     summary]]])
+  [{:keys [people empty? exhausted? next-offset common-only? summary people-url translator locale]}]
+  (let [t (translation/translator-fn translator locale)]
+    [:div {:id "connections-people-results"
+           :data-signals (js-literal {:connections-offset (or next-offset 0)
+                                      :connections-exhausted (boolean exhausted?)
+                                      :connections-common-only (boolean common-only?)})}
+     [:div {:id "connections-people-grid"
+            :class grid-classes
+            :style "overflow-anchor: none;"}
+      (map person-card people)]
+     [:div {:id "connections-people-empty"
+            :class (if empty?
+                     ["py-8" "text-center" "font-body" "text-body-sm" "text-text-muted"]
+                     ["hidden" "py-8" "text-center" "font-body" "text-body-sm"
+                      "text-text-muted"])}
+      (t :connections/no-matching)]
+     [:div {:id "connections-people-sentinel"
+            :class ["pt-2" "flex" "flex-col" "items-center" "justify-center" "gap-2"]
+            :data-on-intersect
+            (str "$connectionsOffset > 0 && !$connectionsExhausted && "
+                 "@get('" people-url "?patch-mode=append')")}
+      [:span {:id "connections-people-summary"
+              :class ["font-label" "text-label-xs" "text-text-muted"]}
+       summary]]]))
 
 (defn people-section
   "Search, Common connections switch and People results in one panel. Compose

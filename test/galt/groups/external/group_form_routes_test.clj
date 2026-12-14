@@ -319,7 +319,7 @@
                           founder-id)]
     (testing "a name shorter than three characters"
       (is (= 422 (:status invalid)))
-      (is (str/includes? (:body invalid) group/name-length-error))
+      (is (str/includes? (:body invalid) "Group name must be 3 to 64 characters."))
       (is (str/includes? (:body invalid) "border-status-error"))
       (is (str/includes? (:body invalid) "aria-invalid=\"true\""))
       (is (str/includes? (:body invalid) "role=\"alert\""))
@@ -327,7 +327,7 @@
       (is (str/includes? (:body invalid) "Keep this")))
     (testing "a name another Group already uses"
       (is (= 422 (:status duplicate)))
-      (is (str/includes? (:body duplicate) group/duplicate-name-error))
+      (is (str/includes? (:body duplicate) "There already is a group with that name"))
       (is (str/includes? (:body duplicate) "border-status-error"))
       (is (str/includes? (:body duplicate) "aria-invalid=\"true\""))
       (is (str/includes? (:body duplicate) "role=\"alert\""))
@@ -382,10 +382,10 @@
                                founder-id)]
     (testing "a new Group cannot take a soft-deleted Group's name"
       (is (= 422 (:status create-response)))
-      (is (str/includes? (:body create-response) group/duplicate-name-error)))
+      (is (str/includes? (:body create-response) "There already is a group with that name")))
     (testing "an existing Group cannot be renamed to a soft-deleted Group's name"
       (is (= 422 (:status update-response)))
-      (is (str/includes? (:body update-response) group/duplicate-name-error)))
+      (is (str/includes? (:body update-response) "There already is a group with that name")))
     (is (= 2 (count @groups)))
     (is (= "Old Group" (:name (get @groups group-id))))))
 
@@ -459,7 +459,7 @@
         response (call deps :post (str "/groups/" group-id "/edit")
                        (edit-params "group-name" "Other Group") founder-id)]
     (is (= 422 (:status response)))
-    (is (str/includes? (:body response) group/duplicate-name-error))
+    (is (str/includes? (:body response) "There already is a group with that name"))
     (is (str/includes? (:body response) "border-status-error"))
     (is (str/includes? (:body response) "aria-invalid=\"true\""))
     (is (str/includes? (:body response) "role=\"alert\""))

@@ -52,37 +52,37 @@
    {:keys [allowed-group-ids]}]
   (cond-> {}
     (str/blank? name)
-    (assoc :name "Event name is required.")
+    (assoc :name :events/err-name-required)
 
     (str/blank? description)
-    (assoc :description "Description is required.")
+    (assoc :description :events/err-description-required)
 
     (not (contains? valid-formats type))
-    (assoc :type "Event format must be Live or Online.")
+    (assoc :type :events/err-format-invalid)
 
     (and (nil? start-time) (str/blank? raw-start-time))
-    (assoc :start-time "Start time is required.")
+    (assoc :start-time :events/err-start-time-required)
 
     (and (nil? start-time) (not (str/blank? raw-start-time)))
-    (assoc :start-time "Start time must be a valid date and time.")
+    (assoc :start-time :events/err-start-time-invalid)
 
     (and (nil? end-time) (not (str/blank? raw-end-time)))
-    (assoc :end-time "End time must be a valid date and time.")
+    (assoc :end-time :events/err-end-time-invalid)
 
     (and start-time end-time (not (jt/after? end-time start-time)))
-    (assoc :end-time "End time must be after start time.")
+    (assoc :end-time :events/err-end-before-start)
 
     (and (nil? publish-at) (not (str/blank? raw-publish-at)))
-    (assoc :publish-at "Publish time must be a valid date and time.")
+    (assoc :publish-at :events/err-publish-at-invalid)
 
     (and (= "online" type) (str/blank? join-url))
-    (assoc :join-url "Join link is required for online events.")
+    (assoc :join-url :events/err-join-url-required)
 
     (and (= "online" type) (not (str/blank? join-url)) (not (valid-join-url? join-url)))
-    (assoc :join-url "Join link must be a valid http:// or https:// URL.")
+    (assoc :join-url :events/err-join-url-invalid)
 
     (and (nil? group-id) (not (str/blank? raw-group-id)))
-    (assoc :group-id "Selected group is not valid.")
+    (assoc :group-id :events/err-group-invalid)
 
     (and group-id (not (contains? allowed-group-ids group-id)))
-    (assoc :group-id "You must be a member of the selected group.")))
+    (assoc :group-id :events/err-group-membership)))

@@ -270,7 +270,7 @@
         (is (= "/users/me/identities" (get headers "location"))))
       (let [{:keys [status headers]} ((:browser app) :post "/users/me/identities/lightning/unlink")]
         (is (= 303 status))
-        (is (str/includes? (get headers "location") "error=Keep+at+least+one+identity+linked")))
+        (is (str/includes? (get headers "location") "error=auth%2Ferr-keep-one-identity")))
       (let [{:keys [status body]} ((:browser app) :get "/users/me/identities")]
         (is (= 200 status))
         (is (str/includes? body "Keep at least one identity linked"))))))

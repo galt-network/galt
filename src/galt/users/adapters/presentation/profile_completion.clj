@@ -3,7 +3,8 @@
   (:require
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
    [galt.core.views.datastar-helpers :refer [js-literal]]
-   [galt.core.views.new-layout :as layout]))
+   [galt.core.views.new-layout :as layout]
+   [galt.shared.translation :as translation]))
 
 (def ^:private page-classes
   ["flex" "min-h-[calc(100vh-12rem)]" "items-center" "justify-center" "py-10" "sm:py-16"])
@@ -24,14 +25,15 @@
 (def ^:private hint-classes
   ["font-body" "text-body-sm" "text-text-muted"])
 
-(def ^:private name-validation
+(defn- name-validation
+  [t]
   (str "$displayNameError = $displayName.trim().length < 3"
-       " ? 'Name must be at least 3 characters.'"
+       " ? " (js-literal (t :users/err-name-min))
        " : ($displayName.trim().length > 42"
-       " ? 'Name must be 42 characters or fewer.' : '')"))
+       " ? " (js-literal (t :users/err-name-max)) " : '')"))
 
 (defn- avatar-field
-  [{:keys [avatar avatar-value]}]
+  [t {:keys [avatar avatar-value]}]
   [:div {:class ["flex" "items-center" "gap-4"]}
    [:div {:class ["w-16" "h-16" "shrink-0" "overflow-hidden" "rounded-full"
                   "flex" "items-center" "justify-center" "border"
@@ -49,24 +51,24 @@
                      "text-label-sm" "uppercase" "rounded-lg" "transition-colors"
                      "duration-150" "cursor-pointer" "self-start"]}
      (layout/icon ["text-base" "text-primary-fixed"] "upload")
-     [:span "Upload Avatar"]
+     [:span (t :users/upload-avatar)]
      [:input {:type "file" :accept "image/jpeg,image/png" :name "uploaded-file"
               :class ["sr-only"] :data-bind "files"
               :data-on:change (str "$files && @post('/files?module=avatar&as=avatarUrl', "
                                    "{contentType: 'form'})")}]]
-    [:span {:class hint-classes} "Square JPG or PNG, optional"]
+    [:span {:class hint-classes} (t :users/avatar-hint)]
     [:input {:type "hidden" :name "uploaded-url" :value (or avatar-value "")
              :data-bind "avatarUrl"}]]])
 
 (defn- name-field
-  [name error]
+  [t name error]
   (let [classes (cond-> input-classes error (conj "border-status-error"))]
     [:div {:class ["flex" "flex-col" "gap-1.5"]}
-     [:label {:class label-classes :for "display-name"} "Display Name"]
+     [:label {:class label-classes :for "display-name"} (t :users/display-name)]
      [:input (cond-> {:id "display-name" :type "text" :name "user-name"
                       :class classes :value name :required true
                       :data-bind "displayName"
-                      :data-on:input name-validation
+                      :data-on:input (name-validation t)
                       :data-attr:aria-invalid "$displayNameError ? 'true' : 'false'"
                       :data-class:border-status-error "$displayNameError"}
                error (assoc :aria-invalid "true"))]
@@ -79,27 +81,29 @@
       [:span {:data-text "$displayNameError"} (or error "")]]]))
 
 (defn- bio-field
-  [description]
+  [t description]
   [:div {:class ["flex" "flex-col" "gap-1.5"]}
-   [:label {:class label-classes :for "short-bio"} "Short Bio"]
+   [:label {:class label-classes :for "short-bio"} (t :users/short-bio)]
    [:textarea {:id "short-bio" :name "user-description" :rows 3
                :class (conj input-classes "resize-none")
-               :placeholder (str "Exploring Austrian economics, sound money, "
-                                 "and cryptographic sovereignty.")}
+               :placeholder (t :users/short-bio-placeholder)}
     description]])
 
 (defn present
-  [{:keys [name avatar avatar-value description errors return-to skip-url action]}]
-  (let [name-error (first (:name errors))]
+  [{:keys [name avatar avatar-value description errors return-to skip-url action
+           translator locale]}]
+  (let [t (translation/translator-fn translator locale)
+        name-error (some->> (first (:name errors))
+                            (translation/translate-error translator locale))]
     [:div {:class page-classes}
      [:section {:class card-classes}
       [:div {:class ["flex" "flex-col" "gap-2"]}
        [:span {:class ["font-label" "text-label-sm" "uppercase" "text-primary-fixed"]}
-        "Optional Step"]
+        (t :users/optional-step)]
        [:h1 {:class ["font-headline" "text-headline-lg" "text-text-primary" "text-balance"]}
-        "Add a display name? (optional)"]
+        (t :users/completion-heading)]
        [:p {:class ["font-body" "text-body-md" "text-on-surface-variant" "text-pretty"]}
-        "Personalize how you appear in discussions and study cohorts."]]
+        (t :users/completion-subtitle)]]
       [:form {:id "profile-completion-form"
               :class ["flex" "flex-col" "gap-5"]
               :enctype "multipart/form-data"
@@ -112,18 +116,18 @@
               :onkeydown (str "if (event.keyCode === 13 && event.target.type !== 'textarea') "
                               "{ event.preventDefault(); }")}
        [:input {:type "hidden" :name "_method" :value "PUT"}]
-       (avatar-field {:avatar avatar :avatar-value avatar-value})
-       (name-field name name-error)
-       (bio-field description)
+       (avatar-field t {:avatar avatar :avatar-value avatar-value})
+       (name-field t name name-error)
+       (bio-field t description)
        (when return-to
          [:input {:type "hidden" :name "return_to" :value return-to}])
        [:div {:class ["flex" "flex-col" "sm:flex-row-reverse" "gap-3" "pt-2"]}
         [:button {:type "submit"
                   :class (conj layout/primary-button-classes "flex-1" "cursor-pointer")}
-         "Save & Continue"]
+         (t :users/save-continue)]
         [:a {:href (or skip-url "/")
              :class (conj layout/secondary-button-classes "flex-1")}
-         "Skip for now"]]]
+         (t :users/skip-for-now)]]]
       [:p {:class ["font-body" "text-body-sm" "text-text-muted" "text-center" "pt-2"
                    "border-t" "border-border-subtle"]}
-       "You can change this later in settings"]]]))
+       (t :users/change-later)]]]))
