@@ -90,6 +90,7 @@
             {:code "LV" :label "Latvia" :lat 56.9 :lng 24.6 :count 1}]
            (:countries result)))
     (is (= [1] (map :count (:cities result))))
+    (is (= ["EE"] (map :country-code (:cities result))))
     (is (not (re-find #"Alice|Bob|Carol|Dave|Erin|Frank|Grace" (pr-str result))))))
 
 (deftest users-without-a-city-or-country-are-not-plotted

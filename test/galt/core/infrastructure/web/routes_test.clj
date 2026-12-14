@@ -332,13 +332,13 @@
     (is (= 200 status))
     (is (= [{:id "city-1" :kind "city" :lat 58.38 :lng 26.72 :label "Tartu"
              :count 3
-             :href "/connect?query=Tartu"}
+             :href "/connect?location=Tartu"}
             {:id "city-2" :kind "city" :lat 59.44 :lng 24.75 :label "Tallinn"
              :count 1
-             :href "/connect?query=Tallinn"}
+             :href "/connect?location=Tallinn"}
             {:id "country-EE" :kind "city" :lat 58.6 :lng 25.0 :label "Estonia"
              :count 2
-             :href "/connect?query=Estonia"}
+             :href "/connect?location=Estonia"}
             {:id (str "event-" event-id) :kind "event"
              :lat 58.37 :lng 26.73 :label "Tartu Salon"
              :href (str "/events/" event-id)}]

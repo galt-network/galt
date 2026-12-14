@@ -34,8 +34,11 @@
   (URLEncoder/encode (str value) StandardCharsets/UTF_8))
 
 (defn- city-href
-  [{:keys [label]}]
-  (str "/connect?query=" (encode label)))
+  [{:keys [label country-code]}]
+  (let [location (if (and country-code (not (str/blank? (str country-code))))
+                   (str label ", " (str/trim (str country-code)))
+                   label)]
+    (str "/connect?location=" (encode location))))
 
 (defn- place-point
   [id-prefix {:keys [id code label lat lng count] :as place}]

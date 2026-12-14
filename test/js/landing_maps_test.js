@@ -41,6 +41,39 @@ function loadLandingMaps(opts) {
     arcsData: function (d) { if (d) { arcsData = d; return fakeGlobe; } return arcsData; }
   };
 
+  function makeElement(tag) {
+    var attrs = {};
+    var children = [];
+    var el = {
+      tagName: tag.toUpperCase(),
+      style: {},
+      className: "",
+      innerHTML: "",
+      textContent: "",
+      children: children,
+      parentNode: null,
+      classList: { toggle: function () {} },
+      setAttribute: function (k, v) { attrs[k] = v; },
+      getAttribute: function (k) { return attrs[k]; },
+      appendChild: function (child) {
+        child.parentNode = el;
+        children.push(child);
+        return child;
+      },
+      removeChild: function (child) {
+        var idx = children.indexOf(child);
+        if (idx >= 0) children.splice(idx, 1);
+        child.parentNode = null;
+        return child;
+      },
+      querySelector: function () { return null; }
+    };
+    return el;
+  }
+
+  var flatContainer = makeElement("div");
+  flatContainer.id = "landing-flat-map";
+
   var sandbox = {
     document: {
       documentElement: {
@@ -48,18 +81,10 @@ function loadLandingMaps(opts) {
           contains: function (cls) { return cls === "light" && light; }
         }
       },
-      createElement: function (tag) {
-        var attrs = {};
-        return {
-          tagName: tag.toUpperCase(),
-          style: {},
-          className: "",
-          innerHTML: "",
-          setAttribute: function (k, v) { attrs[k] = v; },
-          getAttribute: function (k) { return attrs[k]; }
-        };
-      },
-      getElementById: function () { return { id: "landing-globe" }; }
+      createElement: makeElement,
+      getElementById: function (id) {
+        return id === "landing-flat-map" ? flatContainer : { id: id };
+      }
     },
     window: null
   };
@@ -99,6 +124,7 @@ function loadLandingMaps(opts) {
     getHtmlData: function () { return htmlData; },
     getMountOptions: function () { return mountOptions; },
     getAutoRotateCalls: function () { return autoRotateCalls; },
+    flatContainer: flatContainer,
     setLight: function (next) { light = next; }
   };
 }
@@ -178,4 +204,33 @@ test("landing-maps configures 3x zoom, non-clickable SVG htmlElements for points
   env.api.setAutoRotate(false);
   env.api.setAutoRotate(true);
   assert.deepEqual(Array.from(env.getAutoRotateCalls()), [false, true]);
+});
+
+test("initFlat renders only location dots and preserves their Connect location href", function () {
+  var env = loadLandingMaps();
+  env.api.initFlat("landing-flat-map");
+  env.api.setPoints([
+    {
+      id: "city-1",
+      kind: "city",
+      lat: 59.44,
+      lng: 24.75,
+      label: "Tallinn",
+      count: 3,
+      href: "/connect?location=Tallinn%2C+EE"
+    },
+    {
+      id: "event-1",
+      kind: "event",
+      lat: 52.52,
+      lng: 13.4,
+      label: "Big Event Title",
+      href: "/events/event-1"
+    }
+  ]);
+
+  var layer = env.flatContainer.children[0];
+  assert.equal(layer.children.length, 1);
+  assert.equal(layer.children[0].getAttribute("data-kind"), "city");
+  assert.equal(layer.children[0].getAttribute("href"), "/connect?location=Tallinn%2C+EE");
 });

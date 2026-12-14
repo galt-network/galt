@@ -61,11 +61,12 @@
   [rows]
   (->> (filter usable-city? rows)
        (counted-points :city-id
-                       (fn [{:keys [city-id city-name city-latitude city-longitude]}]
-                         {:id city-id
-                          :label city-name
-                          :lat city-latitude
-                          :lng city-longitude}))
+                       (fn [{:keys [city-id city-name city-latitude city-longitude country-code]}]
+                         (cond-> {:id city-id
+                                  :label city-name
+                                  :lat city-latitude
+                                  :lng city-longitude}
+                           country-code (assoc :country-code country-code))))
        (map-indexed (fn [index city] (assoc city :rank (inc index))))
        vec))
 

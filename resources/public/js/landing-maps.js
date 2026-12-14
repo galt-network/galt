@@ -234,6 +234,7 @@
     if (!flatState.ready || !flatState.layer) return;
     var present = Object.create(null);
     points.forEach(function (point) {
+      if (point.kind === "event") return;
       present[point.id] = true;
       place(point);
     });
