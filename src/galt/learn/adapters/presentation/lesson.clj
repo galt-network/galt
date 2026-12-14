@@ -1,9 +1,11 @@
 (ns galt.learn.adapters.presentation.lesson
-  (:require [clojure.string :as str]
+  (:require [charred.api :as charred]
+            [clojure.string :as str]
             [galt.core.adapters.presentation-helpers :as presentation-helpers]
             [galt.core.views.new-layout :as layout]
             [galt.learn.adapters.presentation.admin.preview :as preview]
-            [galt.learn.adapters.presentation.admin.studio :as studio]))
+            [galt.learn.adapters.presentation.admin.studio :as studio]
+            [galt.learn.adapters.presentation.quiz :as quiz]))
 
 (defn not-found
   []
@@ -20,8 +22,22 @@
     (str "Lesson " (format "%02d" lesson-ordinal))
     "Lesson"))
 
+(defn status-badge
+  [lesson-status]
+  (let [[dot-class text-class label]
+        (case lesson-status
+          :completed ["bg-status-success" "text-status-success" "Completed"]
+          :in-progress ["bg-primary" "text-primary-fixed" "In Progress"]
+          ["bg-secondary" "text-primary-fixed" "Not Started"])]
+    [:span {:id "lesson-status-badge"
+            :class ["inline-flex" "items-center" "gap-1.5" "px-2.5" "py-1" "rounded"
+                    "bg-surface-container-high" text-class "font-label" "text-label-sm"
+                    "tracking-wider" "uppercase"]}
+     [:span {:class ["w-1.5" "h-1.5" "rounded-full" dot-class]}]
+     label]))
+
 (defn- status-ribbon
-  [{:keys [topics module-title module-ordinal] :as lesson}]
+  [{:keys [topics module-title module-ordinal lesson-status] :as lesson}]
   [:section {:class ["w-full" "flex" "flex-col" "gap-4" "pb-6"]}
    [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4"]}
     [:div {:class ["flex" "items-center" "gap-2" "font-label" "text-label-md" "text-on-surface-variant"]}
@@ -37,20 +53,20 @@
      [:span {:class ["text-border-gold"]} "/"]
      [:span {:class ["text-primary-fixed" "font-semibold"]} (lesson-label lesson)]]
     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2" "sm:gap-3"]}
-     [:span {:class ["inline-flex" "items-center" "gap-1.5" "px-2.5" "py-1" "rounded" "bg-surface-container-high" "text-primary-fixed" "font-label" "text-label-sm" "tracking-wider" "uppercase"]}
-      [:span {:class ["w-1.5" "h-1.5" "rounded-full" "bg-secondary" "animate-pulse"]}]
-      "Not Started"]
+     (status-badge lesson-status)
      (map studio/topic-pill topics)]]])
 
-(defn- progress-dock
-  []
-  [:div {:class ["p-3" "sm:p-4" "rounded-xl" "bg-surface-container-lowest" "shadow-md" "flex" "flex-col" "lg:flex-row" "lg:items-center" "justify-between" "gap-4"]}
-   [:div {:class ["flex-1" "flex" "flex-col" "gap-2"]}
-    [:div {:class ["flex" "items-center" "justify-between" "text-on-surface-variant" "font-label" "text-label-sm"]}
-     [:span {:class ["text-primary-fixed" "font-semibold"]} "0% COMPLETED"]]
-    [:div {:class ["w-full" "h-1.5" "rounded-full" "bg-surface-container-high" "overflow-hidden"]}
-     [:div {:class ["h-full" "bg-primary" "rounded-full" "transition-all" "duration-500" "shadow-sm"]
-            :style "width: 0%;"}]]]])
+(defn progress-dock
+  [site-wide-pct]
+  (let [pct (max 0 (min 100 (or site-wide-pct 0)))]
+    [:div {:id "lesson-progress-dock"
+           :class ["p-3" "sm:p-4" "rounded-xl" "bg-surface-container-lowest" "shadow-md" "flex" "flex-col" "lg:flex-row" "lg:items-center" "justify-between" "gap-4"]}
+     [:div {:class ["flex-1" "flex" "flex-col" "gap-2"]}
+      [:div {:class ["flex" "items-center" "justify-between" "text-on-surface-variant" "font-label" "text-label-sm"]}
+       [:span {:class ["text-primary-fixed" "font-semibold"]} (str pct "% COMPLETED")]]
+      [:div {:class ["w-full" "h-1.5" "rounded-full" "bg-surface-container-high" "overflow-hidden"]}
+       [:div {:class ["h-full" "bg-primary" "rounded-full" "transition-all" "duration-500" "shadow-sm"]
+              :style (str "width: " pct "%;")}]]]]))
 
 (defn- hero
   [{:keys [title summary topics module-title module-ordinal]}]
@@ -75,14 +91,6 @@
     (layout/icon ["text-body-sm" "text-primary-fixed"] "schedule")
     [:span (str "Estimated Read: " read-minutes " min")]]])
 
-(defn- artwork
-  [{:keys [thumbnail-url]}]
-  (when thumbnail-url
-    [:figure {:class ["w-full" "flex" "flex-col" "gap-2" "rounded-lg" "border" "border-border-subtle" "overflow-hidden" "bg-surface-container-lowest" "shadow-xl"]}
-     [:div {:class ["relative" "w-full" "h-[320px]" "sm:h-[440px]" "overflow-hidden" "bg-surface-container-high"]}
-      [:img {:alt "" :class ["w-full" "h-full" "object-cover"] :src thumbnail-url}]
-      [:div {:class ["absolute" "inset-0" "bg-gradient-to-t" "from-surface-container-lowest" "via-transparent" "to-transparent" "opacity-90"]}]]]))
-
 (defn- reading-column
   [{:keys [content]}]
   [:main {:class ["w-full" "flex" "flex-col" "gap-8"]}
@@ -106,15 +114,27 @@
       (layout/icon ["text-body-sm"] "arrow_forward")])])
 
 (defn present
-  [{:keys [title video-url] :as lesson}]
-  {:page-title title
-   :content (into [:div]
-                  (keep identity
-                        [(status-ribbon lesson)
-                         (progress-dock)
-                         (hero lesson)
-                         (metadata-strip lesson)
-                         (artwork lesson)
-                         (some-> video-url preview/video-block)
-                         (reading-column lesson)
-                         (completion-ribbon lesson)]))})
+  [{:keys [title slug signed-in? quiz-state site-wide-pct reading-done?] :as lesson}]
+  (let [enabled (quiz/enabled-quiz lesson)
+        wrapper-attrs (if signed-in?
+                        {:data-signals (charred/write-json-str {:readingDone (boolean reading-done?)})
+                         :data-on-interval__duration.15s
+                         (str "!$readingDone && document.visibilityState === 'visible' && @post('/learn/" slug "/progress/heartbeat')")}
+                        {})]
+    {:page-title title
+     :content (into [:div wrapper-attrs]
+                    (keep identity
+                          [(status-ribbon lesson)
+                           (progress-dock site-wide-pct)
+                           (hero lesson)
+                           (metadata-strip lesson)
+                           (preview/media-block lesson)
+                           (reading-column lesson)
+                           (when enabled
+                             (quiz/card {:slug slug
+                                         :signed-in? signed-in?
+                                         :quiz enabled
+                                         :quiz-state quiz-state}))
+                           (when (and enabled (not signed-in?))
+                             (quiz/login-dialog slug))
+                           (completion-ribbon lesson)]))}))

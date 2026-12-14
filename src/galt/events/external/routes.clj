@@ -5,14 +5,12 @@
 
 (defn router
   [deps]
-  (let [with-deps-layout (partial (:with-layout deps) deps)
-        with-deps-new-layout (partial (:with-new-layout deps) deps)]
+  (let [with-deps-new-layout (partial (:with-new-layout deps) deps)]
     (rr/router
       [["/events" {:id :events
                    :name :events
                    :post {:handler (with-deps-new-layout events/create)
-                          :min-role :user}
-                   :get (with-deps-layout events/list-events)}]
+                          :min-role :user}}]
        ["/events/new" {:id :events
                        :conflicting true
                        :name :events/new

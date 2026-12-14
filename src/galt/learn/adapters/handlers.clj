@@ -8,7 +8,9 @@
             [galt.learn.adapters.presentation.admin.studio :as admin-studio]
             [galt.learn.adapters.presentation.learn :as learn]
             [galt.learn.adapters.presentation.lesson :as lesson]
+            [galt.learn.adapters.presentation.quiz :as quiz-view]
             [galt.learn.domain.curriculum-repository :as cr]
+            [galt.learn.domain.learning-progress-repository :as progress-repo]
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.module-repository :as mr]
             [galt.learn.domain.topic-repository :as topic-repo]
@@ -16,6 +18,7 @@
             [galt.learn.domain.use-cases.catalog :as catalog]
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.dismiss-topic-suggestion :as dismiss-suggestion]
+            [galt.learn.domain.use-cases.learning-progress :as lp]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
             [galt.learn.domain.use-cases.list-topic-suggestions :as list-suggestions]
             [galt.learn.domain.use-cases.publish :as publish]
@@ -37,27 +40,173 @@
                        (decorate (mr/list-modules module-repo {:published-before now}))
                        (decorate (cr/list-curricula curriculum-repo {:published-before now})))))
 
+(defn- decorate-catalog-lessons
+  [{:keys [learning-progress-repo]} user-id lessons]
+  (let [progress-by-id (lp/catalog-lesson-progress {:progress-repo learning-progress-repo}
+                                                   user-id
+                                                   lessons)]
+    (map (fn [lesson]
+           (let [{:keys [status has-quiz? read-minutes]} (get progress-by-id (:id lesson))]
+             (assoc lesson
+                    :read-minutes (or read-minutes (lp/read-minutes (:content lesson)))
+                    :has-video? (boolean (or (:video-url lesson) (:video-key lesson)))
+                    :has-quiz? (boolean has-quiz?)
+                    :progress-status (or status :not-started)
+                    :locked? (and (nil? user-id) (not (:is-free lesson))))))
+         lessons)))
+
 (defn show-learn
   [{:keys [render layout] :as deps} req]
-  {:status http-status/ok
-   :body (-> (published-content deps)
-             (catalog/catalog {:view (get-in req [:query-params "view"])
-                               :topic (get-in req [:query-params "topic"])})
-             learn/present
-             layout
-             render)})
+  (let [user-id (get-in req [:session :user-id])
+        content (update (published-content deps)
+                        :lessons
+                        #(decorate-catalog-lessons deps user-id %))]
+    {:status http-status/ok
+     :body (-> content
+               (catalog/catalog {:view (get-in req [:query-params "view"])
+                                 :topic (get-in req [:query-params "topic"])})
+               (assoc :logged-in? (some? user-id))
+               learn/present
+               layout
+               render)}))
+
+(defn- published-lessons
+  [{:keys [lesson-repo]}]
+  (repo/list-lessons lesson-repo {:published-before (java.time.LocalDateTime/now)}))
+
+(defn- patch-progress!
+  [send! {:keys [status site-wide-pct reading-done? newly-completed? reward-obj]}]
+  (send! :html (lesson/status-badge status))
+  (send! :html (lesson/progress-dock site-wide-pct))
+  (when reading-done?
+    (send! :signals {:readingDone true}))
+  (when newly-completed?
+    (send! :notification (if (pos? (or reward-obj 0))
+                           (str "Lesson completed! +" reward-obj " OBJ")
+                           "Lesson completed!"))))
 
 (defn show-lesson
-  [{:keys [render layout lesson-repo] :as deps} req]
-  (let [lesson (repo/find-lesson-by-slug lesson-repo (get-in req [:path-params :lesson-slug]))]
-    (if (and lesson (= :published (publish/state lesson (java.time.LocalDateTime/now))))
-      {:status http-status/ok
-       :body (let [page (-> (form-lesson deps lesson)
-                            (merge (catalog/lesson-context lesson (:modules (published-content deps))))
-                            (assoc :read-minutes (preview/read-minutes (:content lesson))))]
-               (-> page lesson/present layout render))}
+  [{:keys [render layout lesson-repo learning-progress-repo] :as deps} req]
+  (let [lesson (repo/find-lesson-by-slug lesson-repo (get-in req [:path-params :lesson-slug]))
+        user-id (get-in req [:session :user-id])]
+    (cond
+      (not (and lesson (= :published (publish/state lesson (java.time.LocalDateTime/now)))))
       {:status http-status/not-found
-       :body (-> (lesson/not-found) layout render)})))
+       :body (-> (lesson/not-found) layout render)}
+
+      (and (nil? user-id) (not (:is-free lesson)))
+      {:status http-status/see-other
+       :headers {"Location" (str "/login?return_to="
+                                 (java.net.URLEncoder/encode (str "/learn/" (:slug lesson)) "UTF-8"))}}
+
+      :else
+      {:status http-status/ok
+       :body (let [content (published-content deps)
+                   enabled-quiz (lp/enabled-quiz lesson)
+                   latest-take (when (and user-id learning-progress-repo enabled-quiz)
+                                 (progress-repo/find-latest-quiz-take learning-progress-repo user-id (:id lesson)))
+                   quiz-state (when enabled-quiz
+                                (lp/quiz-view-state enabled-quiz latest-take))
+                   summary (lp/progress-summary {:progress-repo learning-progress-repo}
+                                                {:user-id user-id
+                                                 :lesson lesson
+                                                 :published-lessons (:lessons content)
+                                                 :latest-take latest-take})
+                   page (-> (form-lesson deps lesson)
+                            (merge (catalog/lesson-context lesson (:modules content)))
+                            (assoc :read-minutes (lp/read-minutes (:content lesson))
+                                   :signed-in? (some? user-id)
+                                   :quiz-state quiz-state
+                                   :lesson-status (:status summary)
+                                   :site-wide-pct (:site-wide-pct summary)
+                                   :reading-done? (:reading-done? summary)))]
+               (-> page lesson/present layout render))})))
+
+(defn- published-lesson-by-slug
+  [lesson-repo slug]
+  (let [lesson (repo/find-lesson-by-slug lesson-repo slug)]
+    (when (and lesson (= :published (publish/state lesson (java.time.LocalDateTime/now))))
+      lesson)))
+
+(defn- patch-quiz-state!
+  [send! slug quiz state]
+  (send! :html (quiz-view/card {:slug slug :signed-in? true :quiz quiz :quiz-state state}))
+  (send! :signals (cond-> {:quizAnswer ""}
+                    (:question state) (assoc :quizQuestionId (str (:id (:question state)))))))
+
+(defn check-quiz-answer
+  [{:keys [lesson-repo learning-progress-repo] :as deps} req]
+  (let [slug (get-in req [:path-params :lesson-slug])
+        user-id (get-in req [:session :user-id])
+        {:keys [quizQuestionId quizAnswer]} (web/get-signals req)
+        lesson (published-lesson-by-slug lesson-repo slug)]
+    (if-not lesson
+      {:status http-status/not-found :body "Not found"}
+      (let [[status state _] (lp/check-quiz-answer!
+                              {:progress-repo learning-progress-repo}
+                              {:user-id user-id
+                               :lesson lesson
+                               :question-id (some-> quizQuestionId parse-uuid)
+                               :answer-id (some-> quizAnswer parse-uuid)})
+            summary (when (= :ok status)
+                      (lp/maybe-complete-lesson!
+                       {:progress-repo learning-progress-repo}
+                       {:user-id user-id
+                        :lesson lesson
+                        :published-lessons (published-lessons deps)
+                        :latest-take {:id (:take-id state)}}))]
+        (with-sse req
+          (fn [send!]
+            (when (= :ok status)
+              (patch-quiz-state! send! slug (lp/enabled-quiz lesson) state)
+              (patch-progress! send! summary))))))))
+
+(defn reading-heartbeat
+  [{:keys [lesson-repo learning-progress-repo] :as deps} req]
+  (let [slug (get-in req [:path-params :lesson-slug])
+        user-id (get-in req [:session :user-id])
+        lesson (published-lesson-by-slug lesson-repo slug)]
+    (if-not lesson
+      {:status http-status/not-found :body "Not found"}
+      (let [[status summary _] (lp/record-heartbeat!
+                                {:progress-repo learning-progress-repo}
+                                {:user-id user-id
+                                 :lesson lesson
+                                 :published-lessons (published-lessons deps)})]
+        (with-sse req
+          (fn [send!]
+            (when (= :ok status)
+              (patch-progress! send! summary))))))))
+
+(defn next-quiz-question
+  [{:keys [lesson-repo learning-progress-repo]} req]
+  (let [slug (get-in req [:path-params :lesson-slug])
+        user-id (get-in req [:session :user-id])
+        lesson (published-lesson-by-slug lesson-repo slug)]
+    (if-not lesson
+      {:status http-status/not-found :body "Not found"}
+      (let [[status state _] (lp/next-quiz-question
+                              {:progress-repo learning-progress-repo}
+                              {:user-id user-id :lesson lesson})]
+        (with-sse req
+          (fn [send!]
+            (when (= :ok status)
+              (patch-quiz-state! send! slug (lp/enabled-quiz lesson) state))))))))
+
+(defn retake-quiz
+  [{:keys [lesson-repo learning-progress-repo]} req]
+  (let [slug (get-in req [:path-params :lesson-slug])
+        user-id (get-in req [:session :user-id])
+        lesson (published-lesson-by-slug lesson-repo slug)]
+    (if-not lesson
+      {:status http-status/not-found :body "Not found"}
+      (let [[status state _] (lp/retake-quiz!
+                              {:progress-repo learning-progress-repo}
+                              {:user-id user-id :lesson lesson})]
+        (with-sse req
+          (fn [send!]
+            (when (= :ok status)
+              (patch-quiz-state! send! slug (lp/enabled-quiz lesson) state))))))))
 
 (def ^:private lessons-per-page 5)
 
@@ -79,7 +228,7 @@
     (map #(assoc % :state (publish/state % now)) lessons)))
 
 (defn show-admin-studio
-  [{:keys [render layout lesson-repo module-repo curriculum-repo topic-suggestion-repo]} req]
+  [{:keys [render layout asset-url lesson-repo module-repo curriculum-repo topic-suggestion-repo]} req]
   (let [lesson-count (or (repo/count-lessons lesson-repo) 0)
         pages (max 1 (long (Math/ceil (/ lesson-count lessons-per-page))))
         page (valid-page (get-in req [:params :page]) pages)
@@ -90,16 +239,18 @@
         curricula-pages (max 1 (long (Math/ceil (/ curriculum-count lessons-per-page))))
         curricula-page (valid-page (get-in req [:params :curricula-page]) curricula-pages)
         topic-suggestions (second (list-suggestions/list-topic-suggestions-use-case
-                                   {:topic-suggestion-repo topic-suggestion-repo}))]
+                                   {:topic-suggestion-repo topic-suggestion-repo}))
+        with-thumb (fn [items]
+                     (map #(assoc % :thumbnail-url (some-> % :thumbnail-key asset-url)) items))]
     {:status http-status/ok
      :body (-> (admin-studio/present
                  {:lessons (map #(assoc % :found-in (get found-in (:id %))) (with-state lessons))
                   :page page :pages pages :lesson-count lesson-count
-                  :modules (with-state (mr/list-modules module-repo {}))
+                  :modules (with-thumb (with-state (mr/list-modules module-repo {})))
                   :module-count (or (mr/count-modules module-repo) 0)
-                  :curricula (with-state (cr/list-curricula curriculum-repo
-                                                            {:limit lessons-per-page
-                                                             :offset (* (dec curricula-page) lessons-per-page)}))
+                  :curricula (with-thumb (with-state (cr/list-curricula curriculum-repo
+                                                                        {:limit lessons-per-page
+                                                                         :offset (* (dec curricula-page) lessons-per-page)})))
                   :curricula-page curricula-page :curricula-pages curricula-pages
                   :curriculum-count curriculum-count
                   :topic-suggestions topic-suggestions
@@ -108,7 +259,7 @@
 
 (defn- empty-lesson
   []
-  {:title "" :slug "" :summary "" :topics [] :content "" :reward-obj 0})
+  {:title "" :slug "" :summary "" :topics [] :content "" :reward-obj 0 :is-free false})
 
 (defn- lesson-url
   [lesson]
@@ -147,7 +298,7 @@
   (let [params (merge (:params req) (media-command deps (:params req)))
         [status publish-at errors] (lesson-publish-at deps params nil)]
     (if (= :error status)
-      (assoc (lesson-form-page deps {:lesson (lesson-command/parse-form params)
+      (assoc (lesson-form-page deps {:lesson (form-lesson deps (lesson-command/parse-form params))
                                      :errors errors
                                      :root-url galt-url
                                      :mode :new})
@@ -158,10 +309,11 @@
                                      publish-at)]
         (if (= :ok status)
           {:status http-status/see-other :headers {"Location" (str (lesson-url lesson) "?saved=1")}}
-          (assoc (lesson-form-page deps {:lesson (lesson-command/parse-form params)
+          (assoc (lesson-form-page deps {:lesson (form-lesson deps (lesson-command/parse-form params))
                                          :errors errors
                                          :root-url galt-url
-                                         :mode :new})
+                                         :mode :new
+                                         :publish-at publish-at})
                  :status http-status/unprocessable-entity))))))
 
 (defn edit-lesson
@@ -180,7 +332,7 @@
         params (merge (:params req) (media-command deps (:params req)))
         [status publish-at errors] (lesson-publish-at deps params id)]
     (if (= :error status)
-      (assoc (lesson-form-page deps {:lesson (assoc (lesson-command/parse-form params) :id id)
+      (assoc (lesson-form-page deps {:lesson (form-lesson deps (assoc (lesson-command/parse-form params) :id id))
                                      :errors errors
                                      :root-url galt-url
                                      :mode :edit})
@@ -188,10 +340,11 @@
       (let [[status _ errors] (lesson-command/update-lesson {:lesson-repo lesson-repo} (assoc params :id id) publish-at)]
         (if (= :ok status)
           {:status http-status/see-other :headers {"Location" (str (lesson-url {:id id}) "?saved=1")}}
-          (assoc (lesson-form-page deps {:lesson (assoc (lesson-command/parse-form params) :id id)
+          (assoc (lesson-form-page deps {:lesson (form-lesson deps (assoc (lesson-command/parse-form params) :id id))
                                          :errors errors
                                          :root-url galt-url
-                                         :mode :edit})
+                                         :mode :edit
+                                         :publish-at publish-at})
                  :status http-status/unprocessable-entity))))))
 
 (defn- slug-status
@@ -350,15 +503,18 @@
 (defn- create-content
   [kind deps req]
   (let [{:keys [create path]} (content-kinds kind)
-        params (:params req)
+        params (merge (:params req) (media-command deps (:params req)))
         [timing publish-at publish-errors] (publish-at-for nil params)
         [status item errors] (if (= :ok timing)
-                               (create deps (merge params (media-command deps params)) publish-at)
+                               (create deps params publish-at)
                                [:error nil publish-errors])]
     (if (= :ok status)
       {:status http-status/see-other
        :headers {"Location" (str path "/" (:id item) "/edit?saved=1")}}
-      (assoc (content-page deps (form-model kind deps (merge (content-command/parse-form params) (select-keys params [:lesson-ids :module-ids])) errors {:mode :new}))
+      (assoc (content-page deps (form-model kind deps (cond-> (merge (content-command/parse-form params)
+                                                                     (select-keys params [:lesson-ids :module-ids]))
+                                                        (= :ok timing) (assoc :publish-at publish-at))
+                                            errors {:mode :new}))
              :status http-status/unprocessable-entity))))
 
 (defn- update-content
@@ -366,7 +522,7 @@
   (let [{:keys [noun update path]} (content-kinds kind)
         id (parse-uuid (get-in req [:path-params :id]))
         existing (find-content kind deps id)
-        params (:params req)]
+        params (merge (:params req) (media-command deps (:params req)))]
     (cond
       (nil? existing)
       {:status http-status/not-found :body (str noun " not found")}
@@ -374,11 +530,15 @@
       :else
       (let [[timing publish-at publish-errors] (publish-at-for (:publish-at existing) params)
             [status _item errors] (if (= :ok timing)
-                                   (update deps id (merge params (media-command deps params)) publish-at)
+                                   (update deps id params publish-at)
                                    [:error nil publish-errors])]
         (if (= :ok status)
           {:status http-status/see-other :headers {"Location" (str path "/" id "/edit?saved=1")}}
-          (assoc (content-page deps (form-model kind deps (assoc (merge (content-command/parse-form params) (select-keys params [:lesson-ids :module-ids])) :id id) errors {:mode :edit}))
+          (assoc (content-page deps (form-model kind deps (cond-> (assoc (merge (content-command/parse-form params)
+                                                                                (select-keys params [:lesson-ids :module-ids]))
+                                                                         :id id)
+                                                            (= :ok timing) (assoc :publish-at publish-at))
+                                                errors {:mode :edit}))
                  :status http-status/unprocessable-entity))))))
 
 (defn- publish-content

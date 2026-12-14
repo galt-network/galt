@@ -19,8 +19,12 @@ An ordered collection of **Lessons** grouped under one theme. A **Lesson** can b
 _Avoid_: Unit, chapter, section
 
 **Lesson**:
-A single piece of Learn content: a title, a written body and optional media. It can carry a reward in **OBJ** and is the only kind of content with a **Slug**.
+A single piece of Learn content: a title, a written body and optional media. It can carry a reward in **OBJ** and an optional **Quiz**, and is the only kind of content with a **Slug**.
 _Avoid_: Article, treatise, lecture, post
+
+**Quiz**:
+An optional, single-per-**Lesson** set of 1–5 multiple-choice questions, each with 2–5 answers of which exactly one is correct. A Quiz can be disabled without losing its questions and answers, and re-enabled later.
+_Avoid_: Exam, test, assessment
 
 **Topic**:
 A subject label shared across **Lessons**, **Modules** and **Curricula**. The same **Topic** can appear on any number of items. A **Topic** is written in lower case, and labels that differ only in letter case are the same **Topic**.
@@ -33,6 +37,16 @@ _Avoid_: Path, permalink
 **OBJ**:
 The unit in which a **Lesson**'s reward is counted. A reward is a whole number of **OBJ**, zero or more.
 _Avoid_: Points, credits, tokens
+
+### Learning progress
+
+**Quiz take**:
+One pass by a **User** through a **Lesson**'s **Quiz**, answering each question in order. A **User** may start a new take after finishing one; their best score across takes counts toward **Lesson progress**.
+_Avoid_: Attempt, run, submission
+
+**Lesson progress**:
+A **User**'s completion percentage on a single **Lesson** (0–100%), combining time spent reading the **Lesson** and their best **Quiz take** score. Reaching 100% permanently completes the **Lesson** and awards its **OBJ** reward once.
+_Avoid_: Mastery, score, completion rate
 
 ### Publishing state
 

@@ -116,7 +116,6 @@
                    (count-going [_ _] 0)
                    (list-events [_ _] []))
      :clock (constantly fixed-now)
-     :list-events-use-case (fn [_] [:ok []])
      :link-for-route link-for-route}))
 
 (defn- shell-page
@@ -209,7 +208,7 @@
     (is (str/includes? body "data-on:click__outside"))))
 
 (deftest the-legacy-pages-still-answer
-  (doseq [path ["/posts" "/events"]]
+  (doseq [path ["/posts"]]
     (let [{:keys [status body]} (shell-page path nil)]
       (is (= 200 status) path)
       (is (str/includes? body "aria-label=\"Mobile Navigation\"") path))))

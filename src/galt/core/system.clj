@@ -92,6 +92,7 @@
    [galt.connections.domain.use-cases.show-connection :refer [show-connection-use-case]]
    [galt.connections.external.routes]
    [galt.learn.adapters.db-lesson-repository :refer [new-db-lesson-repository]]
+   [galt.learn.adapters.db-learning-progress-repository :refer [new-db-learning-progress-repository]]
    [galt.learn.adapters.db-learn-content-repository :refer [new-db-curriculum-repository
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
@@ -104,7 +105,6 @@
    [galt.payments.domain.use-cases.update-invoice :refer [update-invoice-use-case]]
    [galt.events.domain.use-cases.add-event :refer [add-event-use-case]]
    [galt.events.domain.use-cases.update-event :refer [update-event-use-case]]
-   [galt.events.domain.use-cases.list-events :refer [list-events-use-case]]
    [galt.payments.external.routes]
    [galt.comments.external.routes]
    [galt.connect.external.routes]
@@ -257,6 +257,12 @@
      :lesson
      #::ds{:start
            (fn [{:keys [::ds/config]}] (new-db-lesson-repository (:db-access config)))
+           :config
+           {:db-access (ds/ref [:storage :db-access])}}
+
+     :learning-progress
+     #::ds{:start
+           (fn [{:keys [::ds/config]}] (new-db-learning-progress-repository (:db-access config)))
            :config
            {:db-access (ds/ref [:storage :db-access])}}
 
@@ -829,14 +835,6 @@
            {:event-repo (ds/ref [:storage :event])
             :location-repo (ds/ref [:storage :location])}}
 
-     :list-events-use-case
-     #::ds{:start
-           (fn [{{:keys [event-repo]} ::ds/config}]
-             (partial list-events-use-case
-                      {:list-events (partial er/list-events event-repo)}))
-           :config
-           {:event-repo (ds/ref [:storage :event])}}
-
      :map-points-use-case
      #::ds{:start
            (fn [{{:keys [map-points-repo]} ::ds/config}]
@@ -886,6 +884,7 @@
                :invitation-repo (config :invitation-repo)
                :post-repo (config :post-repo)
                :lesson-repo (config :lesson-repo)
+               :learning-progress-repo (config :learning-progress-repo)
                :module-repo (config :module-repo)
                :curriculum-repo (config :curriculum-repo)
                :topic-repo (config :topic-repo)
@@ -921,6 +920,7 @@
             :invitation-repo (ds/ref [:storage :invitation])
             :post-repo (ds/ref [:storage :post])
             :lesson-repo (ds/ref [:storage :lesson])
+            :learning-progress-repo (ds/ref [:storage :learning-progress])
             :module-repo (ds/ref [:storage :module])
             :curriculum-repo (ds/ref [:storage :curriculum])
             :topic-repo (ds/ref [:storage :topic])

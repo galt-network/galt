@@ -158,7 +158,8 @@
    (row-cell (topics-row (:topics lesson)))
    (row-cell [:span {:class ["text-on-surface-variant"]}
               (if (seq (:found-in lesson)) (str/join ", " (:found-in lesson)) "—")])
-   (row-cell [:span {:class ["text-on-surface-variant"]} (if (:video-url lesson) "Video" "Text only")])
+   (row-cell [:span {:class ["text-on-surface-variant"]}
+              (if (or (:video-url lesson) (:video-key lesson)) "Video" "Text only")])
    (row-cell [:span {:class ["font-label" "text-label-md" "text-text-primary"]}
               (str (:reward-obj lesson) " OBJ")])
    (row-cell [:div {:class ["flex" "justify-center"]}
@@ -194,21 +195,26 @@
 
 (defn- card
   [kind item]
-  (let [{:keys [title summary topics state publish-at]} item]
-  [:article {:class ["bg-surface-container-low" "rounded-lg" "p-5" "flex" "flex-col" "gap-4"
-                     "border" "border-border-subtle" "shadow-xl"]}
-   [:div {:class ["flex" "items-start" "justify-between" "gap-2"]}
-    [:a {:class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"
-                 "hover:text-primary-fixed" "transition-colors" "leading-snug"]
-         :href (str "/learn/admin/" kind "/" (:id item) "/edit")}
-     title]
-    (state-badge state)]
-   [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "line-clamp-2"]} summary]
-   (topics-row topics)
-   [:div {:class ["flex" "items-center" "gap-2" "p-3" "bg-surface-container" "rounded-lg"
-                  "font-label" "text-label-sm" "uppercase" "text-on-surface-variant"]}
-    [:span {:class ["w-2" "h-2" "rounded-full" (if (= :scheduled state) "bg-secondary" "bg-primary")]}
-    (publish-when publish-at)]]
+  (let [{:keys [title summary topics state publish-at thumbnail-url]} item]
+    [:article {:class ["bg-surface-container-low" "rounded-lg" "p-5" "flex" "flex-col" "gap-4"
+                       "border" "border-border-subtle" "shadow-xl"]}
+     (when (not-empty thumbnail-url)
+       [:div {:class ["h-32" "w-full" "rounded-lg" "overflow-hidden" "relative"
+                      "bg-surface-container-highest"]}
+        [:img {:src thumbnail-url :alt "" :class ["w-full" "h-full" "object-cover"]}]
+        [:div {:class ["absolute" "inset-0" "bg-gradient-to-t" "from-black/50" "to-transparent"]}]])
+     [:div {:class ["flex" "items-start" "justify-between" "gap-2"]}
+      [:a {:class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"
+                   "hover:text-primary-fixed" "transition-colors" "leading-snug"]
+           :href (str "/learn/admin/" kind "/" (:id item) "/edit")}
+       title]
+      (state-badge state)]
+     [:p {:class ["font-body" "text-body-sm" "text-on-surface-variant" "line-clamp-2"]} summary]
+     (topics-row topics)
+     [:div {:class ["flex" "items-center" "gap-2" "p-3" "bg-surface-container" "rounded-lg"
+                    "font-label" "text-label-sm" "uppercase" "text-on-surface-variant"]}
+      [:span {:class ["w-2" "h-2" "rounded-full" (if (= :scheduled state) "bg-secondary" "bg-primary")]}]
+      (publish-when publish-at)]
    (case kind
      "module" (when (seq (:lessons item))
                 [:ol {:class ["flex" "flex-col" "gap-2"]}
@@ -274,7 +280,7 @@
      (section-header (second sections))
      (if (empty? modules)
        (empty-panel (:empty (second sections)))
-       [:<>
+       [:div {:class ["flex" "flex-col" "gap-4"]}
         (card-grid "module" shown)
         (when (seq more)
           [:details {:class ["flex" "flex-col" "gap-4"]}
@@ -289,7 +295,7 @@
    (section-header (nth sections 2))
    (if (empty? curricula)
      (empty-panel (:empty (nth sections 2)))
-     [:<>
+     [:div {:class ["flex" "flex-col" "gap-4"]}
       (card-grid "curriculum" curricula)
       (when (> curricula-pages 1)
         (pagination {:page curricula-page :pages curricula-pages :param "curricula-page"}))])])

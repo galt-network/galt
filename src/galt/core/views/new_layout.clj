@@ -8,7 +8,6 @@
 (def ^:private base-nav-items
   [{:title "Connect" :href "/connect" :icon "hub" :tab-icon "hub"}
    {:title "Learn" :href "/learn" :icon "school" :tab-icon "auto_stories"}
-   {:title "Events" :href "/events" :icon "calendar_month" :tab-icon "calendar_month"}
    {:title "About" :href "/about" :icon "explore" :tab-icon "explore"}])
 
 (defn- nav-items

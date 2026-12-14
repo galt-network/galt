@@ -56,8 +56,7 @@
 
 (defn- deps
   [repo]
-  {:with-layout (fn [d handler] (fn [req] (handler d req)))
-   :with-new-layout (fn [d handler] (fn [req] (handler d req)))
+  {:with-new-layout (fn [d handler] (fn [req] (handler d req)))
    :render web-helpers/render-html
    :layout (fn [x] (if (map? x) (:content x) x))
    :event-repo repo
@@ -157,3 +156,6 @@
                         user-id)]
       (is (= 303 (:status resp)))
       (is (= "Updated Meetup" (:name @updated))))))
+
+(deftest get-events-is-not-handled
+  (is (nil? (request (event-repo {}) :get "/events" {} nil))))

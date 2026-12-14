@@ -2,6 +2,7 @@
   (:require
     [charred.api :as charred]
     [galt.core.views.new-layout :refer [icon]]
+    [galt.learn.domain.entities.lesson :as lesson-entity]
     [galt.learn.domain.topics :as topics]
     [java-time.api :as jt]))
 
@@ -157,7 +158,7 @@
 (def ^:private thumbnail-upload-form-id "thumbnail-upload-form")
 
 (def ^:private thumbnail-upload-action
-  (str "$thumbnailFile && @post('/files?module=thumbnail&as=thumbnailUrl', "
+  (str "el.files && el.files.length && @post('/files?module=thumbnail&as=thumbnailUrl', "
        "{contentType: 'form', selector: '#" thumbnail-upload-form-id "'})"))
 
 (defn thumbnail-upload-form
@@ -169,9 +170,9 @@
 (def ^:private video-upload-form-id "video-upload-form")
 
 (def ^:private video-upload-action
-  (str "$videoFile && @post('/files?module=video&as=videoUrl', "
-       "{contentType: 'form', selector: '#" video-upload-form-id "'}); "
-       "$videoFile && ($videoMode = 'upload')"))
+  (str "el.files && el.files.length && (@post('/files?module=video&as=videoUrl', "
+       "{contentType: 'form', selector: '#" video-upload-form-id "'}), "
+       "($videoMode = 'upload'))"))
 
 (defn- video-upload-form
   []
@@ -198,8 +199,8 @@
      [:span "Replace"]
      [:input {:data-indicator:thumbnail-uploading ""
               :type "file" :name "uploaded-file" :form thumbnail-upload-form-id
+              :accept "image/*"
               :data-on:change thumbnail-upload-action
-              :data-bind "thumbnailFile"
               :class ["sr-only"]}]]
     [:button {:type "button" :class (into button-secondary ["!px-3"])
               :data-on:click "$thumbnailUrl = ''"
@@ -236,10 +237,10 @@
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
      [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
      [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
-     [:input {:type "file" :name "uploaded-file" :form video-upload-form-id
-              :data-indicator:video-uploading ""
+     [:input {:data-indicator:video-uploading ""
+              :type "file" :name "uploaded-file" :form video-upload-form-id
+              :accept "video/mp4,video/webm,video/*"
               :data-on:change video-upload-action
-              :data-bind "videoFile"
               :class ["sr-only"]}]]]
    [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
            :data-show "$videoUploading"} "Uploading…"]
@@ -250,9 +251,262 @@
             :data-show "$videoUrl !== ''"}]
    [:div {:class ["flex" "items-center" "gap-2"] :data-show "$videoUrl !== ''"}
     [:button {:type "button" :class (into button-secondary ["!px-3"])
-              :data-on:click "$videoUrl = ''; $videoFile = ''"}
+              :data-on:click "$videoUrl = ''"}
      (icon ["text-[16px]"] "delete") "Remove video"]]
    [:input {:type "hidden" :name "video-source" :data-bind "videoUrl"}]])
+
+(def ^:private answer-letters ["A" "B" "C" "D" "E"])
+
+(def ^:private blank-question-js
+  "{id: null, prompt: '', answers: [{id: null, body: ''}, {id: null, body: ''}], correctIndex: 0}")
+
+(def ^:private enable-quiz-js
+  (str "$quizEnabled = true; "
+       "if ($quizQuestions.length === 0) { $quizQuestions = [" blank-question-js "]; $quizExpanded = 0 } "
+       "else if ($quizExpanded < 0) { $quizExpanded = 0 }"))
+
+(def ^:private toggle-quiz-js
+  (str "if (evt.target.checked) { " enable-quiz-js " } else { $quizEnabled = false }"))
+
+(def ^:private add-question-js
+  (str "if ($quizQuestions.length < " lesson-entity/max-quiz-questions ") { "
+       "$quizQuestions = [...$quizQuestions, " blank-question-js "]; "
+       "$quizExpanded = $quizQuestions.length - 1 }"))
+
+(defn- delete-question-js
+  [q]
+  (str "if ($quizQuestions.length > " lesson-entity/min-quiz-questions ") { "
+       "$quizQuestions = $quizQuestions.filter((_, i) => i !== " q "); "
+       "if ($quizExpanded === " q ") { $quizExpanded = Math.min(" q ", $quizQuestions.length - 1) } "
+       "else if ($quizExpanded > " q ") { $quizExpanded-- } }"))
+
+(defn- remove-answer-js
+  [q a]
+  (str "const q = ($quizQuestions).at(" q "); "
+       "if (q && q.answers.length > " lesson-entity/min-quiz-answers ") { "
+       "const nextAnswers = q.answers.filter((_, j) => j !== " a "); "
+       "let ci = q.correctIndex; "
+       "if (ci >= nextAnswers.length) { ci = nextAnswers.length - 1 } "
+       "else if (ci > " a ") { ci-- } "
+       "$quizQuestions = $quizQuestions.map((x, i) => i === " q " ? {...x, answers: nextAnswers, correctIndex: ci} : x) }"))
+
+(defn- add-answer-js
+  [q]
+  (str "const q = ($quizQuestions).at(" q "); "
+       "if (q && q.answers.length < " lesson-entity/max-quiz-answers ") { "
+       "$quizQuestions = $quizQuestions.map((x, i) => i === " q " ? {...x, answers: [...x.answers, {id: null, body: ''}]} : x) }"))
+
+(defn- quiz-signals
+  [quiz]
+  (let [enabled? (boolean (and quiz (not (:disabled quiz))))
+        questions (mapv (fn [{:keys [id prompt answers]}]
+                          {:id (some-> id str)
+                           :prompt (or prompt "")
+                           :correctIndex (or (first (keep-indexed #(when (:correct? %2) %1) answers)) 0)
+                           :answers (mapv (fn [{:keys [id body]}]
+                                            {:id (some-> id str) :body (or body "")})
+                                          answers)})
+                        (:questions quiz))]
+    {:quizEnabled enabled?
+     :quizQuestions questions
+     :quizExpanded (if (and enabled? (seq questions)) 0 -1)}))
+
+(def ^:private quiz-input-classes
+  ["w-full" "px-3.5" "py-2.5" "font-body" "text-body-sm" "font-medium"
+   "bg-surface-container-lowest" "border" "border-border-subtle" "text-text-primary"
+   "rounded" "focus:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"
+   "focus:border-primary"])
+
+(def ^:private answer-input-classes
+  ["flex-1" "min-w-0" "px-3" "py-2" "font-body" "text-body-sm"
+   "bg-surface-container-lowest" "border" "border-border-subtle" "text-text-primary"
+   "rounded" "focus:outline-none" "focus-visible:ring-2" "focus-visible:ring-primary"
+   "focus:border-primary"])
+
+(def ^:private radio-label-classes
+  ["inline-flex" "items-center" "gap-1.5" "px-2.5" "py-2" "shrink-0"
+   "bg-surface-container" "border" "border-border" "text-text-muted" "rounded"
+   "cursor-pointer" "transition-colors" "hover:text-text-primary"
+   "data-[active=true]:bg-primary-container" "data-[active=true]:border-primary"
+   "data-[active=true]:text-on-primary-container"])
+
+(def ^:private quiz-pill-base-classes
+  ["px-2" "py-0.5" "font-label" "text-label-xs" "border" "rounded"])
+
+(def ^:private quiz-action-button-classes
+  ["flex" "items-center" "gap-1" "px-3" "py-1.5" "font-label" "text-label-xs"
+   "uppercase" "tracking-wider" "bg-surface-container-high" "border" "border-border-gold"
+   "text-primary" "rounded-lg" "transition-all" "hover:bg-surface-container-highest"
+   "disabled:opacity-40" "disabled:cursor-not-allowed" "disabled:text-text-muted"])
+
+(defn- answer-row-slot
+  [q a]
+  (let [letter (nth answer-letters a)
+        q-ref (str "($quizQuestions).at(" q ")")
+        a-ref (str "(" q-ref "?.answers?.at(" a "))")]
+    [:div {:id (str "quiz-q-" q "-a-" a)
+           :data-show (str "(" q-ref "?.answers?.length || 0) > " a)
+           :class ["flex" "items-center" "gap-2"]}
+     [:label {:class radio-label-classes
+              :data-attr:data-active (str "(" q-ref "?.correctIndex === " a ") ? 'true' : 'false'")}
+      [:input {:type "radio"
+               :name (str "quiz-correct-" q)
+               :value (str a)
+               :data-effect (str "el.checked = (" q-ref "?.correctIndex === " a ")")
+               :data-on:change (str "$quizQuestions = $quizQuestions.map((x, i) => i === " q " ? {...x, correctIndex: " a "} : x)")
+               :class ["w-3.5" "h-3.5" "accent-primary" "cursor-pointer"]}]
+      [:span {:class ["font-label" "text-label-xs" "font-bold"]} letter]]
+     [:input {:type "text"
+              :maxlength lesson-entity/max-quiz-answer-length
+              :placeholder (str "Answer choice " letter "...")
+              :data-effect (str "const v = " a-ref "?.body || ''; if (el.value !== v) el.value = v")
+              :data-on:input (str "$quizQuestions = $quizQuestions.map((x, i) => i === " q " ? {...x, answers: x.answers.map((y, j) => j === " a " ? {...y, body: evt.target.value} : y)} : x)")
+              :class answer-input-classes}]
+     [:button {:type "button"
+               :title "Remove answer"
+               :aria-label "Remove answer"
+               :data-attr:disabled (str "(" q-ref "?.answers?.length || 0) <= " lesson-entity/min-quiz-answers)
+               :data-on:click (remove-answer-js q a)
+               :class ["p-2" "bg-surface-container" "border" "border-border" "text-text-muted"
+                       "rounded" "transition-colors" "cursor-pointer" "hover:text-status-error"
+                       "disabled:opacity-40" "disabled:cursor-not-allowed" "disabled:hover:text-text-muted"]}
+      (icon ["text-[15px]" "leading-none"] "close")]]))
+
+(defn- question-card-slot
+  [q]
+  (let [q-ref (str "($quizQuestions).at(" q ")")]
+    [:div {:id (str "quiz-question-" q)
+           :data-show (str "$quizQuestions.length > " q)
+           :data-attr:data-expanded (str "$quizExpanded === " q " ? 'true' : 'false'")
+           :class ["overflow-hidden" "bg-surface-container-lowest" "border" "border-border-subtle"
+                   "rounded-lg" "transition-colors" "data-[expanded=true]:border-primary"]}
+     [:div {:data-on:click (str "$quizExpanded = ($quizExpanded === " q " ? -1 : " q ")")
+            :class ["flex" "items-center" "justify-between" "gap-3" "px-4" "py-3"
+                    "cursor-pointer" "transition-colors" "hover:bg-surface-container/60"]}
+      [:div {:class ["flex" "items-center" "gap-3" "min-w-0"]}
+       [:span {:class (into quiz-pill-base-classes
+                            ["shrink-0" "font-bold" "bg-surface-container" "border-border-gold" "text-primary"])}
+        (str "Q" (inc q))]
+       [:span {:data-text (str "(" q-ref "?.prompt?.trim()) ? " q-ref ".prompt : 'Untitled question...'")
+               :class ["font-body" "text-body-sm" "text-text-primary" "truncate"]}]]
+      [:div {:class ["flex" "items-center" "gap-2.5" "shrink-0"]}
+       [:span {:data-text (str "(" q-ref "?.answers?.length || 0) + ' Answers'")
+               :class (into quiz-pill-base-classes
+                            ["hidden" "bg-surface-container" "border-border" "text-text-muted" "sm:inline-flex"])}]
+       [:span {:data-text (str "'✓ ' + (['A','B','C','D','E'][" q-ref "?.correctIndex ?? 0] || 'A')")
+               :class (into quiz-pill-base-classes
+                            ["bg-primary-container" "border-border-gold" "text-on-primary-container"])}]
+       [:button {:type "button"
+                 :title "Delete question"
+                 :aria-label "Delete question"
+                 :data-show (str "$quizQuestions.length > " lesson-entity/min-quiz-questions)
+                 :data-on:click__stop (delete-question-js q)
+                 :class ["p-1" "text-text-muted" "transition-colors" "hover:text-status-error"]}
+        (icon ["text-[16px]"] "delete")]
+       [:span {:data-attr:data-expanded (str "$quizExpanded === " q " ? 'true' : 'false'")
+               :class ["material-symbols-outlined" "text-[18px]" "text-text-muted"
+                       "transition-transform" "data-[expanded=true]:rotate-180"
+                       "data-[expanded=true]:text-primary"]}
+        "expand_more"]]]
+     [:div {:data-show (str "$quizExpanded === " q)
+            :class ["flex" "flex-col" "gap-3" "p-4" "pt-3"
+                    "bg-surface-container-low/40" "border-t" "border-border-subtle"]}
+      [:input {:type "text"
+               :maxlength lesson-entity/max-quiz-prompt-length
+               :placeholder "Enter question prompt..."
+               :data-effect (str "const v = " q-ref "?.prompt || ''; if (el.value !== v) el.value = v")
+               :data-on:input (str "$quizQuestions = $quizQuestions.map((x, i) => i === " q " ? {...x, prompt: evt.target.value} : x)")
+               :class quiz-input-classes}]
+      [:div {:class ["flex" "flex-col" "gap-2"]}
+       (for [a (range lesson-entity/max-quiz-answers)]
+         (answer-row-slot q a))]
+      [:div {:class ["flex" "items-center" "justify-between" "pt-1"]}
+       [:span {:class ["font-label" "text-label-xs" "uppercase" "tracking-wider" "text-text-muted"]}
+        (str lesson-entity/min-quiz-answers "–" lesson-entity/max-quiz-answers " choices • Mark 1 correct")]
+       [:button {:type "button"
+                 :data-attr:disabled (str "(" q-ref "?.answers?.length || 0) >= " lesson-entity/max-quiz-answers)
+                 :data-on:click (add-answer-js q)
+                 :class ["inline-flex" "items-center" "gap-1" "px-3" "py-1.5"
+                         "font-label" "text-label-xs" "uppercase" "tracking-wider"
+                         "bg-surface-container-high" "border" "border-border" "text-primary"
+                         "rounded-lg" "cursor-pointer" "transition-colors" "hover:border-primary"
+                         "disabled:opacity-40" "disabled:cursor-not-allowed"
+                         "disabled:text-text-muted" "disabled:hover:border-border"]}
+        (icon ["text-[14px]"] "add")
+        [:span {:data-text (str "'Add Answer (' + (" q-ref "?.answers?.length || 0) + '/"
+                                lesson-entity/max-quiz-answers ")'")}]]]]]))
+
+(defn- quiz-section
+  [signals]
+  [:div {:id "quiz-section"
+         :class ["flex" "flex-col" "gap-4" "pt-2" "border-t" "border-border-subtle"]}
+   [:input {:type "hidden"
+            :name "quiz-json"
+            :value (charred/write-json-str {:enabled (:quizEnabled signals)
+                                            :questions (:quizQuestions signals)})
+            :data-effect "el.value = JSON.stringify({enabled: $quizEnabled, questions: $quizQuestions})"}]
+   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-3"]}
+    [:div {:class ["flex" "items-center" "gap-3"]}
+     [:label {:class ["flex" "items-center" "gap-2" "font-label" "text-label-xs"
+                      "uppercase" "tracking-wider" "text-on-surface-variant"]}
+      "Lesson Quiz"
+      [:span {:class ["px-2" "py-0.5" "font-label" "text-label-xs"
+                      "bg-surface-container" "border" "border-border" "text-text-muted" "rounded"]}
+       "OPTIONAL"]]
+     [:span {:id "quiz-summary"
+             :data-show "$quizEnabled"
+             :data-text "$quizQuestions.length + ($quizQuestions.length === 1 ? ' Question' : ' Questions') + ' • Click row to expand'"
+             :class ["font-label" "text-label-xs" "text-primary"]}]]
+    [:div {:class ["flex" "items-center" "gap-3"]}
+     [:button {:id "add-quiz-question-btn"
+               :type "button"
+               :data-show "$quizEnabled"
+               :data-attr:disabled (str "$quizQuestions.length >= " lesson-entity/max-quiz-questions)
+               :data-on:click add-question-js
+               :class quiz-action-button-classes}
+      (icon ["text-[15px]"] "add")
+      "Add Question"]
+     [:label {:class ["inline-flex" "items-center" "gap-2" "cursor-pointer" "select-none"]}
+      [:span {:data-text "$quizEnabled ? 'Enabled' : 'Disabled'"
+              :class ["font-label" "text-label-xs" "uppercase" "tracking-wider" "text-text-muted"]}]
+      [:input {:id "quiz-enabled-toggle"
+               :type "checkbox"
+               :data-effect "el.checked = $quizEnabled"
+               :data-on:change toggle-quiz-js
+               :class ["sr-only" "peer"]}]
+      [:div {:class ["relative" "w-10" "h-5" "bg-surface-container" "border" "border-border"
+                     "rounded-full" "transition-colors"
+                     "peer-checked:bg-primary-container" "peer-checked:border-primary"
+                     "after:content-['']" "after:absolute" "after:top-0.5" "after:left-0.5"
+                     "after:w-3.5" "after:h-3.5" "after:rounded-full" "after:bg-text-muted"
+                     "after:transition-all" "peer-checked:after:translate-x-5"
+                     "peer-checked:after:bg-primary"]}]]]]
+   [:div {:id "quiz-empty-state"
+          :data-show "!$quizEnabled"
+          :class ["flex" "flex-col" "items-center" "justify-between" "gap-4" "p-6"
+                  "bg-surface-container-lowest" "border" "border-dashed" "border-border"
+                  "rounded-lg" "sm:flex-row"]}
+    [:div {:class ["flex" "flex-col" "gap-1"]}
+     [:span {:class ["font-label" "text-label-xs" "font-semibold" "text-text-primary"]}
+      "Quiz disabled for this lesson"]
+     [:span {:class ["font-label" "text-label-xs" "text-text-muted"]}
+      (str "Enable to attach " lesson-entity/min-quiz-questions "–" lesson-entity/max-quiz-questions
+           " multiple-choice questions (" lesson-entity/min-quiz-answers "–" lesson-entity/max-quiz-answers
+           " answers each) below the lesson.")]]
+    [:button {:id "include-quiz-btn"
+              :type "button"
+              :data-on:click enable-quiz-js
+              :class ["flex" "items-center" "gap-1.5" "shrink-0" "px-4" "py-2"
+                      "font-label" "text-label-xs" "uppercase" "tracking-wider"
+                      "bg-surface-container-high" "border" "border-border-gold" "text-primary"
+                      "rounded-lg" "transition-all" "hover:bg-surface-container-highest"]}
+     (icon ["text-[16px]"] "quiz")
+     "Include Quiz"]]
+   [:div {:id "quiz-questions-list"
+          :data-show "$quizEnabled"
+          :class ["flex" "flex-col" "gap-2.5"]}
+    (for [q (range lesson-entity/max-quiz-questions)]
+      (question-card-slot q))]])
 
 (defn- publish-field
   [publish-at]
@@ -286,7 +540,8 @@
 
 (defn present
   [{:keys [lesson errors root-url saved? mode publish-at]}]
-  (let [{:keys [topics content summary reward-obj thumbnail-url video-url]} lesson
+  (let [{:keys [topics content summary reward-obj thumbnail-url video-url quiz]} lesson
+        quiz-state (quiz-signals quiz)
         heading (if (= :new mode) "New Lesson" (str "Edit Lesson: " (:title lesson)))]
     {:page-title heading
      :content
@@ -314,6 +569,7 @@
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
               :data-signals (charred/write-json-str
                               (merge (topic-signals topics)
+                                     quiz-state
                                      {:title (or (:title lesson) "")
                                       :slug (or (:slug lesson) "")
                                       :summary (or summary "")
@@ -350,10 +606,23 @@
        [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
         (thumbnail-field (:thumbnail-url lesson))
         (video-field)]
-       [:div {:class ["flex" "flex-col" "gap-2" "max-w-[240px]"]}
-        (field "Reward (OBJ)"
-               [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
-                        :class input-classes}])]
+       [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-end" "gap-6"]}
+        [:div {:class ["flex" "flex-col" "gap-2" "w-full" "max-w-[240px]"]}
+         (field "Reward (OBJ)"
+                [:input {:type "number" :name "reward-obj" :min 0 :step 1 :value (or reward-obj 0)
+                         :class input-classes}])]
+        [:label {:class ["flex" "items-center" "gap-3" "px-4" "py-3" "rounded"
+                         "bg-surface-container-lowest" "border" "border-border-subtle"
+                         "cursor-pointer" "select-none" "hover:border-border-gold/50" "transition-colors"]}
+         [:input {:id "lesson-is-free"
+                  :type "checkbox"
+                  :name "is-free"
+                  :value "true"
+                  :checked (boolean (:is-free lesson))
+                  :class ["w-4" "h-4" "accent-primary" "cursor-pointer"]}]
+         [:span {:class ["font-body" "text-body-sm" "text-text-primary"]}
+          "Free lesson (accessible without logging in)"]]]
+       (quiz-section quiz-state)
        (publish-field publish-at)
        [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "pt-4" "border-t" "border-border-subtle"]}
         [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "Stored in the Learn catalogue"]

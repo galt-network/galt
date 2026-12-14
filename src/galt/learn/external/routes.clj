@@ -124,6 +124,26 @@
                                               {:name :learn.admin/topic-suggestion-dismiss
                                                :conflicting true
                                                :delete (admin (partial learn/dismiss-topic-suggestion deps))})]
+       ["/learn/:lesson-slug/progress/heartbeat" {:id :learn/lesson-progress-heartbeat
+                                                  :name :learn/lesson-progress-heartbeat
+                                                  :conflicting true
+                                                  :min-role :user
+                                                  :post (same-origin (partial learn/reading-heartbeat deps))}]
+       ["/learn/:lesson-slug/quiz/check" {:id :learn/lesson-quiz-check
+                                          :name :learn/lesson-quiz-check
+                                          :conflicting true
+                                          :min-role :user
+                                          :post (same-origin (partial learn/check-quiz-answer deps))}]
+       ["/learn/:lesson-slug/quiz/next" {:id :learn/lesson-quiz-next
+                                         :name :learn/lesson-quiz-next
+                                         :conflicting true
+                                         :min-role :user
+                                         :post (same-origin (partial learn/next-quiz-question deps))}]
+       ["/learn/:lesson-slug/quiz/retake" {:id :learn/lesson-quiz-retake
+                                           :name :learn/lesson-quiz-retake
+                                           :conflicting true
+                                           :min-role :user
+                                           :post (same-origin (partial learn/retake-quiz deps))}]
        ["/learn/:lesson-slug" {:id :learn
                                             :name :learn/lesson
                                             :conflicting true

@@ -114,11 +114,6 @@
         time (jt/format "HH:mm" datetime)]
     (str time " on " day ", " (str/join " " [month-day "of" month "'" year]))))
 
-(defn relative-with-short
-  "Returns a date string like 3 days ago (2025-09-24)"
-  [datetime]
-  (str (relative-time datetime) " (" (short-format datetime) ")"))
-
 (defn timestamp-id
   "Returns a string like 20250920133056 with 1/100 second precision
   Useful for generating somewhat unique ID-s"

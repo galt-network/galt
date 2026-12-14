@@ -4,7 +4,27 @@
   (:import (java.time LocalDateTime)))
 
 (def ^:private item-tables
-  #{:learn_lessons :learn_modules :learn_curricula})
+  #{:learn_lessons :learn_modules :learn_curricula
+    :learn_quizzes :learn_quiz_questions :learn_quiz_answers
+    :learn_lesson_progress :learn_quiz_takes
+    :learn_quiz_take_answers :learn_lesson_obj_rewards})
+
+(def ^:private unique-keys
+  {:learn_lesson_progress [:user_id :lesson_id]
+   :learn_quiz_take_answers [:take_id :question_id]
+   :learn_lesson_obj_rewards [:user_id :lesson_id]})
+
+(def ^:private cascade-children
+  {:learn_lessons [[:learn_quizzes :lesson_id]
+                   [:learn_lesson_progress :lesson_id]
+                   [:learn_quiz_takes :lesson_id]
+                   [:learn_lesson_obj_rewards :lesson_id]]
+   :learn_quizzes [[:learn_quiz_questions :quiz_id]
+                   [:learn_quiz_takes :quiz_id]]
+   :learn_quiz_questions [[:learn_quiz_answers :question_id]
+                          [:learn_quiz_take_answers :question_id]]
+   :learn_quiz_answers [[:learn_quiz_take_answers :answer_id]]
+   :learn_quiz_takes [[:learn_quiz_take_answers :take_id]]})
 
 (def ^:private link-tables
   {:learn_lesson_topics {:parent :lesson_id}
@@ -18,6 +38,13 @@
   {:learn_lessons {}
    :learn_modules {}
    :learn_curricula {}
+   :learn_quizzes {}
+   :learn_quiz_questions {}
+   :learn_quiz_answers {}
+   :learn_lesson_progress {}
+   :learn_quiz_takes {}
+   :learn_quiz_take_answers {}
+   :learn_lesson_obj_rewards {}
    :learn_topics {}
    :learn_lesson_topics #{}
    :learn_module_topics #{}
@@ -36,14 +63,31 @@
     rows
     (mapv #(select-keys % returning) rows)))
 
+(defn- conflict-match?
+  [existing unique-cols row]
+  (when unique-cols
+    (some (fn [existing-row]
+            (= (select-keys existing-row unique-cols)
+               (select-keys row unique-cols)))
+          (vals existing))))
+
 (defn- insert-item!
-  [state table rows returning]
-  (let [rows (mapv (fn [row]
-                     (cond-> (assoc row :id (or (:id row) (random-uuid)))
-                       (nil? (:created_at row)) (assoc :created_at (LocalDateTime/now))))
-                   rows)]
-    (swap! state update table merge (into {} (map (juxt :id identity)) rows))
-    (select-returning returning rows)))
+  [state table rows returning do-nothing?]
+  (let [unique-cols (get unique-keys table)
+        inserted (reduce
+                  (fn [acc row]
+                    (let [existing (get @state table)]
+                      (if (conflict-match? existing unique-cols row)
+                        (if do-nothing?
+                          acc
+                          (throw (ex-info (str "Unique constraint violation on " table) {:row row})))
+                        (let [full-row (cond-> (assoc row :id (or (:id row) (random-uuid)))
+                                         (nil? (:created_at row)) (assoc :created_at (LocalDateTime/now)))]
+                          (swap! state assoc-in [table (:id full-row)] full-row)
+                          (conj acc full-row)))))
+                  []
+                  rows)]
+    (select-returning returning inserted)))
 
 (defn- insert-topic!
   [state rows returning do-nothing? do-update-set]
@@ -71,10 +115,21 @@
         rows (:values q)
         returning (:returning q)]
     (cond
-      (contains? item-tables table) (insert-item! state table rows returning)
+      (contains? item-tables table) (insert-item! state table rows returning (boolean (:do-nothing q)))
       (= :learn_topics table) (insert-topic! state rows returning (:do-nothing q) (:do-update-set q))
       (contains? link-tables table) (insert-link! state table rows)
       :else (throw (ex-info (str "Unsupported insert table: " table) {:query q})))))
+
+(defn- cascade-delete-item!
+  [state table id]
+  (swap! state update table dissoc id)
+  (doseq [[link-table {:keys [parent]}] link-tables]
+    (swap! state update link-table
+           (fn [rows] (into #{} (remove #(= id (get % parent))) rows))))
+  (doseq [[child-table fk] (get cascade-children table)]
+    (doseq [child-id (->> (get @state child-table)
+                          (keep (fn [[cid row]] (when (= id (get row fk)) cid))))]
+      (cascade-delete-item! state child-table child-id))))
 
 (defn- delete!
   [state q]
@@ -88,10 +143,7 @@
       (contains? item-tables table)
       (doseq [id (->> (get @state table)
                       (keep (fn [[id row]] (when (eval-where row where) id))))]
-        (swap! state update table dissoc id)
-        (doseq [[link-table {:keys [parent]}] link-tables]
-          (swap! state update link-table
-                 (fn [rows] (into #{} (remove #(= id (get % parent))) rows)))))
+        (cascade-delete-item! state table id))
 
       :else (throw (ex-info (str "Unsupported delete table: " table) {:query q})))
     []))
@@ -126,7 +178,9 @@
 
 (defn- sql-equals
   [a b]
-  (and (some? a) (some? b) (= a b)))
+  (if (nil? b)
+    (nil? a)
+    (and (some? a) (= a b))))
 
 (defn- sql-compare
   [f a b]
