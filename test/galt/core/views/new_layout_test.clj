@@ -59,8 +59,9 @@
         tags (re-seq #"<a [^>]*>" html)
         tag-for (fn [href]
                   (some #(when (str/includes? % (str "href=\"" href "\"")) %) tags))]
-    (doseq [href ["/" "/connect" "/learn" "/events" "/about" "/login"]]
+    (doseq [href ["/" "/connect" "/learn" "/about" "/login"]]
       (is (string? (tag-for href))))
+    (is (nil? (tag-for "/events")))
     (is (str/includes? (tag-for "/learn") "aria-current=\"page\""))
     (is (not (str/includes? (tag-for "/connect") "aria-current")))))
 
@@ -103,16 +104,17 @@
 
 (deftest bottom-tab-bar-lists-main-navigation
   (let [bar (tab-bar-html (render anonymous-user))]
-    (doseq [href ["/connect" "/learn" "/events" "/about"]]
+    (doseq [href ["/connect" "/learn" "/about"]]
       (is (str/includes? bar (str "href=\"" href "\""))))
-    (is (= 4 (count (re-seq #"<a " bar))))
+    (is (not (str/includes? bar "href=\"/events\"")))
+    (is (= 3 (count (re-seq #"<a " bar))))
     (is (not (str/includes? bar "/members/")))
     (is (not (str/includes? bar ">Profile<")))))
 
 (deftest bottom-tab-bar-adds-admin-for-admins
   (let [bar (tab-bar-html (render anonymous-user {:admin? true}))]
     (is (str/includes? bar "href=\"/learn/admin\""))
-    (is (= 5 (count (re-seq #"<a " bar))))))
+    (is (= 4 (count (re-seq #"<a " bar))))))
 
 (deftest active-item-follows-the-path
   (is (= ["/about" "/about"] (active-hrefs (render anonymous-user {:path "/about"}))))

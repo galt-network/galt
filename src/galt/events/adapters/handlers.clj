@@ -3,14 +3,12 @@
    [clojure.string :as str]
    [galt.core.adapters.number-helpers :refer [->int]]
    [galt.core.adapters.presentation-helpers :as presentation-helpers]
-   [galt.core.adapters.sse-helpers :refer [with-sse]]
    [galt.core.adapters.time-helpers :as th]
    [galt.core.adapters.url-helpers :as url-helpers]
-   [galt.core.infrastructure.web.helpers :refer [get-signals safe-parse-uuid]]
+   [galt.core.infrastructure.web.helpers :refer [safe-parse-uuid]]
    [galt.core.views.maps :as maps]
    [galt.core.views.datastar-helpers :refer [d*-backend-action]]
    [galt.events.adapters.presentation.event-form :as presentation.event-form]
-   [galt.events.adapters.presentation.list-events :as presentation.list-events]
    [galt.events.adapters.presentation.show-event :as presentation.show-event]
    [galt.events.domain.event :as event-domain]
    [galt.events.domain.event-repository :as er]
@@ -20,8 +18,7 @@
    [galt.locations.domain.resolve-location :as resolve-location]
    [galt.users.domain.user-repository :as ur]
    [java-time.api :as jt]
-   [ring.util.http-status :as http-status]
-   [starfederation.datastar.clojure.api :refer [datastar-request?]]))
+   [ring.util.http-status :as http-status]))
 
 (def ^:private default-event-picture "/assets/images/default-event-picture.png")
 (def ^:private default-user-name "Galt User")
@@ -144,7 +141,7 @@
   {:mode :create
    :page-title "Create Event"
    :back-href (or (when link-for-route (link-for-route :connect)) "/connect")
-   :back-label "Back to Events"
+   :back-label "Back to Connect"
    :action-url (or (when link-for-route (link-for-route :events)) "/events")
    :http-method "POST"
    :submit-label "Create Event"
@@ -298,45 +295,6 @@
               :else
               {:status http-status/not-found
                :body (error-page deps "Event Not Found" "The event you are looking for could not be found.")})))))))
-
-(defn add-event-links
-  [deps event]
-  (assoc event :event-link ((:link-for-route deps) :events/by-id {:id (:id event)})))
-
-(defn list-events
-  [{:keys [render list-events-use-case layout asset-url] :as deps} req]
-  (if (datastar-request? req)
-    (with-sse req
-      (fn [send!]
-        (let [signals (get-signals req)
-              patch-mode (get-in req [:params :patch-mode])
-              limit (if (= patch-mode "inner") 5 (get signals :limit 5))
-              offset (if (= patch-mode "inner") 0 (get signals :offset 0))
-              next-offset (+ limit offset)
-              [start-time end-time] (th/period-range (keyword (:period signals)))
-              type (:type signals)
-              command {:limit limit :offset offset :from-date start-time :to-date end-time :type type}
-              [_status result] (list-events-use-case command)
-              model (map (fn [e] (-> (add-event-links deps e) (update :author-avatar asset-url)))
-                         result)]
-          (send! :html (map presentation.list-events/event-card model) {:selector "#event-cards"
-                                                                        :patch-mode patch-mode})
-          (send! :signals {:offset next-offset :limit limit}))))
-    (let [limit 5
-          offset 0
-          [start-time end-time] (th/period-range :all)
-          [_status result] (list-events-use-case {:limit limit
-                                                  :offset offset
-                                                  :from-date start-time
-                                                  :to-date end-time})
-          model {:new-event-href ((:link-for-route deps) :events/new)
-                 :events (map (fn [e] (-> (add-event-links deps e) (update :author-avatar asset-url)))
-                              result)
-                 :initial-signals "{offset: 5, limit: 5}"
-                 :offset offset
-                 :limit limit}]
-      {:status http-status/ok
-       :body (-> model presentation.list-events/present layout render)})))
 
 (defn- resolve-host
   [{:keys [group-repo user-repo asset-url link-for-route]} event]

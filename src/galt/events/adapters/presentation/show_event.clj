@@ -47,7 +47,7 @@
                 "uppercase" "tracking-wider" "text-text-muted"
                 "hover:text-primary-fixed" "transition-colors"]}
     (layout/icon ["text-[18px]"] "arrow_back")
-    "Back to Events"]
+    "Back to Connect"]
    [:div {:class ["flex" "flex-wrap" "items-center" "gap-2.5"]}
     (when scheduled?
       [:span {:class ["inline-flex" "items-center" "gap-1.5" "px-3" "py-1.5" "rounded-full"

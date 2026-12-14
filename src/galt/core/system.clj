@@ -105,7 +105,6 @@
    [galt.payments.domain.use-cases.update-invoice :refer [update-invoice-use-case]]
    [galt.events.domain.use-cases.add-event :refer [add-event-use-case]]
    [galt.events.domain.use-cases.update-event :refer [update-event-use-case]]
-   [galt.events.domain.use-cases.list-events :refer [list-events-use-case]]
    [galt.payments.external.routes]
    [galt.comments.external.routes]
    [galt.connect.external.routes]
@@ -835,14 +834,6 @@
            :config
            {:event-repo (ds/ref [:storage :event])
             :location-repo (ds/ref [:storage :location])}}
-
-     :list-events-use-case
-     #::ds{:start
-           (fn [{{:keys [event-repo]} ::ds/config}]
-             (partial list-events-use-case
-                      {:list-events (partial er/list-events event-repo)}))
-           :config
-           {:event-repo (ds/ref [:storage :event])}}
 
      :map-points-use-case
      #::ds{:start
