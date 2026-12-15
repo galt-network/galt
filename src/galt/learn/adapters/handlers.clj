@@ -309,7 +309,7 @@
   (let [values (:values stage)
         thumbnail (get-in stage [:files :thumbnail])]
     (merge (empty-lesson)
-           (select-keys values [:title :slug :summary :topics :content])
+           (select-keys values [:title :slug :summary :topics :content :quiz])
            {:thumbnail-url (when thumbnail (staged-file-url token :thumbnail))})))
 
 (defn new-lesson
