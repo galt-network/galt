@@ -53,6 +53,23 @@
             :existing-topics #{"bitcoin"}}
            lookups))))
 
+(defn- frontmatter-with
+  [extra]
+  (str "title: Sound Money\nsummary: Why scarcity matters.\ntopics: [bitcoin]\nthumbnail: assets/thumb.png\n"
+       extra))
+
+(defn- quiz-readme
+  [quiz-yaml]
+  (readme (frontmatter-with quiz-yaml)))
+
+(defn- validate-files
+  [files]
+  (validate (package "sound-money" (valid-files files))))
+
+(defn- single-question
+  [& lines]
+  (str "quiz:\n  - " (str/join "\n    " lines) "\n"))
+
 (defn- error-text
   [result]
   (str/join "\n" (:errors result)))
@@ -87,8 +104,10 @@
     (is (str/starts-with? (get-in result [:values :content]) "## Introduction"))
     (is (str/includes? (get-in result [:values :content])
                        "![Logical derivation of the Non-Aggression Principle from self-ownership and property rights](assets/logical-foundations.jpg)"))
+    (is (false? (get-in result [:values :quiz :disabled])))
+    (is (= 3 (count (get-in result [:values :quiz :questions]))))
     (is (some #(str/includes? % "video") (:warnings result)))
-    (is (some #(str/includes? % "quiz") (:warnings result)))
+    (is (not-any? #(str/includes? % "quiz") (:warnings result)))
     (is (some #(str/includes? % "assets/video.mp4") (:warnings result)))))
 
 (deftest valid-package-returns-values-and-asset
@@ -222,6 +241,148 @@
     (is (str/includes? (error-text module-result) "Module"))
     (is (str/includes? (error-text curriculum-result) "Curriculum"))))
 
+(deftest inline-quiz-prefills-an-enabled-quiz
+  (let [quiz-yaml (str "quiz:\n"
+                       "  - question: What is sound money?\n"
+                       "    answers:\n"
+                       "      - Gold\n"
+                       "      - Silver\n"
+                       "      - Fiat\n"
+                       "    correct: 0\n"
+                       "  - question: Why does scarcity matter?\n"
+                       "    answers: [Limited supply, Unlimited supply]\n"
+                       "    correct: 0\n")
+        result (validate-files {"README.md" (file (quiz-readme quiz-yaml))})]
+    (is (empty? (:errors result)) (error-text result))
+    (is (= {:disabled false
+            :questions [{:id nil
+                         :prompt "What is sound money?"
+                         :answers [{:id nil :body "Gold" :correct? true}
+                                   {:id nil :body "Silver" :correct? false}
+                                   {:id nil :body "Fiat" :correct? false}]}
+                        {:id nil
+                         :prompt "Why does scarcity matter?"
+                         :answers [{:id nil :body "Limited supply" :correct? true}
+                                   {:id nil :body "Unlimited supply" :correct? false}]}]}
+           (get-in result [:values :quiz])))
+    (is (not-any? #(str/includes? % "quiz") (:warnings result)))))
+
+(deftest quiz-file-prefills-quiz-and-is-not-an-asset-or-extra-file
+  (doseq [[filename content]
+          [["quiz.json" "{\"quiz\":[{\"question\":\"Q1?\",\"answers\":[\"A\",\"B\"],\"correct\":1}]}"]
+           ["quiz.yaml" "quiz:\n  - question: Q1?\n    answers:\n      - A\n      - B\n    correct: 1\n"]
+           ["assets/quiz.yml" "quiz:\n  - question: Q1?\n    answers:\n      - A\n      - B\n    correct: 1\n"]]]
+    (testing filename
+      (let [result (validate-files {"README.md" (file (quiz-readme (str "quiz: " filename)))
+                                    filename (file content)})]
+        (is (empty? (:errors result)) (error-text result))
+        (is (= {:disabled false
+                :questions [{:id nil
+                             :prompt "Q1?"
+                             :answers [{:id nil :body "A" :correct? false}
+                                       {:id nil :body "B" :correct? true}]}]}
+               (get-in result [:values :quiz])))
+        (is (= #{:thumbnail} (set (keys (:assets result)))))
+        (is (not-any? #(str/includes? % filename) (:warnings result)))))))
+
+(deftest quiz-validation-enforces-limits-and-shape
+  (doseq [[label quiz-yaml expected]
+          [["no questions" "quiz: []" "1 to 5 questions"]
+           ["too many questions"
+            (str "quiz:\n"
+                 (apply str (for [i (range 6)]
+                              (str "  - question: Q" i "?\n    answers: [A, B]\n    correct: 0\n"))))
+            "1 to 5 questions"]
+           ["question not a map" "quiz:\n  - just text\n" "must be a map"]
+           ["unknown question key"
+            (single-question "question: Q?" "answers: [A, B]" "correct: 0" "hint: x")
+            "unknown field"]
+           ["missing question"
+            (single-question "answers: [A, B]" "correct: 0")
+            "question"]
+           ["blank question"
+            (single-question "question: '  '" "answers: [A, B]" "correct: 0")
+            "blank"]
+           ["numeric question"
+            (single-question "question: 42" "answers: [A, B]" "correct: 0")
+            "text"]
+           ["long question"
+            (single-question (str "question: " (apply str (repeat 501 "q")))
+                             "answers: [A, B]" "correct: 0")
+            "500"]
+           ["missing answers"
+            (single-question "question: Q?" "correct: 0")
+            "answers"]
+           ["answers not a list"
+            (single-question "question: Q?" "answers: A" "correct: 0")
+            "list"]
+           ["too few answers"
+            (single-question "question: Q?" "answers: [A]" "correct: 0")
+            "2 to 5 answers"]
+           ["too many answers"
+            (single-question "question: Q?" "answers: [A, B, C, D, E, F]" "correct: 0")
+            "2 to 5 answers"]
+           ["blank answer"
+            (single-question "question: Q?" "answers: [A, '  ']" "correct: 0")
+            "blank"]
+           ["numeric answer"
+            (single-question "question: Q?" "answers: [A, 42]" "correct: 0")
+            "text"]
+           ["long answer"
+            (single-question "question: Q?" (str "answers: [A, " (apply str (repeat 301 "a")) "]") "correct: 0")
+            "300"]
+           ["missing correct"
+            (single-question "question: Q?" "answers: [A, B]")
+            "correct"]
+           ["string correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: '1'")
+            "index"]
+           ["multiple correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: [0, 1]")
+            "exactly one correct"]
+           ["out of range correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: 2")
+            "out of range"]
+           ["negative correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: -1")
+            "out of range"]
+           ["wrong quiz type" "quiz:\n  a: b\n" "list of question maps"]]]
+    (testing label
+      (let [result (validate-files {"README.md" (file (quiz-readme quiz-yaml))})
+            errors (error-text result)]
+        (is (seq errors) errors)
+        (is (str/includes? errors expected) (str label ": " errors))))))
+
+(deftest quiz-file-errors-are-blocking
+  (doseq [[label path content expected]
+          [["missing file" "missing.yaml" nil "not found"]
+           ["parent escape" "../quiz.yaml" nil "escapes the package"]
+           ["leading slash" "/quiz.yaml" nil "relative path"]
+           ["absolute url" "https://example.com/quiz.yaml" nil "not a URL"]
+           ["unsupported extension" "quiz.txt" "{\"quiz\":[]}" ".json, .yaml or .yml"]
+           ["malformed json" "quiz.json" "{\"quiz\":[" "not valid JSON"]
+           ["malformed yaml" "quiz.yaml" "quiz: [" "not valid YAML"]
+           ["not a map" "quiz.json" "[]" "map with a top-level"]
+           ["missing quiz key" "quiz.json" "{\"questions\":[]}" "top-level \"quiz\""]
+           ["quiz not a list" "quiz.json" "{\"quiz\":{}}" "list"]]]
+    (testing label
+      (let [files (cond-> {"README.md" (file (quiz-readme (str "quiz: " path)))}
+                    content (assoc path (file content)))
+            result (validate-files files)
+            errors (error-text result)]
+        (is (seq errors) errors)
+        (is (str/includes? errors expected) (str label ": " errors))))))
+
+(deftest quiz-reports-all-question-errors-together
+  (let [result (validate-files
+                {"README.md" (file (quiz-readme
+                                    (str "quiz:\n"
+                                         "  - question: ''\n    answers: [A, B]\n    correct: 5\n"
+                                         "  - question: Q?\n    answers: [A]\n    correct: 0\n")))})
+        errors (error-text result)]
+    (is (str/includes? errors "Quiz question 1"))
+    (is (str/includes? errors "Quiz question 2"))))
+
 (deftest slug-and-topic-warnings-never-block
   (let [result (validate (package "sound-money" (valid-files))
                          :lesson
@@ -240,3 +401,166 @@
     (is (empty? (:errors result)))
     (is (str/includes? (warning-text result) "bitcoin"))
     (is (str/includes? (warning-text result) "catalogue"))))
+
+(def ^:private lesson-a-id #uuid "00000000-0000-0000-0000-00000000000a")
+(def ^:private lesson-b-id #uuid "00000000-0000-0000-0000-00000000000b")
+(def ^:private draft-lesson-id #uuid "00000000-0000-0000-0000-00000000000d")
+
+(def ^:private lessons-by-slug
+  {"lesson-a" {:id lesson-a-id :slug "lesson-a" :title "Lesson A"
+               :publish-at (java.time.LocalDateTime/of 2026 1 1 0 0)}
+   "lesson-b" {:id lesson-b-id :slug "lesson-b" :title "Lesson B"
+               :publish-at (java.time.LocalDateTime/of 2026 1 2 0 0)}
+   "draft-lesson" {:id draft-lesson-id :slug "draft-lesson" :title "Draft Lesson"
+                   :publish-at nil}})
+
+(defn- module-files
+  ([] (module-files {}))
+  ([overrides]
+   (merge {"README.md" (readme (str "title: Liberalism 101\n"
+                                    "summary: Core principles of liberalism.\n"
+                                    "topics: [libertarianism]\n"
+                                    "thumbnail: thumb.png\n"
+                                    "lessons:\n"
+                                    "  - lesson-b\n"
+                                    "  - lesson-a"))
+           "thumb.png" (file "png-bytes" {:content-type "image/png"})}
+          overrides)))
+
+(defn- validate-module
+  ([package] (validate-module package lessons-by-slug))
+  ([package lessons]
+   (validate package :module {:existing-topics #{"libertarianism"}
+                              :lessons-by-slug lessons})))
+
+(deftest bundled-module-example-validates
+  (let [result (validate-module
+                 (file-package "resources/learn-examples/modules/liberalism-101")
+                 {"non-aggression-principle"
+                  {:id #uuid "00000000-0000-0000-0000-000000000001"
+                   :slug "non-aggression-principle"
+                   :title "Non-Aggression Principle"
+                   :publish-at nil}})]
+    (is (empty? (:errors result)))
+    (is (= "Liberalism 101" (get-in result [:values :title])))
+    (is (= "liberalism-101" (get-in result [:values :slug])))
+    (is (= ["non-aggression-principle"] (get-in result [:values :lessons])))
+    (is (= [#uuid "00000000-0000-0000-0000-000000000001"]
+           (get-in result [:references :lesson-ids])))
+    (is (= "thumbnail.jpg" (get-in result [:assets :thumbnail :path])))))
+
+(deftest valid-module-package-preserves-reference-order
+  (let [result (validate-module (package "liberalism-101" (module-files)))]
+    (is (empty? (:errors result)))
+    (is (empty? (:warnings result)))
+    (is (= {:title "Liberalism 101"
+            :slug "liberalism-101"
+            :summary "Core principles of liberalism."
+            :topics ["libertarianism"]
+            :content "## Body\n\nHello."
+            :lessons ["lesson-b" "lesson-a"]}
+           (:values result)))
+    (is (= [lesson-b-id lesson-a-id] (get-in result [:references :lesson-ids])))
+    (is (= ["lesson-b" "lesson-a"]
+           (mapv :slug (get-in result [:references :lessons]))))
+    (is (= {:thumbnail {:path "thumb.png"
+                        :content-type "image/png"
+                        :size 9}}
+           (:assets result)))))
+
+(deftest module-requires-a-lessons-list
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png"))}))
+                 {})]
+    (is (str/includes? (error-text result) "missing required field \"lessons\""))
+    (is (str/includes? (error-text result) "Lesson Slugs")))
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: lesson-a"))}))
+                 {})]
+    (is (str/includes? (error-text result) "must be a list")))
+  (is (empty? (:errors (validate-module
+                        (package "liberalism-101"
+                                 (module-files
+                                  {"README.md" (file (readme
+                                                      "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: []"))}))
+                        {})))))
+
+(deftest module-reference-failures-block-with-fixes
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                    "lessons:\n"
+                                                    "  - lesson-b\n"
+                                                    "  - missing-lesson\n"
+                                                    "  - lesson-b\n"
+                                                    "  - 42\n"
+                                                    "  - ''")))}))
+                 lessons-by-slug)
+        errors (error-text result)]
+    (is (false? (:ok? result)))
+    (is (str/includes? errors "missing-lesson"))
+    (is (str/includes? errors "Import the Lesson first"))
+    (is (str/includes? errors "duplicate"))
+    (is (str/includes? errors "item 4"))
+    (is (str/includes? errors "Lesson Slug"))
+    (is (str/includes? errors "item 5"))))
+
+(deftest module-references-include-drafts
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                    "lessons:\n  - draft-lesson")))})))
+        draft (get lessons-by-slug "draft-lesson")]
+    (is (empty? (:errors result)))
+    (is (= ["draft-lesson"] (get-in result [:values :lessons])))
+    (is (= [(:id draft)] (get-in result [:references :lesson-ids])))
+    (is (nil? (get-in result [:references :lessons 0 :publish-at])))))
+
+(deftest module-type-mismatch-names-the-likely-kind
+  (let [lesson-like (validate-module
+                      (package "liberalism-101"
+                               (module-files
+                                {"README.md" (file (readme
+                                                    (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                         "lessons: []\nvideo: assets/v.mp4\nquiz: []")))}))
+                      {})
+        curriculum-like (validate-module
+                          (package "liberalism-101"
+                                   (module-files
+                                    {"README.md" (file (readme
+                                                        (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                             "lessons: []\nmodules: []")))}))
+                          {})]
+    (is (str/includes? (error-text lesson-like) "looks like a Lesson"))
+    (is (str/includes? (error-text lesson-like) "video"))
+    (is (str/includes? (error-text lesson-like) "quiz"))
+    (is (str/includes? (error-text curriculum-like) "looks like a Curriculum"))
+    (is (str/includes? (error-text curriculum-like) "modules"))))
+
+(deftest module-unknown-keys-extra-files-and-slug-warn
+  (let [result (validate
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: [libertarianism]\n"
+                                                    "thumbnail: thumb.png\nlessons: [lesson-a]\nreward: 50\n")))
+                            "notes/source.txt" (file "note")}))
+                 :module
+                 {:existing-topics #{"libertarianism"}
+                  :lessons-by-slug {"lesson-a" (get lessons-by-slug "lesson-a")}
+                  :slug-taken-by {:title "Existing Module"}})
+        warnings (warning-text result)]
+    (is (empty? (:errors result)))
+    (is (str/includes? warnings "reward"))
+    (is (str/includes? warnings "notes/source.txt"))
+    (is (str/includes? warnings "Existing Module"))))

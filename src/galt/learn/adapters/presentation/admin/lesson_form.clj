@@ -38,7 +38,7 @@
     [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body" "text-body-sm"]}
      (for [error errors] [:li error])]))
 
-(defn- warning-list
+(defn warning-list
   [warnings]
   (when (seq warnings)
     [:div {:id "import-warnings"
@@ -51,7 +51,7 @@
      [:ul {:class ["flex" "flex-col" "gap-1" "font-body" "text-body-sm" "text-text-primary"]}
       (for [warning warnings] [:li warning])]]))
 
-(defn- discard-control
+(defn discard-control
   [import-token]
   (if import-token
     [:form {:method "POST" :action (str "/learn/admin/import/" import-token "/discard")}

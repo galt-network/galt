@@ -1,7 +1,9 @@
 (ns galt.learn.domain.use-cases.import-package
   (:require
+    [charred.api :as charred]
     [clj-yaml.core :as yaml]
     [clojure.string :as str]
+    [galt.learn.domain.entities.lesson :as lesson-entity]
     [galt.learn.domain.slug :as slug]
     [galt.learn.domain.topics :as topics]))
 
@@ -20,8 +22,24 @@
    "avif" "image/avif"
    "gif" "image/gif"})
 
-(def ^:private known-lesson-keys #{"title" "summary" "topics" "thumbnail"})
-(def ^:private other-kind-keys #{"lessons" "modules"})
+(def ^:private common-known-keys #{"title" "summary" "topics" "thumbnail"})
+(def ^:private quiz-question-keys #{"question" "answers" "correct"})
+(def ^:private quiz-file-extensions #{"json" "yaml" "yml"})
+
+(def ^:private kind-known-keys
+  {:lesson (conj common-known-keys "quiz")
+   :module (conj common-known-keys "lessons")})
+
+(def ^:private kind-mismatch-keys
+  {:lesson [["lessons" :module] ["modules" :curriculum]]
+   :module [["video" :lesson] ["quiz" :lesson] ["modules" :curriculum]]})
+
+(def ^:private kind-labels
+  {:lesson "Lesson"
+   :module "Module"
+   :curriculum "Curriculum"})
+
+(def ^:private supported-kinds #{:lesson :module})
 
 (defn- file-size
   [{:keys [bytes size content]}]
@@ -203,6 +221,258 @@
                          :content-type (get image-content-types ext)
                          :size (file-size file)}}))))))))
 
+(defn- find-lesson
+  [lookups slug]
+  (cond
+    (fn? (:find-lesson-by-slug lookups)) ((:find-lesson-by-slug lookups) slug)
+    (map? (:lessons-by-slug lookups)) (get (:lessons-by-slug lookups) slug)
+    (map? (:existing-lessons lookups)) (get (:existing-lessons lookups) slug)
+    :else nil))
+
+(defn- lessons-field
+  [frontmatter lookups]
+  (let [value (get frontmatter "lessons")]
+    (cond
+      (not (contains? frontmatter "lessons"))
+      {:lessons []
+       :errors ["README.md is missing required field \"lessons\". Add a lessons list of Lesson Slugs, for example: lessons: []"]
+       :references {:lessons [] :lesson-ids []}}
+
+      (not (sequential? value))
+      {:lessons []
+       :errors ["README.md field \"lessons\" must be a list of Lesson Slugs, for example: [sound-money]."]
+       :references {:lessons [] :lesson-ids []}}
+
+      :else
+      (let [entries (vec value)
+            type-errors (vec
+                         (keep-indexed
+                          (fn [i entry]
+                            (cond
+                              (not (string? entry))
+                              (str "README.md field \"lessons\" item " (inc i)
+                                   " must be a Lesson Slug written as text. Write the Lesson Slug as a plain string.")
+
+                              (str/blank? (str/trim entry))
+                              (str "README.md field \"lessons\" item " (inc i)
+                                   " is blank. Remove it or write the Lesson Slug.")
+                              :else nil))
+                          entries))
+            strings (vec (keep #(when (and (string? %) (not (str/blank? (str/trim %))))
+                                  (str/trim %))
+                               entries))
+            duplicates (->> strings
+                            frequencies
+                            (keep (fn [[slug n]] (when (> n 1) slug)))
+                            vec)
+            duplicate-errors (mapv (fn [slug]
+                                     (str "README.md field \"lessons\" lists Lesson Slug \"" slug
+                                          "\" more than once. Remove the duplicate entry."))
+                                   duplicates)
+            unique (vec (distinct strings))
+            missing (filterv #(nil? (find-lesson lookups %)) unique)
+            missing-errors (mapv (fn [slug]
+                                   (str "README.md field \"lessons\" references Lesson Slug \"" slug
+                                        "\" that was not found. Import the Lesson first or fix the Slug."))
+                                 missing)
+            resolved (vec (keep (fn [slug]
+                                  (when-let [lesson (find-lesson lookups slug)]
+                                    (assoc lesson :slug (or (:slug lesson) slug))))
+                                unique))]
+        {:lessons unique
+         :errors (vec (concat type-errors duplicate-errors missing-errors))
+         :references {:lessons resolved
+                      :lesson-ids (vec (keep :id resolved))}}))))
+
+(defn- kind-mismatch-errors
+  [kind frontmatter]
+  (->> (get kind-mismatch-keys kind)
+       (filter #(contains? frontmatter (first %)))
+       (mapv (fn [[field other-kind]]
+               (let [label (get kind-labels other-kind)]
+                 (str "README.md looks like a " label " package (it has a \"" field
+                      "\" field). Choose " label " or remove the " field " field."))))))
+
+(defn- quiz-question
+  [n raw]
+  (let [label (str "Quiz question " n)
+        question (when (map? raw) (stringify-keys raw))
+        unknown (when question
+                  (->> (keys question)
+                       (remove quiz-question-keys)
+                       sort))
+        map-errors (cond-> []
+                     (nil? question)
+                     (conj (str label " must be a map with \"question\", \"answers\" and \"correct\"."))
+
+                     (seq unknown)
+                     (conj (str label " has unknown field(s) "
+                                (str/join ", " (map #(str "\"" % "\"") unknown))
+                                ". Use only \"question\", \"answers\" and \"correct\".")))
+        prompt (get question "question")
+        prompt-errors (when question
+                        (cond
+                          (not (contains? question "question"))
+                          [(str label " is missing \"question\". Add a non-blank prompt.")]
+
+                          (not (string? prompt))
+                          [(str label " field \"question\" must be text. Write the prompt as a string.")]
+
+                          (str/blank? (str/trim prompt))
+                          [(str label " field \"question\" must not be blank. Add a prompt.")]
+
+                          (> (count (str/trim prompt)) lesson-entity/max-quiz-prompt-length)
+                          [(str label " prompt must be at most " lesson-entity/max-quiz-prompt-length
+                                " characters (currently " (count (str/trim prompt)) "). Shorten it.")]))
+        answers (get question "answers")
+        answers-errors (when question
+                         (cond
+                           (not (contains? question "answers"))
+                           [(str label " is missing \"answers\". Add a list of "
+                                 lesson-entity/min-quiz-answers " to " lesson-entity/max-quiz-answers
+                                 " answer choices.")]
+
+                           (not (sequential? answers))
+                           [(str label " field \"answers\" must be a list of "
+                                 lesson-entity/min-quiz-answers " to " lesson-entity/max-quiz-answers
+                                 " answer choices.")]
+
+                           (not (<= lesson-entity/min-quiz-answers
+                                    (count answers)
+                                    lesson-entity/max-quiz-answers))
+                           [(str label " must have " lesson-entity/min-quiz-answers " to "
+                                 lesson-entity/max-quiz-answers " answers (currently "
+                                 (count answers) "). Add or remove answer choices.")]
+
+                           :else
+                           (cond-> []
+                             (some #(not (string? %)) answers)
+                             (conj (str label " answers must be text strings."))
+
+                             (and (every? string? answers)
+                                  (some #(str/blank? (str/trim %)) answers))
+                             (conj (str label " answers must not be blank."))
+
+                             (some #(and (string? %)
+                                         (> (count (str/trim %)) lesson-entity/max-quiz-answer-length))
+                                   answers)
+                             (conj (str label " answers must each be at most "
+                                        lesson-entity/max-quiz-answer-length
+                                        " characters. Shorten them.")))))
+        correct (get question "correct")
+        answers-count (when (sequential? answers) (count answers))
+        correct-errors (when question
+                         (cond
+                           (not (contains? question "correct"))
+                           [(str label " is missing \"correct\". Add the zero-based index of exactly one correct answer.")]
+
+                           (sequential? correct)
+                           [(str label " must mark exactly one correct answer with \"correct\" (found "
+                                 (count correct) "). Use one zero-based integer index.")]
+
+                           (not (integer? correct))
+                           [(str label " field \"correct\" must be a zero-based integer answer index.")]
+
+                           (and answers-count (zero? answers-count))
+                           [(str label " \"correct\" index " correct " is out of range because there are no answers.")]
+
+                           (and answers-count (not (<= 0 correct (dec answers-count))))
+                           [(str label " \"correct\" index " correct " is out of range. Use a zero-based index from 0 to "
+                                 (dec answers-count) ".")]))
+        errors (vec (concat map-errors prompt-errors answers-errors correct-errors))]
+    {:errors errors
+     :question (when (and (empty? errors) (string? prompt) (sequential? answers))
+                 {:id nil
+                  :prompt (str/trim prompt)
+                  :answers (mapv (fn [idx answer]
+                                   {:id nil
+                                    :body (str/trim answer)
+                                    :correct? (= idx correct)})
+                                 (range)
+                                 answers)})}))
+
+(defn- quiz-from-questions
+  [label questions]
+  (if-not (sequential? questions)
+    {:errors [(str label " must be a list of question maps.")]}
+    (let [questions (vec questions)
+          count-errors (if (<= lesson-entity/min-quiz-questions
+                               (count questions)
+                               lesson-entity/max-quiz-questions)
+                         []
+                         [(str label " must have " lesson-entity/min-quiz-questions " to "
+                               lesson-entity/max-quiz-questions " questions (currently "
+                               (count questions) "). Add or remove questions.")])
+          parsed (map-indexed (fn [idx question] (quiz-question (inc idx) question)) questions)
+          errors (vec (concat count-errors (mapcat :errors parsed)))]
+      (if (seq errors)
+        {:errors errors}
+        {:quiz {:disabled false
+                :questions (mapv :question parsed)}}))))
+
+(defn- parse-quiz-file
+  [path extension text]
+  (try
+    (let [parsed (if (= extension "json")
+                   (charred/read-json text)
+                   (yaml/parse-string text))]
+      (cond
+        (not (map? parsed))
+        {:errors [(str "Quiz file \"" path "\" must contain a map with a top-level \"quiz\" list.")]}
+
+        :else
+        (let [parsed (stringify-keys parsed)]
+          (cond
+            (not (contains? parsed "quiz"))
+            {:errors [(str "Quiz file \"" path "\" is missing top-level \"quiz\". Add a \"quiz\" list of questions.")]}
+
+            (not (sequential? (get parsed "quiz")))
+            {:errors [(str "Quiz file \"" path "\" top-level \"quiz\" must be a list of questions.")]}
+
+            :else
+            (quiz-from-questions (str "Quiz file \"" path "\"") (get parsed "quiz"))))))
+    (catch Exception e
+      {:errors [(str "Quiz file \"" path "\" is not valid "
+                     (if (= extension "json") "JSON" "YAML")
+                     ": " (or (.getMessage e) "could not parse file")
+                     ". Fix the quiz file.")]})))
+
+(defn- quiz-field
+  [frontmatter files]
+  (if-not (contains? frontmatter "quiz")
+    {:errors []}
+    (let [value (get frontmatter "quiz")]
+      (cond
+        (sequential? value)
+        (quiz-from-questions "README.md field \"quiz\"" value)
+
+        (not (string? value))
+        {:errors [(str "README.md field \"quiz\" must be a list of question maps or a "
+                       "package-relative path to a .json, .yaml or .yml quiz file.")]}
+
+        :else
+        (let [normalized (normalize-package-path (str/trim value))]
+          (if-let [error (:error normalized)]
+            {:errors [(str "README.md field \"quiz\" " error ": " value
+                           ". Use a path like quiz.yaml inside the package.")]}
+            (let [path (:path normalized)
+                  extension (some-> path (str/split #"\.") last str/lower-case)]
+              (cond
+                (not (contains? quiz-file-extensions extension))
+                {:path path
+                 :errors [(str "Quiz file \"" path "\" must end in .json, .yaml or .yml. "
+                               "Rename it or convert the quiz file.")]}
+
+                (nil? (get files path))
+                {:path path
+                 :errors [(str "Quiz file \"" path "\" was not found in the package. "
+                               "Add the file or fix the quiz path.")]}
+
+                :else
+                (assoc (parse-quiz-file path extension
+                                        (String. ^bytes (file-bytes (get files path)) "UTF-8"))
+                       :path path)))))))))
+
 (defn- slug-error
   [name]
   (cond
@@ -271,9 +541,10 @@
                                  (str "Package file \"" path "\" escapes the package. Rename it to a path inside the folder or remove it."))))
         name-errors (cond-> [] (slug-error name) (conj (slug-error name)))
         package-errors (into path-errors (package-level-errors package))
-        kind-errors (if (= kind :lesson)
+        kind-errors (if (contains? supported-kinds kind)
                       []
-                      ["The selected content type is not supported yet. Choose Lesson and upload the package again."])
+                      ["The selected content type is not supported yet. Choose Lesson or Module and upload the package again."])
+        module? (= kind :module)
         readme (get files "README.md")
         readme-text (readme-string readme)
         parsed (when readme-text
@@ -297,29 +568,30 @@
               summary-check (string-field parsed "summary" "summary" 320)
               topics-check (topics-field frontmatter)
               thumbnail-check (thumbnail-field frontmatter files upload-config)
-              kind-mismatch-errors (cond-> []
-                                     (contains? frontmatter "lessons")
-                                     (conj "README.md looks like a Module package (it has a \"lessons\" field). Choose Module or remove the lessons field.")
-
-                                     (contains? frontmatter "modules")
-                                     (conj "README.md looks like a Curriculum package (it has a \"modules\" field). Choose Curriculum or remove the modules field."))
+              quiz-check (when (= kind :lesson) (quiz-field frontmatter files))
+              lessons-check (when module? (lessons-field frontmatter lookups))
+              mismatch-errors (kind-mismatch-errors kind frontmatter)
               field-errors (vec (concat
                                  (keep :error [title-check summary-check topics-check])
-                                 (when-let [error (:error thumbnail-check)] [error])))
-              errors (vec (concat name-errors package-errors kind-errors kind-mismatch-errors field-errors))
+                                 (when-let [error (:error thumbnail-check)] [error])
+                                 (:errors quiz-check)
+                                 (:errors lessons-check)))
+              errors (vec (concat name-errors package-errors kind-errors mismatch-errors field-errors))
               topics (or (:topics topics-check) [])
-              values {:title (or (:value title-check) "")
-                      :slug (or name "")
-                      :summary (or (:value summary-check) "")
-                      :topics topics
-                      :content (:body parsed)}
+              values (cond-> {:title (or (:value title-check) "")
+                              :slug (or name "")
+                              :summary (or (:value summary-check) "")
+                              :topics topics
+                              :content (:body parsed)}
+                       (:quiz quiz-check) (assoc :quiz (:quiz quiz-check))
+                       module? (assoc :lessons (or (:lessons lessons-check) [])))
               unknown-key-warnings (->> (keys frontmatter)
-                                        (remove known-lesson-keys)
-                                        (remove other-kind-keys)
+                                        (remove (get kind-known-keys kind #{}))
+                                        (remove (set (map first (get kind-mismatch-keys kind))))
                                         sort
                                         (mapv (fn [key]
                                                 (str "README.md: unknown frontmatter field \"" key "\" was ignored."))))
-              extra-warnings (extra-files-warnings files [(:path thumbnail-check)])
+              extra-warnings (extra-files-warnings files [(:path thumbnail-check) (:path quiz-check)])
               existing-topics (existing-topics-set lookups topics)
               warnings (into (vec (concat unknown-key-warnings
                                           extra-warnings
@@ -329,8 +601,10 @@
               assets (if-let [thumbnail (:asset thumbnail-check)]
                        {:thumbnail thumbnail}
                        {})]
-          {:ok? (empty? errors)
-           :errors errors
-           :warnings warnings
-           :values values
-           :assets assets})))))
+          (cond-> {:ok? (empty? errors)
+                   :errors errors
+                   :warnings warnings
+                   :values values
+                   :assets assets}
+            module? (assoc :references (or (:references lessons-check)
+                                           {:lessons [] :lesson-ids []}))))))))
