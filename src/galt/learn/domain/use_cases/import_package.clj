@@ -5,7 +5,9 @@
     [clojure.string :as str]
     [galt.learn.domain.entities.lesson :as lesson-entity]
     [galt.learn.domain.slug :as slug]
-    [galt.learn.domain.topics :as topics]))
+    [galt.learn.domain.topics :as topics]
+    [nextjournal.markdown :as md])
+  (:import (java.net URLDecoder)))
 
 (def max-package-bytes (* 150 1024 1024))
 (def max-package-files 200)
@@ -23,11 +25,15 @@
    "gif" "image/gif"})
 
 (def ^:private common-known-keys #{"title" "summary" "topics" "thumbnail"})
+
+(def ^:private video-content-types
+  {"mp4" "video/mp4"
+   "webm" "video/webm"})
 (def ^:private quiz-question-keys #{"question" "answers" "correct"})
 (def ^:private quiz-file-extensions #{"json" "yaml" "yml"})
 
 (def ^:private kind-known-keys
-  {:lesson (conj common-known-keys "quiz")
+  {:lesson (conj common-known-keys "video" "quiz")
    :module (conj common-known-keys "lessons")})
 
 (def ^:private kind-mismatch-keys
@@ -184,6 +190,50 @@
 
           :else {:topics normalized})))))
 
+(defn- asset-extension
+  [path]
+  (some-> path (str/split #"\.") last str/lower-case))
+
+(defn- describe-asset-file
+  [raw files upload-config
+   {:keys [content-types max-bytes-key supported kind limit-mb path-hint error-prefix subject field]}]
+  (let [{:keys [path error]} (normalize-package-path (str/trim raw))]
+    (if error
+      {:error (str error-prefix " " error ": " raw ". " path-hint)}
+      (let [file (get files path)
+            ext (asset-extension path)]
+        (cond
+          (nil? file)
+          {:path path
+           :error (str (subject path) " was not found in the package. Add the file or fix the " field " path.")}
+
+          (nil? (get content-types ext))
+          {:path path
+           :error (str (subject path) " must be a supported " supported
+                       ". Convert it or choose a " kind " file.")}
+
+          (> (file-size file) (get upload-config max-bytes-key))
+          {:path path
+           :error (str (subject path) " is too large. Use a " kind " under " limit-mb " MB.")}
+
+          :else
+          {:path path
+           :asset {:path path
+                   :content-type (get content-types ext)
+                   :size (file-size file)}})))))
+
+(defn- image-asset-options
+  [error-prefix subject field]
+  {:content-types image-content-types
+   :max-bytes-key :image-max-bytes
+   :supported "image (JPEG, PNG, WebP, AVIF or GIF)"
+   :kind "image"
+   :limit-mb 25
+   :path-hint "Use a path like assets/thumbnail.jpg inside the package."
+   :error-prefix error-prefix
+   :subject subject
+   :field field})
+
 (defn- thumbnail-field
   [frontmatter files upload-config]
   (let [value (get frontmatter "thumbnail")]
@@ -195,31 +245,78 @@
       {:error "README.md field \"thumbnail\" must be a package-relative path to an image file."}
 
       :else
-      (when-let [normalized (normalize-package-path (str/trim value))]
-        (if-let [error (:error normalized)]
-          {:error (str "README.md field \"thumbnail\" " error ": " value ". Use a path like assets/thumbnail.jpg inside the package.")}
-          (let [path (:path normalized)
-                file (get files path)]
-            (cond
-              (nil? file)
-              {:path path
-               :error (str "Thumbnail \"" path "\" was not found in the package. Add the file or fix the thumbnail path.")}
+      (describe-asset-file
+       value files upload-config
+       (image-asset-options
+        "README.md field \"thumbnail\""
+        #(str "Thumbnail \"" % "\"")
+        "thumbnail")))))
 
-              (nil? (get image-content-types (some-> path (str/split #"\.") last str/lower-case)))
-              {:path path
-               :error (str "Thumbnail \"" path "\" must be a supported image (JPEG, PNG, WebP, AVIF or GIF). Convert it or choose an image file.")}
+(defn- video-field
+  [frontmatter files upload-config]
+  (if-not (contains? frontmatter "video")
+    {}
+    (let [value (get frontmatter "video")]
+      (if-not (string? value)
+        {:error "README.md field \"video\" must be a package-relative path to a video file."}
+        (describe-asset-file
+         value files upload-config
+         {:content-types video-content-types
+          :max-bytes-key :video-max-bytes
+          :supported "video (MP4 or WebM)"
+          :kind "video"
+          :limit-mb 100
+          :path-hint "Use a path like assets/video.mp4 inside the package."
+          :error-prefix "README.md field \"video\""
+          :subject #(str "Video \"" % "\"")
+          :field "video"})))))
 
-              (> (file-size file) (:image-max-bytes upload-config))
-              {:path path
-               :error (str "Thumbnail \"" path "\" is too large. Use an image under "
-                           (quot (:image-max-bytes upload-config) 1048576) " MB.")}
+(defn- image-sources
+  [node]
+  (cond
+    (map? node)
+    (concat (when (= :image (:type node))
+              (when-let [src (get-in node [:attrs :src])]
+                [src]))
+            (mapcat image-sources (:content node)))
 
-              :else
-              (let [ext (some-> path (str/split #"\.") last str/lower-case)]
-                {:path path
-                 :asset {:path path
-                         :content-type (get image-content-types ext)
-                         :size (file-size file)}}))))))))
+    (sequential? node)
+    (mapcat image-sources node)
+
+    :else []))
+
+(defn- external-image-source?
+  [source]
+  (boolean (re-find #"(?i)^https?://" source)))
+
+(defn- decode-image-source
+  [source]
+  (try
+    (URLDecoder/decode (str/replace source "+" "%2B") "UTF-8")
+    (catch Exception _ source)))
+
+(defn- markdown-images-check
+  [body files upload-config]
+  (let [sources (->> (if (str/blank? (str body))
+                       []
+                       (md/parse {:disable-inline-formulas true} (str body)))
+                     (image-sources)
+                     (filter #(and (string? %) (not (external-image-source? %))))
+                     distinct)]
+    (reduce
+     (fn [{:keys [errors assets paths]} source]
+       (let [check (describe-asset-file
+                    (decode-image-source source) files upload-config
+                    (image-asset-options
+                     (str "README.md markdown image \"" source "\"")
+                     #(str "README.md markdown image \"" source "\" (" % ")")
+                     "image"))]
+         (cond-> {:errors errors :assets assets :paths paths}
+           (:error check) (update :errors conj (:error check))
+           (:path check) (update :paths conj (:path check))
+           (:asset check) (assoc-in [:assets source] (:asset check)))))
+     {:errors [] :assets {} :paths []}
+     sources)))
 
 (defn- find-lesson
   [lookups slug]
@@ -568,12 +665,14 @@
               summary-check (string-field parsed "summary" "summary" 320)
               topics-check (topics-field frontmatter)
               thumbnail-check (thumbnail-field frontmatter files upload-config)
+              video-check (when (= kind :lesson) (video-field frontmatter files upload-config))
+              image-checks (markdown-images-check (:body parsed) files upload-config)
               quiz-check (when (= kind :lesson) (quiz-field frontmatter files))
               lessons-check (when module? (lessons-field frontmatter lookups))
               mismatch-errors (kind-mismatch-errors kind frontmatter)
               field-errors (vec (concat
-                                 (keep :error [title-check summary-check topics-check])
-                                 (when-let [error (:error thumbnail-check)] [error])
+                                 (keep :error [title-check summary-check topics-check thumbnail-check video-check])
+                                 (:errors image-checks)
                                  (:errors quiz-check)
                                  (:errors lessons-check)))
               errors (vec (concat name-errors package-errors kind-errors mismatch-errors field-errors))
@@ -591,16 +690,22 @@
                                         sort
                                         (mapv (fn [key]
                                                 (str "README.md: unknown frontmatter field \"" key "\" was ignored."))))
-              extra-warnings (extra-files-warnings files [(:path thumbnail-check) (:path quiz-check)])
+              extra-warnings (extra-files-warnings
+                              files
+                              (concat [(:path thumbnail-check)
+                                       (:path video-check)
+                                       (:path quiz-check)]
+                                      (:paths image-checks)))
               existing-topics (existing-topics-set lookups topics)
               warnings (into (vec (concat unknown-key-warnings
                                           extra-warnings
                                           (topic-warnings existing-topics topics)
                                           (slug-warning name (:slug-taken-by lookups))))
                              nil)
-              assets (if-let [thumbnail (:asset thumbnail-check)]
-                       {:thumbnail thumbnail}
-                       {})]
+              assets (cond-> {}
+                       (:asset thumbnail-check) (assoc :thumbnail (:asset thumbnail-check))
+                       (:asset video-check) (assoc :video (:asset video-check))
+                       (seq (:assets image-checks)) (assoc :markdown-images (:assets image-checks)))]
           (cond-> {:ok? (empty? errors)
                    :errors errors
                    :warnings warnings

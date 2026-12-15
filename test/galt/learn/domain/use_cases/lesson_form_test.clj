@@ -20,7 +20,12 @@
            (form/parse-form {:title "Sound Money" :slug " " :topics "One"
                              :summary "" :content "" :reward-obj "5"}))))
   (testing "an explicit slug is kept"
-    (is (= "my-slug" (:slug (form/parse-form {:title "Something Else" :slug "my-slug"}))))))
+    (is (= "my-slug" (:slug (form/parse-form {:title "Something Else" :slug "my-slug"})))))
+  (testing "markdown images are present only when supplied"
+    (is (not (contains? (form/parse-form {:title "T"}) :markdown-images)))
+    (is (= {"assets/pic.png" "public/pic.png"}
+           (:markdown-images (form/parse-form {:title "T"
+                                               :markdown-images {"assets/pic.png" "public/pic.png"}}))))))
 
 (deftest validate-test
   (let [valid {:title "Title" :slug "title" :summary "" :topics [] :content "" :reward-obj 0}

@@ -1,20 +1,41 @@
 (ns galt.learn.adapters.db-lesson-repository
   (:require
     [camel-snake-kebab.core :as csk]
+    [charred.api :as charred]
+    [clojure.string :as str]
     [galt.core.adapters.db-access :refer [query query-one in-transaction]]
     [galt.learn.adapters.topic-links :as topic-links]
     [galt.learn.domain.lesson-repository :refer [LessonRepository]]
     [java-time.api :as jt])
   (:import (java.sql Timestamp)))
 
+(defn- decode-markdown-images
+  [value]
+  (cond
+    (map? value) value
+    (and (string? value) (not (str/blank? value)))
+    (try
+      (let [parsed (charred/read-json value)]
+        (when (map? parsed) parsed))
+      (catch Exception _ nil))
+    :else nil))
+
+(defn- encode-markdown-images
+  [images]
+  (when (map? images)
+    (charred/write-json-str images)))
+
 (defn- row->map
   [row]
   (when row
-    (into {}
-          (map (fn [[k v]]
-                 [(keyword (csk/->kebab-case (name k)))
-                  (if (instance? Timestamp v) (.toLocalDateTime v) v)]))
-          row)))
+    (let [m (into {}
+                  (map (fn [[k v]]
+                         [(keyword (csk/->kebab-case (name k)))
+                          (if (instance? Timestamp v) (.toLocalDateTime v) v)]))
+                  row)]
+      (cond-> m
+        (contains? m :markdown-images)
+        (update :markdown-images decode-markdown-images)))))
 
 (defn- load-quiz
   [q-fn lesson-id]
@@ -129,11 +150,13 @@
 
 (def ^:private update-columns
   [:title :slug :summary :content :thumbnail-key
-   :video-url :video-key :publish-at :reward-obj :is-free])
+   :video-url :video-key :markdown-images :publish-at :reward-obj :is-free])
 
 (defn- update-row
   [attrs]
-  (select-keys attrs update-columns))
+  (cond-> (select-keys attrs update-columns)
+    (contains? attrs :markdown-images)
+    (update :markdown-images encode-markdown-images)))
 
 (defn- insert-row
   [lesson]

@@ -30,11 +30,12 @@
   (str (Files/createTempDirectory "galt-import-routes-test" (make-array java.nio.file.attribute.FileAttribute 0))))
 
 (defn- readme
-  [& {:keys [title summary topics thumbnail extra-frontmatter]
+  [& {:keys [title summary topics thumbnail body extra-frontmatter]
       :or {title "Sound Money"
            summary "Why scarcity matters."
            topics ["bitcoin" "New Topic"]
-           thumbnail "assets/deep/thumb.png"}}]
+           thumbnail "assets/deep/thumb.png"
+           body "## Introduction\n\nBody text with [guide](assets/guide.pdf).\n"}}]
   (str "---\n"
        "title: " title "\n"
        "summary: " summary "\n"
@@ -42,7 +43,7 @@
        "thumbnail: " thumbnail "\n"
        (or extra-frontmatter "")
        "---\n"
-       "## Introduction\n\nBody with ![image](assets/deep/pic.png).\n"))
+       body))
 
 (defn- package-files
   [folder readme-content & [{:keys [thumbnail-bytes extra-files]
@@ -118,7 +119,7 @@
 
 (defn- make-app
   ([] (make-app {}))
-  ([{:keys [lesson-rows module-rows lesson-repo-opts module-repo-opts upload-result] :as _opts}]
+  ([{:keys [lesson-rows module-rows lesson-repo-opts module-repo-opts upload-result asset-url] :as _opts}]
    (let [rows (or lesson-rows (atom []))
          modules (or module-rows (atom []))
          clock (atom (Instant/parse "2026-12-15T10:00:00Z"))
@@ -134,17 +135,19 @@
          deleted-assets (atom [])
          upload-asset-use-case
          (fn [command]
-           (swap! uploads conj
-                  (-> command
-                      (assoc-in [:file :content] (slurp (:tempfile (:file command))))
-                      (update :file dissoc :tempfile)))
-           (or upload-result
-               [:ok {:key "public/abc.png"
-                     :deduplicated? false
-                     :asset {:id (random-uuid)}}
-                nil]))
+           (let [uploaded (-> command
+                              (assoc-in [:file :content] (slurp (:tempfile (:file command))))
+                              (update :file dissoc :tempfile))]
+             (swap! uploads conj uploaded)
+             (or (when (fn? upload-result) (upload-result uploaded))
+                 upload-result
+                 [:ok {:key "public/abc.png"
+                       :deduplicated? false
+                       :asset {:id (random-uuid)}}
+                  nil])))
          deps {:galt-url "http://localhost:8081"
-               :asset-url identity
+               :asset-url (or asset-url identity)
+               :asset-key identity
                :render web-helpers/render-html
                :with-new-layout web-helpers/with-new-layout
                :user-repo (reify ur/UserRepository
@@ -356,6 +359,23 @@
       (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
       (is (= "image/png" (get-in preview [:headers "Content-Type"])))))))
 
+(deftest blocking-validation-reports-video-and-markdown-image-problems
+  (with-app {} (fn [app]
+    (let [res (post-import
+               app "sound-money"
+               (readme
+                {:extra-frontmatter "video: assets/missing.mp4\n"
+                 :body "![Missing](assets/missing.png)\n"})
+               {:extra-files {"assets/not-a-video.txt" "text"}})
+          body (:body res)]
+      (is (= 422 (:status res)))
+      (is (str/includes? body "README.md markdown image"))
+      (is (str/includes? body "assets/missing.png"))
+      (is (str/includes? body "Video"))
+      (is (str/includes? body "assets/missing.mp4"))
+      (is (empty? (stage-dirs (:store-root app))))
+      (is (empty? @(:uploads app)))))))
+
 (deftest staged-files-and-token-belong-to-the-creating-admin
   (with-app {} (fn [app]
     (let [{:keys [ids]} app
@@ -408,6 +428,134 @@
                                         {:session {:user-id (:admin ids)} :params params})]
         (is (= 404 (:status second-save)))
         (is (= 1 (count @lesson-rows))))))))
+
+(deftest saving-imported-video-and-local-images-uploads-and-stores-the-map
+  (let [body (str "## Introduction\n\n"
+                  "![Local](assets/deep/pic.png)\n\n"
+                  "[ref]: assets/ref%20pic.png\n"
+                  "![Ref][ref]\n\n"
+                  "![Remote](https://example.com/remote.png)\n\n"
+                  "[Guide](docs/guide.pdf)\n")
+        opts {:upload-result
+              (fn [upload]
+                [:ok {:key (str "public/" (get-in upload [:file :filename]))
+                      :deduplicated? false
+                      :asset {:id (random-uuid)}}
+                 nil])}]
+    (with-app opts (fn [app]
+      (let [{:keys [ids lesson-rows uploads]} app
+            res (post-import
+                 app "sound-money"
+                 (readme {:extra-frontmatter "video: assets/clip.mp4\n" :body body})
+                 {:extra-files {"assets/clip.mp4" "mp4-bytes"
+                                "assets/deep/pic.png" "pic-bytes"
+                                "assets/ref pic.png" "ref-bytes"}})
+            token (location-token res)
+            location (get-in res [:headers "Location"])
+            form (get-page app location {:user-id (:admin ids)})
+            staged-thumb (str "/learn/admin/import/staged/" token "/thumbnail")
+            staged-video (str "/learn/admin/import/staged/" token "/video")
+            staged-image (str "/learn/admin/import/staged/" token "/image-0")]
+        (is (= 303 (:status res)))
+        (is (empty? @lesson-rows))
+        (is (empty? @uploads))
+        (is (= 200 (:status form)))
+        (is (str/includes? (:body form) (str/replace staged-video "/" "\\/")))
+        (is (str/includes? (:body form) "&quot;videoMode&quot;:&quot;upload&quot;"))
+        (is (= 200 (:status (get-page app staged-video {:user-id (:admin ids)}))))
+        (is (= 200 (:status (get-page app staged-image {:user-id (:admin ids)}))))
+        (let [save (session-cookie
+                    app :post "/learn/admin/lesson"
+                    {:session {:user-id (:admin ids)}
+                     :params {:title "Sound Money" :slug "sound-money"
+                              :summary "Why scarcity matters."
+                              :topics "bitcoin, new topic" :content body
+                              :thumbnail-url staged-thumb
+                              :video-source staged-video
+                              :import-token token
+                              :reward-obj "0" :publish-timing "draft"}})
+              saved (first @lesson-rows)
+              preview (get-page app (str "/learn/admin/lesson/" (:id saved) "/preview")
+                                {:user-id (:admin ids)})]
+          (is (= 303 (:status save)))
+          (is (= 1 (count @lesson-rows)))
+          (is (= body (:content saved)))
+          (is (= "public/thumb.png" (:thumbnail-key saved)))
+          (is (= "public/clip.mp4" (:video-key saved)))
+          (is (nil? (:video-url saved)))
+          (is (= {"assets/deep/pic.png" "public/pic.png"
+                  "assets/ref%20pic.png" "public/ref pic.png"}
+                 (:markdown-images saved)))
+          (is (= 4 (count @uploads)))
+          (is (= #{"thumbnail" "video" "image"}
+                 (set (map :module @uploads))))
+          (is (every? #(= :public (:visibility %)) @uploads))
+          (is (every? #(= (:admin ids) (:owner-user-id %)) @uploads))
+          (is (= #{"png-bytes" "mp4-bytes" "pic-bytes" "ref-bytes"}
+                 (set (map #(get-in % [:file :content]) @uploads))))
+          (is (str/includes? (:body preview) "src=\"public/pic.png\""))
+          (is (str/includes? (:body preview) "src=\"public/ref pic.png\""))
+          (is (str/includes? (:body preview) "src=\"https://example.com/remote.png\""))
+          (is (str/includes? (:body preview) "href=\"docs/guide.pdf\""))
+          (is (not (str/includes? (:body preview) "src=\"assets/deep/pic.png\"")))
+          (let [update (session-cookie
+                        app :post (str "/learn/admin/lesson/" (:id saved))
+                        {:session {:user-id (:admin ids)}
+                         :params {:title "Sound Money Updated" :slug "sound-money"
+                                  :summary "Why scarcity matters."
+                                  :topics "bitcoin" :content body
+                                  :reward-obj "0" :publish-timing "draft"
+                                  :_method "PUT"}})
+                edited (first @lesson-rows)
+                preview2 (get-page app (str "/learn/admin/lesson/" (:id saved) "/preview")
+                                   {:user-id (:admin ids)})]
+            (is (= 303 (:status update)))
+            (is (= "Sound Money Updated" (:title edited)))
+            (is (= {"assets/deep/pic.png" "public/pic.png"
+                    "assets/ref%20pic.png" "public/ref pic.png"}
+                   (:markdown-images edited)))
+            (is (str/includes? (:body preview2) "src=\"public/pic.png\"")))))))))
+
+(deftest failed-save-after-multiple-uploads-cleans-every-new-asset
+  (let [calls (atom 0)
+        opts {:lesson-repo-opts
+              {:find-lesson-by-slug (fn [_]
+                                      (when (= 2 (swap! calls inc))
+                                        {:id (random-uuid) :title "Race"}))}
+              :upload-result
+              (fn [upload]
+                (let [filename (get-in upload [:file :filename])]
+                  [:ok {:key (str "public/" filename)
+                        :deduplicated? false
+                        :asset {:id (random-uuid)}}
+                   nil]))}]
+    (with-app opts (fn [app]
+      (let [{:keys [ids deleted-objects deleted-assets]} app
+            body "![Pic](assets/pic.png)\n"
+            res (post-import
+                 app "sound-money"
+                 (readme {:extra-frontmatter "video: assets/clip.mp4\n" :body body})
+                 {:extra-files {"assets/clip.mp4" "mp4-bytes"
+                                "assets/pic.png" "pic-bytes"}})
+            token (location-token res)
+            staged-thumb (str "/learn/admin/import/staged/" token "/thumbnail")
+            staged-video (str "/learn/admin/import/staged/" token "/video")
+            save (session-cookie
+                  app :post "/learn/admin/lesson"
+                  {:session {:user-id (:admin ids)}
+                   :params {:title "Sound Money" :slug "sound-money"
+                            :summary "Why summaries matter."
+                            :topics "bitcoin" :content body
+                            :thumbnail-url staged-thumb
+                            :video-source staged-video
+                            :import-token token
+                            :reward-obj "0" :publish-timing "draft"}})]
+        (is (= 422 (:status save)))
+        (is (= 3 (count @deleted-objects)))
+        (is (= 3 (count @deleted-assets)))
+        (is (= 200 (:status (get-page app (str "/learn/admin/lesson/new?import=" token)
+                                      {:user-id (:admin ids)}))))
+        (is (= 200 (:status (get-page app staged-video {:user-id (:admin ids)})))))))))
 
 (deftest save-validation-failure-keeps-stage-and-previews-retryable
   (with-app {} (fn [app]
