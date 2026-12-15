@@ -98,6 +98,7 @@
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
    [galt.learn.adapters.db-topic-suggestion-repository :refer [new-db-topic-suggestion-repository]]
+   [galt.learn.adapters.github-client :refer [new-github-client]]
    [galt.learn.adapters.memory-staged-import-store :as memory-staged-import-store]
    [galt.learn.domain.staged-import-store :as staged-import-store]
    [galt.learn.domain.use-cases.import-package :as import-package]
@@ -385,7 +386,10 @@
            (fn [{{:keys [url store-id api-key]} ::ds/config}]
              (new-btcpay-payment-gateway url store-id api-key))
            :config
-           {:url (ds/ref [:env :btcpay-url]) :store-id (ds/ref [:env :btcpay-store-id]) :api-key (ds/ref [:env :btcpay-api-key])}}}
+           {:url (ds/ref [:env :btcpay-url]) :store-id (ds/ref [:env :btcpay-store-id]) :api-key (ds/ref [:env :btcpay-api-key])}}
+
+     :github
+     #::ds{:start (fn [_] (new-github-client))}}
 
     :use-cases
     {:invitation-dashboard-use-case
@@ -924,6 +928,7 @@
                :asset-repo (config :asset-repo)
                :upload-config (config :upload-config)
                :staged-import-store (config :staged-import-store)
+               :github-client (config :github-client)
                :asset-url (:asset-url (config :file-storage))
                :asset-key (:asset-key (config :file-storage))
                :link-for-route (fn [route-name & [path-params]]
@@ -962,6 +967,7 @@
             :asset-repo (ds/ref [:storage :asset])
             :upload-config (ds/ref [:env :asset-store :upload-config])
             :staged-import-store (ds/ref [:storage :staged-import])
+            :github-client (ds/ref [:gateways :github])
             :galt-url (ds/ref [:env :galt-root-url])
             :btcpay-webhook-secret (ds/ref [:env :btcpay-webhook-secret])
              :login-challenge (ds/ref [:storage :login-challenge])

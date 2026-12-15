@@ -470,7 +470,7 @@
                  "});})()"))])
 
 (defn- import-modal
-  [{:keys [import-errors import-kind]}]
+  [{:keys [import-errors import-kind import-github-url]}]
   [:dialog {:id "import-modal"
             :aria-labelledby "import-modal-title"
             :class ["m-auto" "w-full" "max-w-xl" "rounded-lg"
@@ -517,13 +517,31 @@
               :webkitdirectory true
               :directory true
               :multiple true
-              :required true
               :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
                       "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
                       "focus:outline-none" "focus:border-border-gold"]}]
      [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
       "Choose the folder containing README.md at its root. Its folder structure and name are kept."]
      [:input {:id "import-package-name" :type "hidden" :name "package-name"}]]
+    [:fieldset {:class ["flex" "flex-col" "gap-2"]}
+     [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                       "text-on-surface-variant"]}
+      "3. GitHub folder URL"]
+     [:label {:for "import-github-url"
+              :class ["font-body" "text-body-sm" "text-text-primary"]}
+      "Public GitHub folder URL"]
+     [:input {:id "import-github-url"
+              :type "url"
+              :name "github-url"
+              :value (or import-github-url "")
+              :placeholder "https://github.com/<owner>/<repo>/tree/<ref>/<path>"
+              :aria-describedby "import-github-url-hint"
+              :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+                      "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
+                      "focus:outline-none" "focus:border-border-gold"]}]
+     [:p {:id "import-github-url-hint"
+          :class ["font-body" "text-body-sm" "text-text-muted"]}
+      "Paste a public folder URL like https://github.com/<owner>/<repo>/tree/<ref>/<path>. Public repositories only; no sign-in is required."]]
     (import-error-list import-errors)
     [:div {:class ["flex" "items-center" "justify-end" "gap-2" "pt-1"]}
      [:button {:type "button"

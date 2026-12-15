@@ -6,6 +6,7 @@
             [galt.core.infrastructure.web.routes :as core-routes]
             [galt.learn.adapters.memory-staged-import-store :as memory-store]
             [galt.learn.domain.curriculum-repository :as curriculum-repo]
+            [galt.learn.domain.github-client :as github-client]
             [galt.learn.domain.lesson-repository :as repo]
             [galt.learn.domain.module-repository :as module-repo]
             [galt.learn.domain.staged-import-store :as staged-store]
@@ -100,7 +101,7 @@
 
 (defn- make-app
   ([] (make-app {}))
-  ([{:keys [lesson-rows lesson-repo-opts upload-result] :as _opts}]
+  ([{:keys [lesson-rows lesson-repo-opts upload-result github-client] :as _opts}]
    (let [rows (or lesson-rows (atom []))
          clock (atom (Instant/parse "2026-12-15T10:00:00Z"))
          store-root (temp-root)
@@ -140,6 +141,7 @@
                :topic-suggestion-repo (empty-suggestion-repo)
                :upload-asset-use-case upload-asset-use-case
                :staged-import-store staged-store
+               :github-client github-client
                :file-storage {:delete-object (fn [key] (swap! deleted-objects conj key))}
                :asset-repo (reify asset-repo/AssetRepository
                              (delete-asset [_ id] (swap! deleted-assets conj id)))
@@ -486,3 +488,171 @@
         (is (str/includes? (:body unchanged) "already used by Existing Lesson"))
         (is (= 303 (:status renamed)))
         (is (= "sound-money-2" (:slug (last @rows)))))))))
+
+
+(defn- fake-github
+  [{:keys [refs files fetch-errors ref-errors]
+    :or {refs {"main" "sha-main"}
+         files {"sha-main" {"sound-money/README.md" (readme)
+                            "sound-money/assets/deep/thumb.png"
+                            {:bytes (.getBytes "png-bytes" "UTF-8")
+                             :content-type "image/png"}}}}}]
+  (let [fetched (atom [])
+        resolved (atom [])]
+    {:client (reify github-client/GitHubClient
+               (resolve-ref [_ owner repo ref]
+                 (swap! resolved conj [owner repo ref])
+                 (or (get ref-errors ref)
+                     (if-let [sha (get refs ref)]
+                       {:sha sha}
+                       {:error :not-found})))
+               (fetch-file [_ {:keys [sha path max-bytes]}]
+                 (swap! fetched conj path)
+                 (or (get fetch-errors path)
+                     (let [v (get-in files [sha path])]
+                       (cond
+                         (nil? v) {:error :not-found}
+                         (and (:size v) (> (:size v) max-bytes)) {:error :too-large}
+                         :else
+                         (let [bs (if (string? v)
+                                    (.getBytes ^String v "UTF-8")
+                                    (:bytes v))]
+                           {:bytes bs
+                            :size (alength ^bytes bs)
+                            :content-type (when (map? v) (:content-type v))}))))))
+     :fetched fetched
+     :resolved resolved}))
+
+(defn- post-github-import
+  [{:keys [ids] :as app} github-url]
+  (session-cookie app :post "/learn/admin/import"
+                  {:session {:user-id (:admin ids)}
+                   :params {:kind "lesson" :github-url github-url}}))
+
+(deftest studio-modal-offers-public-github-folder-url
+  (with-app {} (fn [app]
+    (let [res (get-page app "/learn/admin" {:user-id (:admin (:ids app))})
+          body (:body res)]
+      (is (= 200 (:status res)))
+      (is (str/includes? body "name=\"github-url\""))
+      (is (str/includes? body "GitHub folder URL"))
+      (is (not (str/includes? body "github-token")))
+      (is (not (str/includes? body "GitHub token")))))))
+
+(deftest github-import-stages-and-saves-same-as-folder-import
+  (let [{:keys [client fetched]}
+        (fake-github
+         {:refs {"feature/import" "sha-import"}
+          :files {"sha-import" {"packages/sound-money/README.md"
+                                (readme {:extra-frontmatter "reward: 50\n"})
+                                "packages/sound-money/assets/deep/thumb.png"
+                                {:bytes (.getBytes "png-bytes" "UTF-8")
+                                 :content-type "image/png"}
+                                "packages/sound-money/notes/unrelated.txt" "do not fetch"}}})]
+    (with-app {:github-client client} (fn [app]
+      (let [{:keys [ids lesson-rows uploads]} app
+            res (post-github-import app "https://github.com/acme/learn/tree/feature/import/packages/sound-money/")
+            location (get-in res [:headers "Location"])
+            token (location-token res)
+            form (get-page app location {:user-id (:admin ids)})
+            form-body (:body form)
+            staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+            preview (get-page app staged-url {:user-id (:admin ids)})]
+        (is (= 303 (:status res)))
+        (is (str/starts-with? location "/learn/admin/lesson/new?import="))
+        (is (= ["packages/sound-money/README.md"
+                "packages/sound-money/assets/deep/thumb.png"]
+               @fetched))
+        (is (empty? @lesson-rows))
+        (is (empty? @uploads))
+        (is (= 200 (:status form)))
+        (is (str/includes? form-body "Sound Money"))
+        (is (str/includes? form-body "Why scarcity matters."))
+        (is (str/includes? form-body "Import warnings"))
+        (is (str/includes? form-body "reward"))
+        (is (str/includes? form-body "Discard import"))
+        (is (= 200 (:status preview)))
+        (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
+        (let [save (session-cookie app :post "/learn/admin/lesson"
+                                   {:session {:user-id (:admin ids)}
+                                    :params {:title "Sound Money" :slug "sound-money"
+                                             :summary "Why scarcity matters."
+                                             :topics "bitcoin, new topic"
+                                             :content "## Introduction\n\nBody."
+                                             :thumbnail-url staged-url :import-token token
+                                             :reward-obj "0" :publish-timing "draft"}})]
+          (is (= 303 (:status save))))
+        (is (= 1 (count @lesson-rows)))
+        (is (= "public/abc.png" (:thumbnail-key (first @lesson-rows))))
+        (is (= 1 (count @uploads))))))))
+(deftest github-import-rejects-invalid-url-shapes-in-modal
+  (doseq [[label url]
+          [["repository root" "https://github.com/acme/learn"]
+           ["tree root" "https://github.com/acme/learn/tree/main"]
+           ["blob" "https://github.com/acme/learn/blob/main/sound-money/README.md"]
+           ["non-https" "http://github.com/acme/learn/tree/main/sound-money"]
+           ["other host" "https://gitlab.com/acme/learn/tree/main/sound-money"]]]
+    (testing label
+      (let [{:keys [client fetched]} (fake-github {})]
+        (with-app {:github-client client} (fn [app]
+          (let [res (post-github-import app url)
+                body (:body res)]
+            (is (= 422 (:status res)))
+            (is (str/includes? body "The package could not be imported"))
+            (is (str/includes? body "id=\"import-modal\""))
+            (is (str/includes? body "https://github.com/"))
+            (is (empty? @fetched))
+            (is (empty? (stage-dirs (:store-root app)))))))))))
+
+(deftest github-import-access-path-rate-and-network-failures-show-in-modal
+  (doseq [[label opts url expected]
+          [["inaccessible repository" {:refs {}}
+            "https://github.com/acme/learn/tree/main/sound-money" "public"]
+           ["missing folder" {:fetch-errors {"sound-money/README.md" {:error :not-found}}}
+            "https://github.com/acme/learn/tree/main/sound-money" "README.md"]
+           ["missing referenced file" {:files {"sha-main" {"sound-money/README.md" (readme)}}}
+            "https://github.com/acme/learn/tree/main/sound-money" "Thumbnail"]
+           ["rate limit" {:ref-errors {"main" {:error :rate-limited}}}
+            "https://github.com/acme/learn/tree/main/sound-money" "rate limit"]
+           ["network failure" {:ref-errors {"main" {:error :network}}}
+            "https://github.com/acme/learn/tree/main/sound-money" "Could not reach GitHub"]]]
+    (testing label
+      (let [{:keys [client]} (fake-github opts)]
+        (with-app {:github-client client} (fn [app]
+          (let [res (post-github-import app url)
+                body (:body res)]
+            (is (= 422 (:status res)))
+            (is (str/includes? body "The package could not be imported"))
+            (is (str/includes? body expected) body)
+            (is (str/includes? body "id=\"import-modal\""))
+            (is (empty? (stage-dirs (:store-root app)))))))))))
+
+(deftest github-import-stops-oversized-fetches
+  (testing "thumbnail over the image limit"
+    (let [{:keys [client fetched]}
+          (fake-github
+           {:files {"sha-main" {"sound-money/README.md" (readme)
+                                "sound-money/assets/deep/thumb.png"
+                                {:bytes (.getBytes "x" "UTF-8")
+                                 :size (inc (* 25 1024 1024))}}}})]
+      (with-app {:github-client client} (fn [app]
+        (let [res (post-github-import app "https://github.com/acme/learn/tree/main/sound-money")
+              body (:body res)]
+          (is (= 422 (:status res)))
+          (is (str/includes? body "25 MB"))
+          (is (= ["sound-money/README.md" "sound-money/assets/deep/thumb.png"] @fetched))
+          (is (empty? (stage-dirs (:store-root app)))))))))
+  (testing "package over the 150 MB limit"
+    (let [{:keys [client fetched]}
+          (fake-github
+           {:files {"sha-main" {"sound-money/README.md"
+                                {:bytes (.getBytes "x" "UTF-8")
+                                 :size (inc (* 150 1024 1024))}}}})]
+      (with-app {:github-client client} (fn [app]
+        (let [res (post-github-import app "https://github.com/acme/learn/tree/main/sound-money")
+              body (:body res)]
+          (is (= 422 (:status res)))
+          (is (str/includes? body "150 MB"))
+          (is (= ["sound-money/README.md"] @fetched))
+          (is (empty? (stage-dirs (:store-root app)))))))))
+)

@@ -21,6 +21,7 @@
             [galt.learn.domain.use-cases.catalog :as catalog]
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.dismiss-topic-suggestion :as dismiss-suggestion]
+            [galt.learn.domain.use-cases.github-import :as github-import]
             [galt.learn.domain.use-cases.import-package :as package-import]
             [galt.learn.domain.use-cases.learning-progress :as lp]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
@@ -542,39 +543,64 @@
   {:image-max-bytes (* 25 1024 1024)
    :video-max-bytes (* 100 1024 1024)})
 
+(defn- github-url-param
+  [req]
+  (some-> (or (get-in req [:params :github-url])
+              (get-in req [:params "github-url"])
+              (get-in req [:multipart-params "github-url"]))
+          str str/trim not-empty))
+
+(defn- import-error-page
+  [deps req kind github-url errors]
+  (studio-page deps req http-status/unprocessable-entity
+               (cond-> {:import-errors errors
+                        :import-open? true
+                        :import-kind (name kind)}
+                 github-url (assoc :import-github-url github-url))))
+
+(defn- read-import-package
+  [{:keys [github-client] :as _deps} req upload-config]
+  (if-let [github-url (github-url-param req)]
+    (if github-client
+      (github-import/fetch-package github-client github-url upload-config)
+      {:package nil :errors ["GitHub import is not available. Try again later or upload the folder instead."]})
+    {:package (package-source/read-folder-package (package-name-param req)
+                                                  (uploaded-package-files req))
+     :errors []}))
+
 (defn import-package
   [{:keys [lesson-repo topic-repo upload-config staged-import-store] :as deps} req]
   (let [kind (keyword (or (get-in req [:params :kind])
                           (get-in req [:params "kind"])
                           (get-in req [:multipart-params "kind"])
                           "lesson"))
-        package (package-source/read-folder-package (package-name-param req)
-                                                    (uploaded-package-files req))
-        slug-title (when lesson-repo
-                     (repo/find-lesson-title-by-slug lesson-repo (:name package)))
-        result (package-import/validate-package
-                package kind
-                {:upload-config (merge default-upload-config upload-config)
-                 :slug-taken-by (when slug-title {:title slug-title})
-                 :find-existing-topics (when topic-repo
-                                         (fn [names]
-                                           (topic-repo/find-existing-topics topic-repo names)))})]
-    (if (seq (:errors result))
-      (studio-page deps req http-status/unprocessable-entity
-                   {:import-errors (:errors result)
-                    :import-open? true
-                    :import-kind (name kind)})
-      (let [stage (staged-store/create-stage!
-                   staged-import-store
-                   (get-in req [:session :user-id])
-                   {:kind kind
-                    :values (:values result)
-                    :warnings (:warnings result)
-                    :files (staged-asset-files package result)})
-            token (:token stage)]
-        {:status http-status/see-other
-         :headers {"Location" (str "/learn/admin/lesson/new?import="
-                                   (java.net.URLEncoder/encode token "UTF-8"))}}))))
+        github-url (github-url-param req)
+        merged-upload-config (merge default-upload-config upload-config)
+        {:keys [package errors]} (read-import-package deps req merged-upload-config)]
+    (if (seq errors)
+      (import-error-page deps req kind github-url errors)
+      (let [slug-title (when lesson-repo
+                         (repo/find-lesson-title-by-slug lesson-repo (:name package)))
+            result (package-import/validate-package
+                    package kind
+                    {:upload-config merged-upload-config
+                     :slug-taken-by (when slug-title {:title slug-title})
+                     :find-existing-topics (when topic-repo
+                                             (fn [names]
+                                               (topic-repo/find-existing-topics topic-repo names)))})]
+        (if (seq (:errors result))
+          (import-error-page deps req kind github-url (:errors result))
+          (let [stage (staged-store/create-stage!
+                       staged-import-store
+                       (get-in req [:session :user-id])
+                       {:kind kind
+                        :values (:values result)
+                        :warnings (:warnings result)
+                        :files (staged-asset-files package result)})
+                token (:token stage)]
+            {:status http-status/see-other
+             :headers {"Location" (str "/learn/admin/lesson/new?import="
+                                       (java.net.URLEncoder/encode token "UTF-8"))}}))))))
 
 (defn staged-file
   [{:keys [staged-import-store]} req]

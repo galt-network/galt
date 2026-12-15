@@ -117,6 +117,21 @@
       (boolean (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:" path))
       (some #(= ".." %) (str/split path #"/"))))
 
+(defn referenced-paths
+  "Package-relative files referenced by README.md beyond its markdown body."
+  [files]
+  (let [readme-text (readme-string (get files "README.md"))
+        parsed (when readme-text
+                 (let [split (split-frontmatter readme-text)]
+                   (when-not (:error split)
+                     (parse-frontmatter split))))
+        thumbnail (get-in parsed [:frontmatter "thumbnail"])]
+    (if (and (string? thumbnail) (not (str/blank? thumbnail)))
+      (if-let [path (:path (normalize-package-path (str/trim thumbnail)))]
+        (if (= "README.md" path) [] [path])
+        [])
+      [])))
+
 (defn- string-field
   [{:keys [frontmatter]}
    field label max-length]
