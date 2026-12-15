@@ -469,77 +469,112 @@
                  "n.value=file&&file.webkitRelativePath?file.webkitRelativePath.split('/')[0]:'';"
                  "});})()"))])
 
+(defn- import-source-radio
+  [{:keys [value label hint checked?]}]
+  [:label {:class ["flex" "items-start" "gap-2.5" "p-3" "rounded-lg" "cursor-pointer"
+                   "bg-surface-container-lowest" "border"
+                   (if checked? "border-primary" "border-border-subtle")]}
+   [:input {:type "radio" :name "source" :value value
+            :class ["mt-0.5"] :checked checked?
+            :data-on:change (str "$importSource = '" value "'")}]
+   [:span {:class ["flex" "flex-col"]}
+    [:span {:class ["font-label" "text-label-md" "uppercase" "text-text-primary"]} label]
+    [:span {:class ["font-body" "text-body-sm" "text-text-muted"]} hint]]])
+
 (defn- import-modal
-  [{:keys [import-errors import-kind]}]
-  [:dialog {:id "import-modal"
-            :aria-labelledby "import-modal-title"
-            :class ["m-auto" "w-full" "max-w-xl" "rounded-lg"
-                    "border" "border-border-subtle" "border-t-2" "border-t-primary"
-                    "bg-surface-container-lowest" "text-text-primary" "p-6"
-                    "backdrop:bg-canvas-base/80"]
-            :data-effect "$importOpen ? (el.open || el.showModal()) : (el.open && el.close())"
-            :data-on:cancel__prevent "$importOpen = false"}
-   [:form {:method "POST"
-           :action "/learn/admin/import"
-           :enctype "multipart/form-data"
-           :class ["flex" "flex-col" "gap-5"]}
-    [:div {:class ["flex" "items-start" "justify-between" "gap-4"]}
-     [:h2 {:id "import-modal-title"
-           :class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"]}
-      "Import materials"]
-     [:button {:type "button" :aria-label "Close import dialog"
-               :class ["p-1.5" "rounded-lg" "text-text-muted" "hover:text-primary-fixed"]
-               :data-on:click "$importOpen = false"}
-      (icon [] "close")]]
-    [:fieldset {:class ["flex" "flex-col" "gap-2"]}
-     [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
-                       "text-on-surface-variant"]}
-      "1. Content type"]
-     [:label {:for "import-kind"
-              :class ["font-body" "text-body-sm" "text-text-primary"]}
-      "Content type"]
-     [:select {:id "import-kind" :name "kind"
-               :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
-                       "text-on-surface" "font-body" "text-body-md" "px-4" "py-3" "rounded"
-                       "focus:outline-none" "focus:border-border-gold"]}
-      [:option {:value "lesson" :selected (or (nil? import-kind) (= "lesson" import-kind))}
-       "Lesson"]
-      [:option {:value "module" :selected (= "module" import-kind)}
-       "Module"]
-      [:option {:value "curriculum" :selected (= "curriculum" import-kind)}
-       "Curriculum"]]]
-    [:fieldset {:class ["flex" "flex-col" "gap-2"]}
-     [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
-                       "text-on-surface-variant"]}
-      "2. Package folder"]
-     [:label {:for "import-package-files"
-              :class ["font-body" "text-body-sm" "text-text-primary"]}
-      "Package folder"]
-     [:input {:id "import-package-files"
-              :type "file"
-              :name "package-files"
-              :webkitdirectory true
-              :directory true
-              :multiple true
-              :required true
-              :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
-                      "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
-                      "focus:outline-none" "focus:border-border-gold"]}]
-     [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
-      "Choose the folder containing README.md at its root. Its folder structure and name are kept."]
-     [:input {:id "import-package-name" :type "hidden" :name "package-name"}]]
-    (import-error-list import-errors)
-    [:div {:class ["flex" "items-center" "justify-end" "gap-2" "pt-1"]}
-     [:button {:type "button"
-               :class ["px-4" "py-2" "rounded-lg" "border" "border-border-subtle"
-                       "font-label" "text-label-md" "uppercase" "text-text-muted"]
-               :data-on:click "$importOpen = false"}
-      "Cancel"]
-     [:button {:type "submit"
-               :class ["px-5" "py-2.5" "rounded-lg" "bg-primary" "hover:text-on-primary-fixed"
-                       "hover:bg-primary-fixed" "text-on-primary" "font-label" "text-label-md" "uppercase"]}
-      "Check package"]]
-    (import-package-name-script)]])
+  [{:keys [import-errors import-kind import-source]}]
+  (let [source (if (= "zip" import-source) "zip" "folder")]
+    [:dialog {:id "import-modal"
+              :aria-labelledby "import-modal-title"
+              :class ["m-auto" "w-full" "max-w-xl" "rounded-lg"
+                      "border" "border-border-subtle" "border-t-2" "border-t-primary"
+                      "bg-surface-container-lowest" "text-text-primary" "p-6"
+                      "backdrop:bg-canvas-base/80"]
+              :data-effect "$importOpen ? (el.open || el.showModal()) : (el.open && el.close())"
+              :data-on:cancel__prevent "$importOpen = false"}
+     [:form {:method "POST"
+             :action "/learn/admin/import"
+             :enctype "multipart/form-data"
+             :class ["flex" "flex-col" "gap-5"]}
+      [:div {:class ["flex" "items-start" "justify-between" "gap-4"]}
+       [:h2 {:id "import-modal-title"
+             :class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"]}
+        "Import materials"]
+       [:button {:type "button" :aria-label "Close import dialog"
+                 :class ["p-1.5" "rounded-lg" "text-text-muted" "hover:text-primary-fixed"]
+                 :data-on:click "$importOpen = false"}
+        (icon [] "close")]]
+      [:fieldset {:class ["flex" "flex-col" "gap-2"]}
+       [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                         "text-on-surface-variant"]}
+        "1. Content type"]
+       [:label {:for "import-kind"
+                :class ["font-body" "text-body-sm" "text-text-primary"]}
+        "Content type"]
+       [:select {:id "import-kind" :name "kind"
+                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+                         "text-on-surface" "font-body" "text-body-md" "px-4" "py-3" "rounded"
+                         "focus:outline-none" "focus:border-border-gold"]}
+        [:option {:value "lesson" :selected (or (nil? import-kind) (= "lesson" import-kind))}
+         "Lesson"]
+        [:option {:value "module" :selected (= "module" import-kind)}
+         "Module"]
+        [:option {:value "curriculum" :selected (= "curriculum" import-kind)}
+         "Curriculum"]]]
+      [:fieldset {:class ["flex" "flex-col" "gap-2"]}
+       [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                         "text-on-surface-variant"]}
+        "2. Package folder or ZIP"]
+       [:div {:class ["grid" "gap-2" "md:grid-cols-2"]}
+        (import-source-radio {:value "folder" :label "Folder"
+                              :hint "Pick the package folder."
+                              :checked? (= "folder" source)})
+        (import-source-radio {:value "zip" :label "ZIP file"
+                              :hint "Choose a .zip of the package folder."
+                              :checked? (= "zip" source)})]
+       [:div {:class ["flex" "flex-col" "gap-2"]
+              :data-show "$importSource === 'folder'"}
+        [:label {:for "import-package-files"
+                 :class ["font-body" "text-body-sm" "text-text-primary"]}
+         "Package folder"]
+        [:input {:id "import-package-files"
+                 :type "file"
+                 :name "package-files"
+                 :webkitdirectory true
+                 :directory true
+                 :multiple true
+                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+                         "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
+                         "focus:outline-none" "focus:border-border-gold"]}]
+        [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
+         "Choose the folder containing README.md at its root. Its folder structure and name are kept."]]
+       [:div {:class ["flex" "flex-col" "gap-2"]
+              :data-show "$importSource === 'zip'"}
+        [:label {:for "import-package-zip"
+                 :class ["font-body" "text-body-sm" "text-text-primary"]}
+         "Package ZIP file"]
+        [:input {:id "import-package-zip"
+                 :type "file"
+                 :name "package-zip"
+                 :accept ".zip,application/zip"
+                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+                         "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
+                         "focus:outline-none" "focus:border-border-gold"]}]
+        [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
+         "Choose a .zip file of the package folder. The archive must contain one top-level folder with README.md at its root."]]
+       [:input {:id "import-package-name" :type "hidden" :name "package-name"}]]
+      (import-error-list import-errors)
+      [:div {:class ["flex" "items-center" "justify-end" "gap-2" "pt-1"]}
+       [:button {:type "button"
+                 :class ["px-4" "py-2" "rounded-lg" "border" "border-border-subtle"
+                         "font-label" "text-label-md" "uppercase" "text-text-muted"]
+                 :data-on:click "$importOpen = false"}
+        "Cancel"]
+       [:button {:type "submit"
+                 :class ["px-5" "py-2.5" "rounded-lg" "bg-primary" "hover:text-on-primary-fixed"
+                         "hover:bg-primary-fixed" "text-on-primary" "font-label" "text-label-md" "uppercase"]}
+        "Check package"]]
+      (import-package-name-script)]]))
 
 (defn present
   [model]
@@ -549,6 +584,8 @@
           :data-signals (charred/write-json-str {:publishId "" :deleteId ""
                                                  :publishKind "lesson" :deleteKind "lesson"
                                                  :publishTiming "immediate"
+                                                 :importSource (if (= "zip" (:import-source model))
+                                                                 "zip" "folder")
                                                  :importOpen (boolean (:import-open? model))})}
     [:header {:class ["flex" "flex-col" "gap-2"]}
      [:h1 {:class ["font-display" "text-display-lg" "font-bold"

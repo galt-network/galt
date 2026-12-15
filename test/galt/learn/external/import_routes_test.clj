@@ -17,9 +17,11 @@
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock])
-  (:import (java.net URLDecoder)
+  (:import (java.io ByteArrayOutputStream)
+           (java.net URLDecoder)
            (java.nio.file Files)
-           (java.time Instant)))
+           (java.time Instant)
+           (java.util.zip ZipEntry ZipOutputStream)))
 
 (def ^:private admin-id #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private other-admin-id #uuid "00000000-0000-0000-0000-000000000002")
@@ -30,11 +32,12 @@
   (str (Files/createTempDirectory "galt-import-routes-test" (make-array java.nio.file.attribute.FileAttribute 0))))
 
 (defn- readme
-  [& {:keys [title summary topics thumbnail extra-frontmatter]
+  [& {:keys [title summary topics thumbnail body extra-frontmatter]
       :or {title "Sound Money"
            summary "Why scarcity matters."
            topics ["bitcoin" "New Topic"]
-           thumbnail "assets/deep/thumb.png"}}]
+           thumbnail "assets/deep/thumb.png"
+           body "## Introduction\n\nBody text with [guide](assets/guide.pdf).\n"}}]
   (str "---\n"
        "title: " title "\n"
        "summary: " summary "\n"
@@ -42,7 +45,7 @@
        "thumbnail: " thumbnail "\n"
        (or extra-frontmatter "")
        "---\n"
-       "## Introduction\n\nBody with ![image](assets/deep/pic.png).\n"))
+       body))
 
 (defn- package-files
   [folder readme-content & [{:keys [thumbnail-bytes extra-files]
@@ -136,7 +139,7 @@
 (defn- make-app
   ([] (make-app {}))
   ([{:keys [lesson-rows module-rows curriculum-rows lesson-repo-opts module-repo-opts
-            curriculum-repo-opts upload-result] :as _opts}]
+            curriculum-repo-opts upload-result asset-url] :as _opts}]
    (let [rows (or lesson-rows (atom []))
          modules (or module-rows (atom []))
          curricula (or curriculum-rows (atom []))
@@ -153,17 +156,19 @@
          deleted-assets (atom [])
          upload-asset-use-case
          (fn [command]
-           (swap! uploads conj
-                  (-> command
-                      (assoc-in [:file :content] (slurp (:tempfile (:file command))))
-                      (update :file dissoc :tempfile)))
-           (or upload-result
-               [:ok {:key "public/abc.png"
-                     :deduplicated? false
-                     :asset {:id (random-uuid)}}
-                nil]))
+           (let [uploaded (-> command
+                              (assoc-in [:file :content] (slurp (:tempfile (:file command))))
+                              (update :file dissoc :tempfile))]
+             (swap! uploads conj uploaded)
+             (or (when (fn? upload-result) (upload-result uploaded))
+                 upload-result
+                 [:ok {:key "public/abc.png"
+                       :deduplicated? false
+                       :asset {:id (random-uuid)}}
+                  nil])))
          deps {:galt-url "http://localhost:8081"
-               :asset-url identity
+               :asset-url (or asset-url identity)
+               :asset-key identity
                :render web-helpers/render-html
                :with-new-layout web-helpers/with-new-layout
                :user-repo (reify ur/UserRepository
@@ -245,6 +250,38 @@
                                                                {:extra-files extra-files
                                                                 :thumbnail-bytes thumbnail-bytes})}}))
 
+(defn- zip-bytes
+  [entries]
+  (let [out (ByteArrayOutputStream.)]
+    (with-open [zip (ZipOutputStream. out)]
+      (doseq [[path content] entries]
+        (.putNextEntry zip (ZipEntry. path))
+        (.write zip (.getBytes (str content) "UTF-8"))
+        (.closeEntry zip)))
+    (.toByteArray out)))
+
+(defn- zip-entries
+  [folder readme-content & [{:keys [extra-files thumbnail-bytes]
+                             :or {thumbnail-bytes "png-bytes"}}]]
+  (into [[(str folder "/README.md") readme-content]
+         [(str folder "/assets/deep/thumb.png") thumbnail-bytes]]
+        (map (fn [[path content]]
+               [(str folder "/" path) content]))
+        (or extra-files {})))
+
+(defn- post-zip
+  [{:keys [ids] :as app} entries & [{:keys [session source]
+                                    :or {session {:user-id (:admin ids)}
+                                         source "zip"}}]]
+  (session-cookie app :post "/learn/admin/import"
+                  {:session session
+                   :params {:kind "lesson" :source source}
+                   :multipart {"kind" "lesson"
+                               "source" source
+                               "package-zip" {:filename "package.zip"
+                                              :content-type "application/zip"
+                                              :bytes (zip-bytes entries)}}}))
+
 (defn- location-token
   [response]
   (when-let [location (get-in response [:headers "Location"])]
@@ -297,6 +334,11 @@
       (is (str/includes? body "2. Package folder"))
       (is (str/includes? body "webkitdirectory"))
       (is (str/includes? body "name=\"package-files\""))
+      (is (str/includes? body "name=\"package-zip\""))
+      (is (str/includes? body "accept=\".zip"))
+      (is (str/includes? body "name=\"source\""))
+      (is (str/includes? body "value=\"zip\""))
+      (is (str/includes? body "ZIP file"))
       (is (str/includes? body "value=\"lesson\""))))))
 
 (deftest import-routes-are-admin-and-same-origin-protected
@@ -376,6 +418,23 @@
       (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
       (is (= "image/png" (get-in preview [:headers "Content-Type"])))))))
 
+(deftest blocking-validation-reports-video-and-markdown-image-problems
+  (with-app {} (fn [app]
+    (let [res (post-import
+               app "sound-money"
+               (readme
+                {:extra-frontmatter "video: assets/missing.mp4\n"
+                 :body "![Missing](assets/missing.png)\n"})
+               {:extra-files {"assets/not-a-video.txt" "text"}})
+          body (:body res)]
+      (is (= 422 (:status res)))
+      (is (str/includes? body "README.md markdown image"))
+      (is (str/includes? body "assets/missing.png"))
+      (is (str/includes? body "Video"))
+      (is (str/includes? body "assets/missing.mp4"))
+      (is (empty? (stage-dirs (:store-root app))))
+      (is (empty? @(:uploads app)))))))
+
 (deftest staged-files-and-token-belong-to-the-creating-admin
   (with-app {} (fn [app]
     (let [{:keys [ids]} app
@@ -428,6 +487,134 @@
                                         {:session {:user-id (:admin ids)} :params params})]
         (is (= 404 (:status second-save)))
         (is (= 1 (count @lesson-rows))))))))
+
+(deftest saving-imported-video-and-local-images-uploads-and-stores-the-map
+  (let [body (str "## Introduction\n\n"
+                  "![Local](assets/deep/pic.png)\n\n"
+                  "[ref]: assets/ref%20pic.png\n"
+                  "![Ref][ref]\n\n"
+                  "![Remote](https://example.com/remote.png)\n\n"
+                  "[Guide](docs/guide.pdf)\n")
+        opts {:upload-result
+              (fn [upload]
+                [:ok {:key (str "public/" (get-in upload [:file :filename]))
+                      :deduplicated? false
+                      :asset {:id (random-uuid)}}
+                 nil])}]
+    (with-app opts (fn [app]
+      (let [{:keys [ids lesson-rows uploads]} app
+            res (post-import
+                 app "sound-money"
+                 (readme {:extra-frontmatter "video: assets/clip.mp4\n" :body body})
+                 {:extra-files {"assets/clip.mp4" "mp4-bytes"
+                                "assets/deep/pic.png" "pic-bytes"
+                                "assets/ref pic.png" "ref-bytes"}})
+            token (location-token res)
+            location (get-in res [:headers "Location"])
+            form (get-page app location {:user-id (:admin ids)})
+            staged-thumb (str "/learn/admin/import/staged/" token "/thumbnail")
+            staged-video (str "/learn/admin/import/staged/" token "/video")
+            staged-image (str "/learn/admin/import/staged/" token "/image-0")]
+        (is (= 303 (:status res)))
+        (is (empty? @lesson-rows))
+        (is (empty? @uploads))
+        (is (= 200 (:status form)))
+        (is (str/includes? (:body form) (str/replace staged-video "/" "\\/")))
+        (is (str/includes? (:body form) "&quot;videoMode&quot;:&quot;upload&quot;"))
+        (is (= 200 (:status (get-page app staged-video {:user-id (:admin ids)}))))
+        (is (= 200 (:status (get-page app staged-image {:user-id (:admin ids)}))))
+        (let [save (session-cookie
+                    app :post "/learn/admin/lesson"
+                    {:session {:user-id (:admin ids)}
+                     :params {:title "Sound Money" :slug "sound-money"
+                              :summary "Why scarcity matters."
+                              :topics "bitcoin, new topic" :content body
+                              :thumbnail-url staged-thumb
+                              :video-source staged-video
+                              :import-token token
+                              :reward-obj "0" :publish-timing "draft"}})
+              saved (first @lesson-rows)
+              preview (get-page app (str "/learn/admin/lesson/" (:id saved) "/preview")
+                                {:user-id (:admin ids)})]
+          (is (= 303 (:status save)))
+          (is (= 1 (count @lesson-rows)))
+          (is (= body (:content saved)))
+          (is (= "public/thumb.png" (:thumbnail-key saved)))
+          (is (= "public/clip.mp4" (:video-key saved)))
+          (is (nil? (:video-url saved)))
+          (is (= {"assets/deep/pic.png" "public/pic.png"
+                  "assets/ref%20pic.png" "public/ref pic.png"}
+                 (:markdown-images saved)))
+          (is (= 4 (count @uploads)))
+          (is (= #{"thumbnail" "video" "image"}
+                 (set (map :module @uploads))))
+          (is (every? #(= :public (:visibility %)) @uploads))
+          (is (every? #(= (:admin ids) (:owner-user-id %)) @uploads))
+          (is (= #{"png-bytes" "mp4-bytes" "pic-bytes" "ref-bytes"}
+                 (set (map #(get-in % [:file :content]) @uploads))))
+          (is (str/includes? (:body preview) "src=\"public/pic.png\""))
+          (is (str/includes? (:body preview) "src=\"public/ref pic.png\""))
+          (is (str/includes? (:body preview) "src=\"https://example.com/remote.png\""))
+          (is (str/includes? (:body preview) "href=\"docs/guide.pdf\""))
+          (is (not (str/includes? (:body preview) "src=\"assets/deep/pic.png\"")))
+          (let [update (session-cookie
+                        app :post (str "/learn/admin/lesson/" (:id saved))
+                        {:session {:user-id (:admin ids)}
+                         :params {:title "Sound Money Updated" :slug "sound-money"
+                                  :summary "Why scarcity matters."
+                                  :topics "bitcoin" :content body
+                                  :reward-obj "0" :publish-timing "draft"
+                                  :_method "PUT"}})
+                edited (first @lesson-rows)
+                preview2 (get-page app (str "/learn/admin/lesson/" (:id saved) "/preview")
+                                   {:user-id (:admin ids)})]
+            (is (= 303 (:status update)))
+            (is (= "Sound Money Updated" (:title edited)))
+            (is (= {"assets/deep/pic.png" "public/pic.png"
+                    "assets/ref%20pic.png" "public/ref pic.png"}
+                   (:markdown-images edited)))
+            (is (str/includes? (:body preview2) "src=\"public/pic.png\"")))))))))
+
+(deftest failed-save-after-multiple-uploads-cleans-every-new-asset
+  (let [calls (atom 0)
+        opts {:lesson-repo-opts
+              {:find-lesson-by-slug (fn [_]
+                                      (when (= 2 (swap! calls inc))
+                                        {:id (random-uuid) :title "Race"}))}
+              :upload-result
+              (fn [upload]
+                (let [filename (get-in upload [:file :filename])]
+                  [:ok {:key (str "public/" filename)
+                        :deduplicated? false
+                        :asset {:id (random-uuid)}}
+                   nil]))}]
+    (with-app opts (fn [app]
+      (let [{:keys [ids deleted-objects deleted-assets]} app
+            body "![Pic](assets/pic.png)\n"
+            res (post-import
+                 app "sound-money"
+                 (readme {:extra-frontmatter "video: assets/clip.mp4\n" :body body})
+                 {:extra-files {"assets/clip.mp4" "mp4-bytes"
+                                "assets/pic.png" "pic-bytes"}})
+            token (location-token res)
+            staged-thumb (str "/learn/admin/import/staged/" token "/thumbnail")
+            staged-video (str "/learn/admin/import/staged/" token "/video")
+            save (session-cookie
+                  app :post "/learn/admin/lesson"
+                  {:session {:user-id (:admin ids)}
+                   :params {:title "Sound Money" :slug "sound-money"
+                            :summary "Why summaries matter."
+                            :topics "bitcoin" :content body
+                            :thumbnail-url staged-thumb
+                            :video-source staged-video
+                            :import-token token
+                            :reward-obj "0" :publish-timing "draft"}})]
+        (is (= 422 (:status save)))
+        (is (= 3 (count @deleted-objects)))
+        (is (= 3 (count @deleted-assets)))
+        (is (= 200 (:status (get-page app (str "/learn/admin/lesson/new?import=" token)
+                                      {:user-id (:admin ids)}))))
+        (is (= 200 (:status (get-page app staged-video {:user-id (:admin ids)})))))))))
 
 (deftest save-validation-failure-keeps-stage-and-previews-retryable
   (with-app {} (fn [app]
@@ -550,6 +737,94 @@
         (is (= 303 (:status renamed)))
         (is (= "sound-money-2" (:slug (last @rows)))))))))
 
+(deftest passing-zip-import-redirects-to-prefilled-lesson-without-creating-content
+  (with-app {} (fn [app]
+    (let [{:keys [ids]} app
+          res (post-zip app (zip-entries "sound-money"
+                                         (readme {:extra-frontmatter "reward: 50\n"})
+                                         {:extra-files {"notes/source.txt" "note"}}))
+          location (get-in res [:headers "Location"])
+          token (location-token res)
+          form (get-page app location {:user-id (:admin ids)})
+          form-body (:body form)
+          preview-path (str "/learn/admin/import/staged/" token "/thumbnail")
+          preview (get-page app preview-path {:user-id (:admin ids)})]
+      (is (= 303 (:status res)))
+      (is (str/starts-with? location "/learn/admin/lesson/new?import="))
+      (is (string? token))
+      (is (empty? @(:lesson-rows app)))
+      (is (empty? @(:uploads app)))
+      (is (= 200 (:status form)))
+      (is (str/includes? form-body "Sound Money"))
+      (is (str/includes? form-body "sound-money"))
+      (is (str/includes? form-body "Why scarcity matters."))
+      (is (str/includes? form-body "## Introduction"))
+      (is (str/includes? form-body "Import warnings"))
+      (is (str/includes? form-body "notes/source.txt"))
+      (is (str/includes? form-body "reward"))
+      (is (str/includes? form-body "name=\"import-token\""))
+      (is (str/includes? form-body "Discard import"))
+      (is (= 200 (:status preview)))
+      (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
+      (is (= "image/png" (get-in preview [:headers "Content-Type"])))))))
+
+(deftest zip-import-save-retry-and-discard-match-folder-flow
+  (with-app {} (fn [app]
+    (let [{:keys [ids lesson-rows uploads]} app
+          res (post-zip app (zip-entries "sound-money" (readme)))
+          token (location-token res)
+          staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+          params {:title "Sound Money" :slug "sound-money"
+                  :summary "Why scarcity matters."
+                  :topics "bitcoin" :content "## Introduction\n\nBody."
+                  :thumbnail-url staged-url :import-token token
+                  :reward-obj "0" :publish-timing "draft"}
+          failed (session-cookie app :post "/learn/admin/lesson"
+                                 {:session {:user-id (:admin ids)}
+                                  :params (assoc params :title "")})]
+      (is (= 422 (:status failed)))
+      (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+      (let [saved (session-cookie app :post "/learn/admin/lesson"
+                                  {:session {:user-id (:admin ids)} :params params})]
+        (is (= 303 (:status saved)))
+        (is (= 1 (count @lesson-rows)))
+        (is (= "public/abc.png" (:thumbnail-key (first @lesson-rows))))
+        (is (= 1 (count @uploads)))
+        (is (= "png-bytes" (get-in @uploads [0 :file :content])))
+        (is (= 404 (:status (get-page app staged-url {:user-id (:admin ids)})))))
+      (let [discard-res (post-zip app (zip-entries "other-package" (readme)))
+            discard-token (location-token discard-res)
+            discard (session-cookie app :post (str "/learn/admin/import/" discard-token "/discard")
+                                    {:session {:user-id (:admin ids)}})]
+        (is (= 303 (:status discard)))
+        (is (= "/learn/admin" (get-in discard [:headers "Location"])))
+        (is (= 404 (:status (get-page app (str "/learn/admin/lesson/new?import=" discard-token)
+                                      {:user-id (:admin ids)})))))
+      (is (empty? (stage-dirs (:store-root app))))))))
+
+(deftest zip-structure-errors-and-archive-attacks-stay-in-modal
+  (with-app {} (fn [app]
+    (doseq [[label entries expected]
+            [["root README" {"README.md" "readme"} "zip the package folder"]
+             ["multiple roots" {"sound-money/README.md" "readme"
+                                "other/README.md" "readme"} "zip the package folder"]
+             ["absolute path" {"/etc/passwd" "x"} "absolute path"]
+             ["traversal" {"sound-money/../evil.txt" "x"} "escapes"]
+             ["too many files"
+              (into {"sound-money/README.md" "x"}
+                    (map (fn [i] [(str "sound-money/file-" i ".txt") "x"]))
+                    (range 200))
+              "200"]]]
+      (testing label
+        (let [res (post-zip app entries)
+              body (:body res)]
+          (is (= 422 (:status res)))
+          (is (str/includes? body "The package could not be imported"))
+          (is (str/includes? body expected))
+          (is (str/includes? body "id=\"import-modal\""))
+          (is (empty? (stage-dirs (:store-root app))))
+          (is (empty? @(:lesson-rows app)))
+          (is (empty? @(:uploads app)))))))))
 (def ^:private module-lesson-b-id #uuid "00000000-0000-0000-0000-0000000000b1")
 (def ^:private module-lesson-a-id #uuid "00000000-0000-0000-0000-0000000000a1")
 
