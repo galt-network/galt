@@ -1961,6 +1961,42 @@
 )
 
 
+(defn- assert-discard-form-is-outside-main-form
+  [body main-form-id]
+  (let [discard-index (str/index-of body "id=\"discard-import-form\"")
+        main-index (str/index-of body (str "id=\"" main-form-id "\""))
+        close-index (when main-index (str/index-of body "</form>" main-index))]
+    (is (some? discard-index))
+    (is (some? main-index))
+    (is (some? close-index))
+    (is (< discard-index main-index))
+    (let [main-form (subs body main-index close-index)]
+      (is (not (str/includes? main-form "<form")))
+      (is (str/includes? main-form "Save"))
+      (is (str/includes? main-form "form=\"discard-import-form\"")))))
+
+(deftest prefilled-import-forms-keep-discard-outside-the-main-form
+  (with-app {:lesson-rows (atom (module-lessons-fixture))
+             :module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids]} app
+            admin {:user-id (:admin ids)}
+            lesson-res (post-import app "sound-money" (readme))
+            module-res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+            curriculum-res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})]
+        (is (= 303 (:status lesson-res)))
+        (is (= 303 (:status module-res)))
+        (is (= 303 (:status curriculum-res)))
+        (assert-discard-form-is-outside-main-form
+         (:body (get-page app (get-in lesson-res [:headers "Location"]) admin))
+         "lesson-form")
+        (assert-discard-form-is-outside-main-form
+         (:body (get-page app (get-in module-res [:headers "Location"]) admin))
+         "content-form")
+        (assert-discard-form-is-outside-main-form
+         (:body (get-page app (get-in curriculum-res [:headers "Location"]) admin))
+         "content-form")))))
+
 (deftest import-tokens-cannot-cross-content-kinds
   (with-app {:lesson-rows (atom (module-lessons-fixture))
              :module-rows (atom (curriculum-modules-fixture))}

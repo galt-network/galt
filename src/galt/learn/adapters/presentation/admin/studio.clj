@@ -48,6 +48,17 @@
    "bg-surface-container-high" "hover:bg-surface-container-highest"
    "border" "border-border-gold/30" "text-text-primary" "rounded-lg"])
 
+(def ^:private import-input-base-classes
+  ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+   "text-on-surface" "font-body" "rounded" "focus:outline-none"
+   "focus:border-border-gold"])
+
+(def ^:private import-select-classes
+  (into import-input-base-classes ["text-body-md" "px-4" "py-3"]))
+
+(def ^:private import-input-classes
+  (into import-input-base-classes ["text-body-sm" "px-3" "py-2.5"]))
+
 (defn- action-button
   [{:keys [href label kind attrs]}]
   (if (= kind :button)
@@ -512,9 +523,7 @@
                 :class ["font-body" "text-body-sm" "text-text-primary"]}
         "Content type"]
        [:select {:id "import-kind" :name "kind"
-                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
-                         "text-on-surface" "font-body" "text-body-md" "px-4" "py-3" "rounded"
-                         "focus:outline-none" "focus:border-border-gold"]}
+                 :class import-select-classes}
         [:option {:value "lesson" :selected (or (nil? import-kind) (= "lesson" import-kind))}
          "Lesson"]
         [:option {:value "module" :selected (= "module" import-kind)}
@@ -546,9 +555,7 @@
                  :webkitdirectory true
                  :directory true
                  :multiple true
-                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
-                         "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
-                         "focus:outline-none" "focus:border-border-gold"]}]
+                 :class import-input-classes}]
         [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
          "Choose the folder containing README.md at its root. Its folder structure and name are kept."]]
        [:div {:class ["flex" "flex-col" "gap-2"]
@@ -560,9 +567,7 @@
                  :type "file"
                  :name "package-zip"
                  :accept ".zip,application/zip"
-                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
-                         "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
-                         "focus:outline-none" "focus:border-border-gold"]}]
+                 :class import-input-classes}]
         [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
          "Choose a .zip file of the package folder. The archive must contain one top-level folder with README.md at its root."]]
        [:div {:class ["flex" "flex-col" "gap-2"]
@@ -576,9 +581,7 @@
                  :value (or import-github-url "")
                  :placeholder "https://github.com/<owner>/<repo>/tree/<ref>/<path>"
                  :aria-describedby "import-github-url-hint"
-                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
-                         "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
-                         "focus:outline-none" "focus:border-border-gold"]}]
+                 :class import-input-classes}]
         [:p {:id "import-github-url-hint"
              :class ["font-body" "text-body-sm" "text-text-muted"]}
          "Paste a public folder URL like https://github.com/<owner>/<repo>/tree/<ref>/<path>. Public repositories only; no sign-in is required."]]

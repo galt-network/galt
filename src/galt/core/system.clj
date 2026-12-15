@@ -187,7 +187,11 @@
        env-overrides)))
 
 (defn- upload-body-limit [upload-config]
-  (max import-package/max-package-bytes (apply max (vals upload-config))))
+  (apply max (vals upload-config)))
+
+(defn- request-body-limit [upload-config]
+  (+ (max import-package/max-package-bytes (upload-body-limit upload-config))
+     (* 2 1024 1024)))
 
 (defonce router-atom (atom nil))
 
@@ -1107,6 +1111,7 @@
               (core.routes/handler (:session-store config)
                                    (:router config)
                                    {:max-upload-bytes (upload-body-limit (:upload-config config))
+                                    :max-import-bytes import-package/max-package-bytes
                                     :root-url (:galt-root-url config)
                                     :find-user-by-id (partial ur/find-user-by-id (:user-repo config))}))
            :config
@@ -1121,7 +1126,7 @@
            (fn [{:keys [::ds/config]}]
              (let [{:keys [port handler upload-config]} config]
                (web.server/start! handler {:port port
-                                           :max-body (+ (upload-body-limit upload-config) (* 2 1024 1024))
+                                           :max-body (request-body-limit upload-config)
                                            :legacy-return-value? false})))
            :stop (fn [{:keys [::ds/instance]}]
                    (web.server/stop! instance))

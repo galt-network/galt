@@ -84,16 +84,13 @@
     [:error nil errors]
     [:ok (result-fn) nil]))
 
-(defn- conflict
-  [repo find-by-slug slug id]
-  (when-let [other (find-by-slug repo slug)]
-    (when (not= (:id other) id)
-      other)))
-
 (defn create-module
   [{:keys [module-repo]} params publish-at]
   (let [module (parse-form params)]
-    (finish (validate module {:slug-taken-by (conflict module-repo mr/find-module-by-slug (:slug module) nil)})
+    (finish (validate module
+                      {:slug-taken-by (slug/conflict
+                                       (mr/find-module-by-slug module-repo (:slug module))
+                                       nil)})
             #(mr/add-module module-repo (assoc module :publish-at publish-at)
                            (ordered-ids params :lesson-ids :lesson-order)))))
 
@@ -103,14 +100,20 @@
         lesson-ids (-> params
                        (ordered-ids :lesson-ids :lesson-order)
                        (cond->> (:move params) (move-order (:move params))))]
-    (finish (validate module {:slug-taken-by (conflict module-repo mr/find-module-by-slug (:slug module) id)})
+    (finish (validate module
+                      {:slug-taken-by (slug/conflict
+                                       (mr/find-module-by-slug module-repo (:slug module))
+                                       id)})
             #(do (mr/update-module module-repo id (assoc module :publish-at publish-at) lesson-ids)
                  (assoc module :id id :lesson-ids lesson-ids)))))
 
 (defn create-curriculum
   [{:keys [curriculum-repo]} params publish-at]
   (let [curriculum (parse-form params)]
-    (finish (validate curriculum {:slug-taken-by (conflict curriculum-repo cr/find-curriculum-by-slug (:slug curriculum) nil)})
+    (finish (validate curriculum
+                      {:slug-taken-by (slug/conflict
+                                       (cr/find-curriculum-by-slug curriculum-repo (:slug curriculum))
+                                       nil)})
             #(cr/add-curriculum curriculum-repo (assoc curriculum :publish-at publish-at)
                                (ordered-ids params :module-ids :module-order)))))
 
@@ -120,6 +123,9 @@
         module-ids (-> params
                        (ordered-ids :module-ids :module-order)
                        (cond->> (:move params) (move-order (:move params))))]
-    (finish (validate curriculum {:slug-taken-by (conflict curriculum-repo cr/find-curriculum-by-slug (:slug curriculum) id)})
+    (finish (validate curriculum
+                      {:slug-taken-by (slug/conflict
+                                       (cr/find-curriculum-by-slug curriculum-repo (:slug curriculum))
+                                       id)})
             #(do (cr/update-curriculum curriculum-repo id (assoc curriculum :publish-at publish-at) module-ids)
                 (assoc curriculum :id id :module-ids module-ids)))))

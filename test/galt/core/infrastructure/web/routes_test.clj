@@ -19,6 +19,7 @@
             [galt.users.domain.user-repository :as ur]
             [galt.users.external.routes :as user-routes]
             [reitit.core]
+            [reitit.ring]
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock]))
@@ -145,6 +146,33 @@
         response (handler (mock/request :post "/files"))]
     (is (= 302 (:status response)))
     (is (str/starts-with? (get-in response [:headers "Location"]) "/login"))))
+
+(defn- multipart-request
+  [uri payload]
+  (let [boundary "----galt-test-boundary"]
+    (-> (mock/request :post uri)
+        (mock/content-type (str "multipart/form-data; boundary=" boundary))
+        (mock/body (str "--" boundary "\r\n"
+                        "Content-Disposition: form-data; name=\"uploaded-file\"; filename=\"file.bin\"\r\n"
+                        "Content-Type: application/octet-stream\r\n\r\n"
+                        payload "\r\n--" boundary "--\r\n")))))
+
+(deftest multipart-file-limits-remain-per-route
+  (let [echo (fn [req]
+               {:status 200
+                :body (str (get-in req [:multipart-params "uploaded-file" :size]))})
+        handler (sut/handler (memory/memory-store)
+                             (reitit.ring/router
+                              [["/files" {:post echo}]
+                               ["/learn/admin/import" {:post echo}]])
+                             {:max-upload-bytes 10
+                              :max-import-bytes 100})
+        large (apply str (repeat 50 "x"))]
+    (is (= 413 (:status (handler (multipart-request "/files" large)))))
+    (is (= 200 (:status (handler (multipart-request "/files" "short")))))
+    (let [res (handler (multipart-request "/learn/admin/import" large))]
+      (is (= 200 (:status res)))
+      (is (= "50" (:body res))))))
 
 (deftest about-page-is-public-and-in-the-new-layout
   (let [{:keys [status body]} (page "/about" nil)]

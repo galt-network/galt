@@ -54,10 +54,6 @@
           title (assoc :title title))
      (or text "")]))
 
-(defn- resolve-image-resolver
-  [opts]
-  (if (fn? opts) opts (:resolve-image opts)))
-
 (defn- relative-image-src?
   [src]
   (and (string? src)
@@ -114,13 +110,12 @@
 (defn render-markdown
   "Markdown for user-entered content. Links and images keep only URLs with a
   safe scheme, raw HTML is shown as escaped text, and code languages cannot
-  become tag names. An optional image-source resolver (a function or map with
-  :resolve-image) is called only for image nodes."
+  become tag names. An optional image-source resolver function is called only
+  for image nodes."
   ([s] (render-markdown s nil))
-  ([s opts]
+  ([s resolve-image]
    (when-not (str/blank? s)
-     (let [resolve-image (resolve-image-resolver opts)]
-       (->> (md/parse {:disable-inline-formulas true} (str s))
-            (md/->hiccup (if resolve-image
-                           (assoc markdown-renderers :image (image-renderer resolve-image))
-                           markdown-renderers)))))))
+     (->> (md/parse {:disable-inline-formulas true} (str s))
+          (md/->hiccup (if resolve-image
+                         (assoc markdown-renderers :image (image-renderer resolve-image))
+                         markdown-renderers))))))

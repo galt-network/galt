@@ -9,7 +9,7 @@
   [state]
   (when (= state :draft)
     [:span {:class ["px-2" "py-0.5" "rounded" "bg-surface-container-highest" "text-text-muted"
-                    "font-label" "text-[11px]" "uppercase"]}
+                    "font-label" "text-label-xs" "uppercase"]}
      "Draft"]))
 
 (defn- move-button
@@ -29,7 +29,7 @@
     [:div {:class ["flex" "flex-col" "gap-2"]}
      [:label {:class lesson-form/label-classes}
       [:span (if (= kind :module) "Lessons" "Modules")]
-      [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]}
+      [:span {:class ["text-text-muted" "text-label-xs" "normal-case"]}
        (str (count selected) " selected")]]
      [:input {:type "hidden" :name (if (= kind :module) "lesson-order" "module-order")
               :value (str/join "," selected)}]
@@ -54,11 +54,15 @@
          (badge (if (nil? publish-at) :draft :published))])]]))
 
 (defn present
-  [{:keys [kind item errors saved? mode warnings import-token] :as model}]
+  [{:keys [kind item errors saved? mode warnings import-token staged-media] :as model}]
   (let [module? (= kind :module)
         noun (if module? "Module" "Curriculum")
         title (str (if (= mode :new) "New " (str "Edit " noun ": ")) (if (= mode :new) noun (:title item)))
-        path (if module? "/learn/admin/module" "/learn/admin/curriculum")]
+        path (if module? "/learn/admin/module" "/learn/admin/curriculum")
+        thumbnail-url (or (when (and import-token (contains? staged-media :thumbnail))
+                            (lesson-form/staged-file-url import-token (get staged-media :thumbnail)))
+                          (:thumbnail-url item)
+                          "")]
     [:div {:class ["flex" "flex-col" "gap-8" "w-full" "py-10" "max-w-[1040px]"]
            :data-signals (charred/write-json-str
                            (merge (lesson-form/topic-signals (:topics item))
@@ -68,7 +72,7 @@
                                    :slugStatus ""
                                    :summary (or (:summary item) "")
                                    :content (or (:content item) "")
-                                   :thumbnailUrl (or (:thumbnail-url item) "")}))}
+                                   :thumbnailUrl thumbnail-url}))}
      [:div {:class ["flex" "flex-col" "gap-3"]}
       [:a {:class ["inline-flex" "items-center" "gap-2" "font-label" "text-label-sm"
                    "uppercase" "tracking-wider" "text-primary-fixed" "hover:text-primary"
@@ -83,6 +87,7 @@
      (lesson-form/warning-list warnings)
      (lesson-form/error-list errors)
      (lesson-form/thumbnail-upload-form)
+     (lesson-form/discard-form import-token)
      [:form {:id "content-form" :method "POST" :enctype "multipart/form-data"
              :action (if (= mode :new) path (str path "/" (:id item)))
              :class ["flex" "flex-col" "gap-6" "bg-surface-container-low" "border" "border-border-gold/30"
@@ -102,7 +107,7 @@
                                   (str "$slugEdited = true; @get('" path "/slug-check')")
                                   :class lesson-form/input-classes}])
       [:p {:id "slug-status"
-           :class ["font-mono" "text-[11px]" "text-status-error" "min-h-[16px]"]
+           :class ["font-mono" "text-label-xs" "text-status-error" "min-h-4"]
            :data-text "$slugStatus"}]
       (lesson-form/field "Summary"
                          [:textarea {:name "summary" :data-bind "summary" :rows 3 :required true
@@ -113,7 +118,7 @@
                          [:textarea {:name "content" :data-bind "content" :rows 12
                                      :class (into lesson-form/input-classes ["font-mono" "text-[13.5px]"])}
                           (or (:content item) "")])
-      (lesson-form/thumbnail-field (:thumbnail-url item))
+      (lesson-form/thumbnail-field thumbnail-url)
       (checklist (assoc model :kind kind))
       [:div {:class ["flex" "items-center" "justify-between" "gap-4" "pt-4"
                      "border-t" "border-border-subtle"]}

@@ -1,21 +1,14 @@
 (ns galt.learn.domain.use-cases.github-import
   (:require [clojure.string :as str]
+            [galt.core.domain.use-cases.upload-asset :as upload-asset]
             [galt.learn.domain.github-client :as github-client]
             [galt.learn.domain.use-cases.import-package :as package-import]))
 
 (def accepted-form "https://github.com/<owner>/<repo>/tree/<ref>/<path>")
 
-(def ^:private default-upload-config
-  {:image-max-bytes (* 25 1024 1024)
-   :video-max-bytes (* 100 1024 1024)})
-
-(def ^:private image-extensions #{"jpg" "jpeg" "png" "webp" "avif" "gif"})
-(def ^:private video-extensions #{"mp4" "webm" "mov" "m4v"})
-
 (defn- invalid-url
   [reason]
-  {:ok? false
-   :errors [(str reason " Use " accepted-form ".")]})
+  [:error nil [(str reason " Use " accepted-form ".")]])
 
 (defn- parse-tree-url
   [url]
@@ -45,10 +38,10 @@
         (invalid-url "The GitHub folder URL is not in the accepted shape."))
 
       :else
-      {:ok? true
-       :owner owner
-       :repo repo
-       :remainder (str/join "/" tail)})))
+      [:ok {:owner owner
+            :repo repo
+            :remainder (str/join "/" tail)}
+       nil])))
 
 (defn parse-url
   [raw]
@@ -96,8 +89,7 @@
         (let [resolved (github-client/resolve-ref client owner repo ref)]
           (cond
             (:sha resolved)
-            {:ok true
-             :ref ref
+            {:ref ref
              :sha (:sha resolved)
              :path path
              :name (last (str/split path #"/"))}
@@ -111,18 +103,16 @@
 (defn- per-file-limit
   [upload-config path]
   (let [ext (some-> path (str/split #"\.") last str/lower-case)]
-    (cond
-      (contains? image-extensions ext)
-      {:kind :image :limit (:image-max-bytes upload-config)}
-
-      (contains? video-extensions ext)
-      {:kind :video :limit (:video-max-bytes upload-config)})))
+    (when-let [content-type (get upload-asset/extension->content-type ext)]
+      (let [category (upload-asset/category-of content-type)]
+        {:kind category
+         :limit (get upload-config (upload-asset/max-bytes-key category))}))))
 
 (defn- too-large-message
   [kind path upload-config]
   (if (= kind :package)
     "The GitHub folder is larger than 150 MB. Remove or shrink large files and try again."
-    (let [limit-mb (quot ((if (= kind :video) :video-max-bytes :image-max-bytes) upload-config) 1048576)]
+    (let [limit-mb (quot (get upload-config (upload-asset/max-bytes-key kind)) 1048576)]
       (str "Referenced " (name kind) " \"" path "\" is too large. Use "
            (if (= kind :image) "an image" "a video") " under " limit-mb " MB."))))
 
@@ -133,10 +123,9 @@
                   distinct)
         total-files (inc (count refs))]
     (if (> total-files package-import/max-package-files)
-      {:package nil
-       :errors [(str "The GitHub folder has more than " package-import/max-package-files
-                     " files including README.md; keep at most " package-import/max-package-files
-                     ". Remove extra files and try again.")]}
+      [:error nil [(str "The GitHub folder has more than " package-import/max-package-files
+                        " files including README.md; keep at most " package-import/max-package-files
+                        ". Remove extra files and try again.")]]
       (let [{:keys [files total errors]}
             (reduce
              (fn [{:keys [files total errors] :as acc} path]
@@ -180,21 +169,21 @@
               :errors nil}
              refs)]
         (if errors
-          {:package nil :errors errors}
-          {:package {:name (last (str/split folder #"/"))
-                     :files files}
-           :errors []})))))
+          [:error nil errors]
+          [:ok {:name (last (str/split folder #"/"))
+                :files files}
+           nil])))))
 
 (defn fetch-package
   [client raw-url upload-config]
-  (let [config (merge default-upload-config upload-config)
-        parsed (parse-url raw-url)]
-    (if-not (:ok? parsed)
-      {:package nil :errors (:errors parsed)}
+  (let [config (merge upload-asset/default-upload-config upload-config)
+        [status parsed errors] (parse-url raw-url)]
+    (if (= :error status)
+      [:error nil errors]
       (let [{:keys [owner repo remainder]} parsed
             resolved (resolve-tree client owner repo remainder)]
         (if (:error resolved)
-          {:package nil :errors [(github-failure owner repo (:error resolved))]}
+          [:error nil [(github-failure owner repo (:error resolved))]]
           (let [{:keys [ref sha path]} resolved
                 folder path
                 readme-result (github-client/fetch-file
@@ -214,14 +203,11 @@
                  files))
 
               (= :too-large (:error readme-result))
-              {:package nil
-               :errors ["The GitHub folder is larger than 150 MB. Remove or shrink large files and try again."]}
+              [:error nil ["The GitHub folder is larger than 150 MB. Remove or shrink large files and try again."]]
 
               (= :not-found (:error readme-result))
-              {:package nil
-               :errors [(str "GitHub folder \"" folder "\" was not found in " owner "/" repo
-                             " at " ref ", or it has no README.md. Check the URL path and try again.")]}
+              [:error nil [(str "GitHub folder \"" folder "\" was not found in " owner "/" repo
+                                " at " ref ", or it has no README.md. Check the URL path and try again.")]]
 
               :else
-              {:package nil
-               :errors [(github-failure owner repo (:error readme-result))]})))))))
+              [:error nil [(github-failure owner repo (:error readme-result))]])))))))

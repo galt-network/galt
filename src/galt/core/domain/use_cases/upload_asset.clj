@@ -32,6 +32,18 @@
    :model :model-max-bytes
    :archive :archive-max-bytes})
 
+(def default-upload-config
+  {:image-max-bytes (* 25 1024 1024)
+   :video-max-bytes (* 100 1024 1024)})
+
+(def extension->content-type
+  (let [by-extension (into {}
+                           (keep (fn [[content-type extension]]
+                                   (when (#{:image :video} (category-of content-type))
+                                     [extension content-type])))
+                           content-type->ext)]
+    (assoc by-extension "jpeg" (get by-extension "jpg"))))
+
 (defn sha256-hex [file]
   (let [digest (java.security.MessageDigest/getInstance "SHA-256")]
     (with-open [in (io/input-stream file)]
