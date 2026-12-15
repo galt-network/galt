@@ -83,6 +83,10 @@
                                          {:name :learn.admin/module-new
                                           :conflicting true
                                           :get (admin (with-deps-layout learn/new-module))})]
+       ["/learn/admin/module/slug-check" (merge admin-page
+                                                {:name :learn.admin/module-slug-check
+                                                 :conflicting true
+                                                 :get (admin (with-deps-layout learn/module-slug-check))})]
        ["/learn/admin/module" (merge admin-page
                                      {:name :learn.admin/module
                                       :post (admin (with-deps-layout learn/create-module))})]
@@ -107,6 +111,10 @@
                                              {:name :learn.admin/curriculum-new
                                               :conflicting true
                                               :get (admin (with-deps-layout learn/new-curriculum))})]
+       ["/learn/admin/curriculum/slug-check" (merge admin-page
+                                                    {:name :learn.admin/curriculum-slug-check
+                                                     :conflicting true
+                                                     :get (admin (with-deps-layout learn/curriculum-slug-check))})]
        ["/learn/admin/curriculum" (merge admin-page
                                          {:name :learn.admin/curriculum
                                           :post (admin (with-deps-layout learn/create-curriculum))})]

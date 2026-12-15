@@ -467,13 +467,13 @@
                  :status http-status/unprocessable-entity))))))
 
 (defn- slug-status
-  [lesson-repo slug]
-  (when-let [title (repo/find-lesson-title-by-slug lesson-repo slug)]
+  [title]
+  (when title
     (str "Already used by " title ".")))
 
-(defn slug-check
-  [{:keys [lesson-repo]} req]
-  (let [{:keys [title slug slugEdited]} (web/get-signals req)
+(defn- slug-check-response
+  [signals title-by-slug]
+  (let [{:keys [title slug slugEdited]} signals
         slug (cond
                (and (not slugEdited) (seq (str title))) (lesson-command/slug-from-title title)
                (seq (str slug)) (str/trim slug)
@@ -481,7 +481,22 @@
     {:status http-status/ok
      :headers {"Content-Type" "application/json"}
      :body (web/->json {:slug slug
-                        :slugStatus (or (slug-status lesson-repo slug) "")})}))
+                        :slugStatus (or (slug-status (title-by-slug slug)) "")})}))
+
+(defn slug-check
+  [{:keys [lesson-repo]} req]
+  (slug-check-response (web/get-signals req)
+                       #(repo/find-lesson-title-by-slug lesson-repo %)))
+
+(defn module-slug-check
+  [{:keys [module-repo]} req]
+  (slug-check-response (web/get-signals req)
+                       #(mr/find-module-title-by-slug module-repo %)))
+
+(defn curriculum-slug-check
+  [{:keys [curriculum-repo]} req]
+  (slug-check-response (web/get-signals req)
+                       #(cr/find-curriculum-title-by-slug curriculum-repo %)))
 
 (defn search-topics
   [{:keys [topic-repo]} req]
@@ -696,7 +711,7 @@
 
 (defn- create-content-form
   [kind deps _req]
-  (assoc (content-page deps (form-model kind deps {:title "" :summary "" :topics [] :content ""} [] {:mode :new}))
+  (assoc (content-page deps (form-model kind deps {:title "" :slug "" :summary "" :topics [] :content ""} [] {:mode :new}))
          :status http-status/ok))
 
 (defn- edit-content

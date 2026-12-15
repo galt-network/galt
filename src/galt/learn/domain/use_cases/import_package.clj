@@ -2,8 +2,8 @@
   (:require
     [clj-yaml.core :as yaml]
     [clojure.string :as str]
-    [galt.learn.domain.topics :as topics]
-    [galt.learn.domain.use-cases.lesson-form :as lesson-form]))
+    [galt.learn.domain.slug :as slug]
+    [galt.learn.domain.topics :as topics]))
 
 (def max-package-bytes (* 150 1024 1024))
 (def max-package-files 200)
@@ -209,10 +209,10 @@
     (str/blank? (str name))
     "The package folder name is missing. Rename the folder to a lowercase slug and upload it again."
 
-    (lesson-form/reserved-slug? name)
+    (contains? slug/reserved-slugs name)
     (str "Folder name \"" name "\" is a reserved Slug. Rename the folder to another lowercase slug and upload it again.")
 
-    (not (lesson-form/valid-slug? name))
+    (not (slug/valid-slug? name))
     (str "Folder name \"" name "\" is not a valid Slug. Rename the folder to lowercase words joined by hyphens"
          " (for example \"sound-money\") and upload it again.")
 
