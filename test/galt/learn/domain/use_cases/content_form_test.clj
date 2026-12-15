@@ -95,6 +95,23 @@
       (is (some #(clojure.string/includes? % "First") errors))
       (is (= 1 (count @rows))))))
 
+(deftest ordered-ids-preserves-hidden-order-field
+  (let [a #uuid "00000000-0000-0000-0000-00000000000a"
+        b #uuid "00000000-0000-0000-0000-00000000000b"
+        c #uuid "00000000-0000-0000-0000-00000000000c"]
+    (is (= [b a]
+           (form/ordered-ids {:lesson-ids [(str a) (str b)]
+                              :lesson-order (str b "," a)}
+                             :lesson-ids :lesson-order)))
+    (is (= [b a]
+           (form/ordered-ids {:lesson-ids [(str a) (str b)]
+                              :lesson-order [(str b) (str a)]}
+                             :lesson-ids :lesson-order)))
+    (is (= [a]
+           (form/ordered-ids {:lesson-ids [(str a)]
+                              :lesson-order (str b "," c)}
+                             :lesson-ids :lesson-order)))))
+
 (deftest update-module-allows-keeping-its-own-slug
   (let [id (random-uuid)
         rows (atom [{:id id :title "Existing" :slug "shared"}])

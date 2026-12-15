@@ -401,3 +401,166 @@
     (is (empty? (:errors result)))
     (is (str/includes? (warning-text result) "bitcoin"))
     (is (str/includes? (warning-text result) "catalogue"))))
+
+(def ^:private lesson-a-id #uuid "00000000-0000-0000-0000-00000000000a")
+(def ^:private lesson-b-id #uuid "00000000-0000-0000-0000-00000000000b")
+(def ^:private draft-lesson-id #uuid "00000000-0000-0000-0000-00000000000d")
+
+(def ^:private lessons-by-slug
+  {"lesson-a" {:id lesson-a-id :slug "lesson-a" :title "Lesson A"
+               :publish-at (java.time.LocalDateTime/of 2026 1 1 0 0)}
+   "lesson-b" {:id lesson-b-id :slug "lesson-b" :title "Lesson B"
+               :publish-at (java.time.LocalDateTime/of 2026 1 2 0 0)}
+   "draft-lesson" {:id draft-lesson-id :slug "draft-lesson" :title "Draft Lesson"
+                   :publish-at nil}})
+
+(defn- module-files
+  ([] (module-files {}))
+  ([overrides]
+   (merge {"README.md" (readme (str "title: Liberalism 101\n"
+                                    "summary: Core principles of liberalism.\n"
+                                    "topics: [libertarianism]\n"
+                                    "thumbnail: thumb.png\n"
+                                    "lessons:\n"
+                                    "  - lesson-b\n"
+                                    "  - lesson-a"))
+           "thumb.png" (file "png-bytes" {:content-type "image/png"})}
+          overrides)))
+
+(defn- validate-module
+  ([package] (validate-module package lessons-by-slug))
+  ([package lessons]
+   (validate package :module {:existing-topics #{"libertarianism"}
+                              :lessons-by-slug lessons})))
+
+(deftest bundled-module-example-validates
+  (let [result (validate-module
+                 (file-package "resources/learn-examples/modules/liberalism-101")
+                 {"non-aggression-principle"
+                  {:id #uuid "00000000-0000-0000-0000-000000000001"
+                   :slug "non-aggression-principle"
+                   :title "Non-Aggression Principle"
+                   :publish-at nil}})]
+    (is (empty? (:errors result)))
+    (is (= "Liberalism 101" (get-in result [:values :title])))
+    (is (= "liberalism-101" (get-in result [:values :slug])))
+    (is (= ["non-aggression-principle"] (get-in result [:values :lessons])))
+    (is (= [#uuid "00000000-0000-0000-0000-000000000001"]
+           (get-in result [:references :lesson-ids])))
+    (is (= "thumbnail.jpg" (get-in result [:assets :thumbnail :path])))))
+
+(deftest valid-module-package-preserves-reference-order
+  (let [result (validate-module (package "liberalism-101" (module-files)))]
+    (is (empty? (:errors result)))
+    (is (empty? (:warnings result)))
+    (is (= {:title "Liberalism 101"
+            :slug "liberalism-101"
+            :summary "Core principles of liberalism."
+            :topics ["libertarianism"]
+            :content "## Body\n\nHello."
+            :lessons ["lesson-b" "lesson-a"]}
+           (:values result)))
+    (is (= [lesson-b-id lesson-a-id] (get-in result [:references :lesson-ids])))
+    (is (= ["lesson-b" "lesson-a"]
+           (mapv :slug (get-in result [:references :lessons]))))
+    (is (= {:thumbnail {:path "thumb.png"
+                        :content-type "image/png"
+                        :size 9}}
+           (:assets result)))))
+
+(deftest module-requires-a-lessons-list
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png"))}))
+                 {})]
+    (is (str/includes? (error-text result) "missing required field \"lessons\""))
+    (is (str/includes? (error-text result) "Lesson Slugs")))
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: lesson-a"))}))
+                 {})]
+    (is (str/includes? (error-text result) "must be a list")))
+  (is (empty? (:errors (validate-module
+                        (package "liberalism-101"
+                                 (module-files
+                                  {"README.md" (file (readme
+                                                      "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: []"))}))
+                        {})))))
+
+(deftest module-reference-failures-block-with-fixes
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                    "lessons:\n"
+                                                    "  - lesson-b\n"
+                                                    "  - missing-lesson\n"
+                                                    "  - lesson-b\n"
+                                                    "  - 42\n"
+                                                    "  - ''")))}))
+                 lessons-by-slug)
+        errors (error-text result)]
+    (is (false? (:ok? result)))
+    (is (str/includes? errors "missing-lesson"))
+    (is (str/includes? errors "Import the Lesson first"))
+    (is (str/includes? errors "duplicate"))
+    (is (str/includes? errors "item 4"))
+    (is (str/includes? errors "Lesson Slug"))
+    (is (str/includes? errors "item 5"))))
+
+(deftest module-references-include-drafts
+  (let [result (validate-module
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                    "lessons:\n  - draft-lesson")))})))
+        draft (get lessons-by-slug "draft-lesson")]
+    (is (empty? (:errors result)))
+    (is (= ["draft-lesson"] (get-in result [:values :lessons])))
+    (is (= [(:id draft)] (get-in result [:references :lesson-ids])))
+    (is (nil? (get-in result [:references :lessons 0 :publish-at])))))
+
+(deftest module-type-mismatch-names-the-likely-kind
+  (let [lesson-like (validate-module
+                      (package "liberalism-101"
+                               (module-files
+                                {"README.md" (file (readme
+                                                    (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                         "lessons: []\nvideo: assets/v.mp4\nquiz: []")))}))
+                      {})
+        curriculum-like (validate-module
+                          (package "liberalism-101"
+                                   (module-files
+                                    {"README.md" (file (readme
+                                                        (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                             "lessons: []\nmodules: []")))}))
+                          {})]
+    (is (str/includes? (error-text lesson-like) "looks like a Lesson"))
+    (is (str/includes? (error-text lesson-like) "video"))
+    (is (str/includes? (error-text lesson-like) "quiz"))
+    (is (str/includes? (error-text curriculum-like) "looks like a Curriculum"))
+    (is (str/includes? (error-text curriculum-like) "modules"))))
+
+(deftest module-unknown-keys-extra-files-and-slug-warn
+  (let [result (validate
+                 (package "liberalism-101"
+                          (module-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: [libertarianism]\n"
+                                                    "thumbnail: thumb.png\nlessons: [lesson-a]\nreward: 50\n")))
+                            "notes/source.txt" (file "note")}))
+                 :module
+                 {:existing-topics #{"libertarianism"}
+                  :lessons-by-slug {"lesson-a" (get lessons-by-slug "lesson-a")}
+                  :slug-taken-by {:title "Existing Module"}})
+        warnings (warning-text result)]
+    (is (empty? (:errors result)))
+    (is (str/includes? warnings "reward"))
+    (is (str/includes? warnings "notes/source.txt"))
+    (is (str/includes? warnings "Existing Module"))))

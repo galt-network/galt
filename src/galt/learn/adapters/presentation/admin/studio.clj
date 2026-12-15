@@ -503,14 +503,16 @@
                        "text-on-surface" "font-body" "text-body-md" "px-4" "py-3" "rounded"
                        "focus:outline-none" "focus:border-border-gold"]}
       [:option {:value "lesson" :selected (or (nil? import-kind) (= "lesson" import-kind))}
-       "Lesson"]]]
+       "Lesson"]
+      [:option {:value "module" :selected (= "module" import-kind)}
+       "Module"]]]
     [:fieldset {:class ["flex" "flex-col" "gap-2"]}
      [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                        "text-on-surface-variant"]}
       "2. Package folder"]
      [:label {:for "import-package-files"
               :class ["font-body" "text-body-sm" "text-text-primary"]}
-      "Lesson folder"]
+      "Package folder"]
      [:input {:id "import-package-files"
               :type "file"
               :name "package-files"
