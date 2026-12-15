@@ -1,5 +1,6 @@
 (ns galt.learn.external.import-routes-test
-  (:require [clojure.string :as str]
+  (:require [charred.api :as charred]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [galt.core.domain.asset-repository :as asset-repo]
             [galt.core.infrastructure.web.helpers :as web-helpers]
@@ -237,6 +238,28 @@
       (.list)
       (or [])
       set))
+
+(defn- form-signals
+  [body]
+  (some (fn [[_ raw]]
+          (try
+            (charred/read-json (-> raw
+                                   (str/replace "&quot;" "\"")
+                                   (str/replace "&#x27;" "'")
+                                   (str/replace "&amp;" "&")))
+            (catch Exception _ nil)))
+        (re-seq #"data-signals=\"([^\"]*)\"" body)))
+
+(def ^:private inline-quiz
+  (str "quiz:\n"
+       "  - question: What is sound money?\n"
+       "    answers:\n"
+       "      - Gold\n"
+       "      - Silver\n"
+       "    correct: 1\n"))
+
+(def ^:private quiz-json-file
+  "{\"quiz\":[{\"question\":\"What is sound money?\",\"answers\":[\"Gold\",\"Silver\"],\"correct\":1}]}")
 
 (deftest studio-shows-import-modal-to-the-left-of-new-lesson
   (with-app {} (fn [app]
@@ -780,3 +803,114 @@
                                         {:user-id (:admin ids)}))))
           (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
           (is (empty? @(:module-rows app))))))))
+
+(defn- hidden-value
+  [body field-name]
+  (when-let [[_ v] (re-find (re-pattern (str "name=\"" field-name "\"[^>]*value=\"([^\"]*)\"")) body)]
+    (-> v
+        (str/replace "&quot;" "\"")
+        (str/replace "&#x27;" "'")
+        (str/replace "&amp;" "&"))))
+
+(deftest inline-quiz-prefills-form-and-saving-creates-quiz
+  (with-app {} (fn [app]
+    (let [{:keys [ids lesson-rows uploads]} app
+          res (post-import app "sound-money" (readme {:extra-frontmatter inline-quiz}))
+          token (location-token res)
+          location (get-in res [:headers "Location"])
+          form (get-page app location {:user-id (:admin ids)})
+          quiz-json (hidden-value (:body form) "quiz-json")
+          staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+          save (session-cookie app :post "/learn/admin/lesson"
+                               {:session {:user-id (:admin ids)}
+                                :params {:title "Sound Money" :slug "sound-money"
+                                         :summary "Why scarcity matters."
+                                         :topics "bitcoin, new topic"
+                                         :content "## Introduction\n\nBody."
+                                         :quiz-json quiz-json
+                                         :thumbnail-url staged-url :import-token token
+                                         :reward-obj "0" :publish-timing "draft"}})]
+      (is (= 303 (:status res)))
+      (is (= 200 (:status form)))
+      (let [signals (form-signals (:body form))]
+        (is (true? (get signals "quizEnabled")))
+        (is (= [{"id" nil
+                 "prompt" "What is sound money?"
+                 "correctIndex" 1
+                 "answers" [{"id" nil "body" "Gold"} {"id" nil "body" "Silver"}]}]
+               (get signals "quizQuestions"))))
+      (is (some? quiz-json))
+      (is (= 303 (:status save)))
+      (is (= 1 (count @lesson-rows)))
+      (is (= {:disabled false
+              :questions [{:id nil
+                           :prompt "What is sound money?"
+                           :answers [{:id nil :body "Gold" :correct? false}
+                                     {:id nil :body "Silver" :correct? true}]}]}
+             (:quiz (first @lesson-rows))))
+      (is (= 1 (count @uploads)))))))
+
+(deftest quiz-file-prefills-quiz-without-staging-or-uploading-metadata
+  (with-app {} (fn [app]
+    (let [{:keys [ids lesson-rows uploads]} app
+          res (post-import app "sound-money"
+                           (readme {:extra-frontmatter "quiz: assets/quiz.json\n"})
+                           {:extra-files {"assets/quiz.json" quiz-json-file}})
+          token (location-token res)
+          location (get-in res [:headers "Location"])
+          form (get-page app location {:user-id (:admin ids)})
+          form-body (:body form)
+          quiz-json (hidden-value form-body "quiz-json")
+          staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+          metadata-preview (get-page app (str "/learn/admin/import/staged/" token "/quiz.json")
+                                     {:user-id (:admin ids)})
+          save (session-cookie app :post "/learn/admin/lesson"
+                               {:session {:user-id (:admin ids)}
+                                :params {:title "Sound Money" :slug "sound-money"
+                                         :summary "Why scarcity matters."
+                                         :topics "bitcoin"
+                                         :content "## Introduction\n\nBody."
+                                         :quiz-json quiz-json
+                                         :thumbnail-url staged-url :import-token token
+                                         :reward-obj "0" :publish-timing "draft"}})]
+      (is (= 303 (:status res)))
+      (is (= 200 (:status form)))
+      (let [signals (form-signals form-body)]
+        (is (true? (get signals "quizEnabled")))
+        (is (= "What is sound money?" (get-in signals ["quizQuestions" 0 "prompt"]))))
+      (is (not (str/includes? form-body "Extra package file")))
+      (is (= 404 (:status metadata-preview)))
+      (is (= 303 (:status save)))
+      (is (= 1 (count @lesson-rows)))
+      (is (= {:disabled false
+              :questions [{:id nil
+                           :prompt "What is sound money?"
+                           :answers [{:id nil :body "Gold" :correct? false}
+                                     {:id nil :body "Silver" :correct? true}]}]}
+             (:quiz (first @lesson-rows))))
+      (is (= 1 (count @uploads)))
+      (is (= "png-bytes" (get-in @uploads [0 :file :content])))))))
+
+(deftest package-without-quiz-keeps-new-lesson-quiz-default
+  (with-app {} (fn [app]
+    (let [{:keys [ids]} app
+          res (post-import app "sound-money" (readme))
+          form (get-page app (get-in res [:headers "Location"]) {:user-id (:admin ids)})
+          signals (form-signals (:body form))]
+      (is (= 303 (:status res)))
+      (is (= 200 (:status form)))
+      (is (false? (get signals "quizEnabled")))
+      (is (= [] (get signals "quizQuestions")))))))
+
+(deftest invalid-quiz-blocks-import-in-modal
+  (with-app {} (fn [app]
+    (let [res (post-import app "sound-money"
+                           (readme {:extra-frontmatter
+                                    "quiz:\n  - question: Q?\n    answers: [A, B]\n    correct: 4\n"}))
+          body (:body res)]
+      (is (= 422 (:status res)))
+      (is (str/includes? body "The package could not be imported"))
+      (is (str/includes? body "out of range"))
+      (is (empty? (stage-dirs (:store-root app))))
+      (is (empty? @(:lesson-rows app)))
+      (is (empty? @(:uploads app)))))))
