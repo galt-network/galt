@@ -321,8 +321,9 @@
   [{:keys [galt-url staged-import-store] :as deps} req]
   (if-let [token (some-> (get-in req [:query-params "import"]) str not-empty)]
     (if-let [stage (when staged-import-store
-                     (staged-store/find-stage staged-import-store token
-                                              (get-in req [:session :user-id])))]
+                     (when-let [stage (staged-store/find-stage staged-import-store token
+                                                                (get-in req [:session :user-id]))]
+                       (when (= :lesson (:kind stage)) stage)))]
       (assoc (lesson-form-page deps {:lesson (staged-import-lesson token stage)
                                      :errors []
                                      :warnings (:warnings stage)
@@ -411,7 +412,7 @@
   (let [user-id (get-in req [:session :user-id])
         stage (when staged-import-store
                 (staged-store/find-stage staged-import-store token user-id))]
-    (if-not stage
+    (if-not (and stage (= :lesson (:kind stage)))
       {:status http-status/not-found :body "Import not found or expired."}
       (let [staged-thumb-url (staged-file-url token :thumbnail)
             staged-video-url (staged-file-url token :video)

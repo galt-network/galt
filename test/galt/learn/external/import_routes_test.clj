@@ -1,5 +1,6 @@
 (ns galt.learn.external.import-routes-test
   (:require [charred.api :as charred]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [galt.core.domain.asset-repository :as asset-repo]
@@ -13,12 +14,13 @@
             [galt.learn.domain.staged-import-store :as staged-store]
             [galt.learn.domain.topic-repository :as topic-repo]
             [galt.learn.domain.topic-suggestion-repository :as topic-suggestion-repo]
+            [galt.learn.domain.use-cases.import-package :as import-package]
             [galt.learn.external.routes :as learn-routes]
             [galt.users.domain.user-repository :as ur]
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock])
-  (:import (java.io ByteArrayOutputStream)
+  (:import (java.io ByteArrayOutputStream File)
            (java.net URLDecoder)
            (java.nio.file Files)
            (java.time Instant)
@@ -140,7 +142,7 @@
 (defn- make-app
   ([] (make-app {}))
   ([{:keys [lesson-rows module-rows curriculum-rows lesson-repo-opts module-repo-opts
-            curriculum-repo-opts upload-result asset-url github-client] :as _opts}]
+            curriculum-repo-opts upload-result asset-url github-client upload-config] :as _opts}]
    (let [rows (or lesson-rows (atom []))
          modules (or module-rows (atom []))
          curricula (or curriculum-rows (atom []))
@@ -188,8 +190,9 @@
                :file-storage {:delete-object (fn [key] (swap! deleted-objects conj key))}
                :asset-repo (reify asset-repo/AssetRepository
                              (delete-asset [_ id] (swap! deleted-assets conj id)))
-               :upload-config {:image-max-bytes (* 25 1024 1024)
-                               :video-max-bytes (* 100 1024 1024)}
+               :upload-config (or upload-config
+                                  {:image-max-bytes (* 25 1024 1024)
+                                   :video-max-bytes (* 100 1024 1024)})
                :gen-uuid random-uuid}
          session-store (memory/memory-store)
          handler (core-routes/handler session-store (learn-routes/router deps)
@@ -258,7 +261,9 @@
     (with-open [zip (ZipOutputStream. out)]
       (doseq [[path content] entries]
         (.putNextEntry zip (ZipEntry. path))
-        (.write zip (.getBytes (str content) "UTF-8"))
+        (.write zip (if (bytes? content)
+                      content
+                      (.getBytes (str content) "UTF-8")))
         (.closeEntry zip)))
     (.toByteArray out)))
 
@@ -1107,7 +1112,8 @@
     (-> v
         (str/replace "&quot;" "\"")
         (str/replace "&#x27;" "'")
-        (str/replace "&amp;" "&"))))
+        (str/replace "&amp;" "&")
+        (str/replace "&apos;" "'"))))
 
 (deftest inline-quiz-prefills-form-and-saving-creates-quiz
   (with-app {} (fn [app]
@@ -1674,3 +1680,487 @@
           (is (= ["sound-money/README.md"] @fetched))
           (is (empty? (stage-dirs (:store-root app)))))))))
 )
+
+(defn- bundled-dir
+  [kind]
+  (case kind
+    :lesson "resources/learn-examples/lessons/non-aggression-principle"
+    :module "resources/learn-examples/modules/liberalism-101"
+    :curriculum "resources/learn-examples/curricula/liberty-protocol"))
+
+(defn- bundled-folder
+  [kind]
+  (.getName ^File (io/file (bundled-dir kind))))
+
+(defn- bundled-files
+  [kind]
+  (let [root (io/file (bundled-dir kind))
+        base (.toPath root)]
+    (into (sorted-map)
+          (for [^File f (file-seq root)
+                :when (.isFile f)]
+            [(str/replace (str (.relativize base (.toPath f))) File/separator "/")
+             (Files/readAllBytes (.toPath f))]))))
+
+(defn- bundled-body
+  [kind]
+  (nth (str/split (String. ^bytes (get (bundled-files kind) "README.md") "UTF-8")
+                  #"(?m)^---\r?\n"
+                  3)
+       2))
+
+(defn- bundled-upload-result
+  [upload]
+  [:ok {:key (str "public/" (get-in upload [:file :filename]))
+        :deduplicated? false
+        :asset {:id (random-uuid)}}
+   nil])
+
+(defn- post-bundled-import
+  ([app kind source]
+   (post-bundled-import app kind source kind))
+  ([{:keys [ids] :as app} kind source selected-kind]
+   (let [folder (bundled-folder kind)
+         files (bundled-files kind)
+         session {:user-id (:admin ids)}
+         selected (name selected-kind)
+         common {:session session
+                 :params {:kind selected}}]
+     (case source
+       :folder
+       (session-cookie app :post "/learn/admin/import"
+                       (assoc common
+                              :multipart {"kind" selected
+                                          "package-name" folder
+                                          "package-files"
+                                          (mapv (fn [[path bs]]
+                                                  {:filename (str folder "/" path)
+                                                   :content-type (if (str/ends-with? path ".md")
+                                                                   "text/markdown"
+                                                                   "application/octet-stream")
+                                                   :bytes bs})
+                                                files)}))
+       :zip
+       (session-cookie app :post "/learn/admin/import"
+                       (assoc common
+                              :multipart {"kind" selected
+                                          "source" "zip"
+                                          "package-zip"
+                                          {:filename "package.zip"
+                                           :content-type "application/zip"
+                                           :bytes (zip-bytes
+                                                   (map (fn [[path bs]]
+                                                          [(str folder "/" path) bs])
+                                                        files))}}))
+       :github
+       (session-cookie app :post "/learn/admin/import"
+                       {:session session
+                        :params {:kind selected
+                                 :github-url (str "https://github.com/acme/learn/tree/main/examples/"
+                                                  folder)}})))))
+
+(defn- bundled-github-files
+  []
+  (let [files (into {}
+                    (for [kind [:lesson :module :curriculum]
+                          [path bs] (bundled-files kind)]
+                      [(str "examples/" (bundled-folder kind) "/" path)
+                       {:bytes bs
+                        :content-type (if (str/ends-with? path ".md")
+                                        "text/markdown"
+                                        "application/octet-stream")}]))]
+    (assoc files "examples/liberalism-101/notes/helper.txt" "not referenced")))
+
+(defn- bundled-form
+  [{:keys [ids] :as app} res]
+  (let [location (get-in res [:headers "Location"])
+        token (location-token res)
+        form (get-page app location {:user-id (:admin ids)})
+        body (:body form)]
+    {:location location
+     :token token
+     :status (:status form)
+     :body body
+     :signals (form-signals body)}))
+
+(defn- lesson-save-params
+  [{:keys [token body signals]}]
+  {:title (get signals "title")
+   :slug (get signals "slug")
+   :summary (get signals "summary")
+   :topics (str/join ", " (get signals "topics"))
+   :content (get signals "content")
+   :quiz-json (hidden-value body "quiz-json")
+   :thumbnail-url (get signals "thumbnailUrl")
+   :video-source (get signals "videoUrl")
+   :import-token token
+   :reward-obj "0"
+   :publish-timing "draft"})
+
+(defn- content-save-params
+  [kind {:keys [token body signals]}]
+  (let [child-param (if (= kind :module) :lesson-ids :module-ids)
+        order-param (if (= kind :module) :lesson-order :module-order)
+        order (hidden-value body (name order-param))]
+    {:title (get signals "title")
+     :slug (get signals "slug")
+     :summary (get signals "summary")
+     :topics (str/join ", " (get signals "topics"))
+     :content (get signals "content")
+     :thumbnail-url (get signals "thumbnailUrl")
+     :import-token token
+     child-param (if (str/blank? order) [] (str/split order #","))
+     order-param order}))
+
+(defn- save-bundled-form!
+  [{:keys [ids] :as app} kind form]
+  (let [path (case kind
+               :lesson "/learn/admin/lesson"
+               :module "/learn/admin/module"
+               :curriculum "/learn/admin/curriculum")
+        params (if (= kind :lesson)
+                 (lesson-save-params form)
+                 (content-save-params kind form))]
+    (session-cookie app :post path
+                    {:session {:user-id (:admin ids)} :params params})))
+
+(deftest bundled-examples-import-and-save-in-dependency-order-through-every-source
+  (doseq [source [:folder :zip :github]]
+    (testing (str "source: " (name source))
+      (let [{:keys [client fetched]}
+            (when (= source :github)
+              (fake-github {:files {"sha-main" (bundled-github-files)}}))]
+        (with-app (cond-> {:upload-result bundled-upload-result}
+                    client (assoc :github-client client))
+          (fn [app]
+            (let [{:keys [ids lesson-rows module-rows curriculum-rows uploads]} app
+                  admin {:user-id (:admin ids)}
+                  lesson-res (post-bundled-import app :lesson source)
+                  lesson-form (bundled-form app lesson-res)]
+              (is (= 303 (:status lesson-res)))
+              (is (str/starts-with? (:location lesson-form) "/learn/admin/lesson/new?import="))
+              (is (= 200 (:status lesson-form)))
+              (is (str/includes? (:body lesson-form) "Non-Aggression Principle"))
+              (is (str/includes? (:body lesson-form) "Import warnings"))
+              (is (str/includes? (:body lesson-form) "libertarianism"))
+              (is (str/includes? (:body lesson-form) "Discard import"))
+              (is (str/includes? (:body lesson-form) "assets/logical-foundations.jpg"))
+              (is (= (alength ^bytes (get (bundled-files :lesson) "assets/thumbnail.jpg"))
+                     (alength ^bytes (:body (get-page app (str "/learn/admin/import/staged/"
+                                                               (:token lesson-form)
+                                                               "/thumbnail")
+                                                      admin)))))
+              (is (= (alength ^bytes (get (bundled-files :lesson) "assets/video.mp4"))
+                     (alength ^bytes (:body (get-page app (str "/learn/admin/import/staged/"
+                                                               (:token lesson-form)
+                                                               "/video")
+                                                      admin)))))
+              (is (empty? @lesson-rows))
+              (is (empty? @uploads))
+              (let [lesson-save (save-bundled-form! app :lesson lesson-form)
+                    lesson (first @lesson-rows)]
+                (is (= 303 (:status lesson-save)))
+                (is (= 1 (count @lesson-rows)))
+                (is (= "Non-Aggression Principle" (:title lesson)))
+                (is (= "non-aggression-principle" (:slug lesson)))
+                (is (= ["bitcoin" "libertarianism"] (:topics lesson)))
+                (is (= (bundled-body :lesson) (:content lesson)))
+                (is (str/includes? (:content lesson) "| Speech & expression |"))
+                (is (str/starts-with? (:content lesson) "## Introduction"))
+                (is (str/includes? (:content lesson)
+                                   "![Logical derivation of the Non-Aggression Principle from self-ownership and property rights](assets/logical-foundations.jpg)"))
+                (is (str/includes? (:content lesson)
+                                   "![Peaceful voluntary interaction and respect for boundaries under the NAP](assets/nap-peaceful-handshake.jpg)"))
+                (is (= "public/thumbnail.jpg" (:thumbnail-key lesson)))
+                (is (= "public/video.mp4" (:video-key lesson)))
+                (is (nil? (:video-url lesson)))
+                (is (= {"assets/logical-foundations.jpg" "public/logical-foundations.jpg"
+                        "assets/nap-peaceful-handshake.jpg" "public/nap-peaceful-handshake.jpg"}
+                       (:markdown-images lesson)))
+                (is (= 4 (count @uploads)))
+                (is (= #{"thumbnail" "video" "image"} (set (map :module @uploads))))
+                (is (= [1 1 1]
+                       (mapv (fn [question]
+                               (first (keep-indexed
+                                       (fn [idx answer] (when (:correct? answer) idx))
+                                       (:answers question))))
+                             (get-in lesson [:quiz :questions]))))
+                (is (= "Self-ownership of one's body and justly acquired property"
+                       (get-in lesson [:quiz :questions 1 :answers 1 :body])))
+                (is (false? (get-in lesson [:quiz :disabled])))
+                (is (= 3 (count (get-in lesson [:quiz :questions]))))
+                (let [preview (get-page app (str "/learn/admin/lesson/" (:id lesson) "/preview") admin)]
+                  (is (= 200 (:status preview)))
+                  (is (str/includes? (:body preview) "src=\"public/logical-foundations.jpg\""))
+                  (is (str/includes? (:body preview) "src=\"public/nap-peaceful-handshake.jpg\""))
+                  (is (str/includes? (:body preview) "src=\"public/video.mp4\""))
+                  (is (not (str/includes? (:body preview) "src=\"assets/"))))
+                (is (= 303 (:status (session-cookie
+                                     app :post (str "/learn/admin/lesson/" (:id lesson) "/publish")
+                                     {:session admin
+                                      :params {:publish-timing "immediate"}}))))
+                (let [page (get-page app "/learn/non-aggression-principle" admin)]
+                  (is (= 200 (:status page)))
+                  (is (str/includes? (:body page) "src=\"public/logical-foundations.jpg\""))
+                  (is (str/includes? (:body page) "src=\"public/nap-peaceful-handshake.jpg\""))
+                  (is (not (str/includes? (:body page) "src=\"assets/")))
+                  (is (str/includes? (:body page) "What does the Non-Aggression Principle")))
+                (is (empty? (stage-dirs (:store-root app))))
+
+                (let [module-res (post-bundled-import app :module source)
+                      module-form (bundled-form app module-res)]
+                  (is (= 303 (:status module-res)))
+                  (is (str/starts-with? (:location module-form) "/learn/admin/module/new?import="))
+                  (is (= 200 (:status module-form)))
+                  (is (str/includes? (:body module-form) "Liberalism 101"))
+                  (is (str/includes? (:body module-form) "Import warnings"))
+                  (is (str/includes? (:body module-form) "libertarianism"))
+                  (is (str/includes? (:body module-form) (str (:id lesson))))
+                  (is (= 404 (:status (get-page app (:location lesson-form) admin))))
+                  (is (empty? @module-rows))
+                  (is (= 4 (count @uploads)))
+                  (let [module-save (save-bundled-form! app :module module-form)
+                        module (first @module-rows)]
+                    (is (= 303 (:status module-save)))
+                    (is (= 1 (count @module-rows)))
+                    (is (= "Liberalism 101" (:title module)))
+                    (is (= "liberalism-101" (:slug module)))
+                    (is (= ["libertarianism"] (:topics module)))
+                    (is (= (bundled-body :module) (:content module)))
+                    (is (= [(:id lesson)] (:lesson-ids module)))
+                    (is (= "public/thumbnail.jpg" (:thumbnail-key module)))
+                    (is (= 5 (count @uploads)))
+                    (is (empty? (stage-dirs (:store-root app))))
+
+                    (let [curriculum-res (post-bundled-import app :curriculum source)
+                          curriculum-form (bundled-form app curriculum-res)]
+                      (is (= 303 (:status curriculum-res)))
+                      (is (str/starts-with? (:location curriculum-form)
+                                            "/learn/admin/curriculum/new?import="))
+                      (is (= 200 (:status curriculum-form)))
+                      (is (str/includes? (:body curriculum-form)
+                                         "Liberty Protocol: Classical Liberalism &amp; Bitcoin"))
+                      (is (str/includes? (:body curriculum-form) "Import warnings"))
+                      (is (str/includes? (:body curriculum-form) "libertarianism"))
+                      (is (str/includes? (:body curriculum-form) (str (:id module))))
+                      (is (empty? @curriculum-rows))
+                      (let [curriculum-save (save-bundled-form! app :curriculum curriculum-form)
+                            curriculum (first @curriculum-rows)]
+                        (is (= 303 (:status curriculum-save)))
+                        (is (= 1 (count @curriculum-rows)))
+                        (is (= "Liberty Protocol: Classical Liberalism & Bitcoin" (:title curriculum)))
+                        (is (= "liberty-protocol" (:slug curriculum)))
+                        (is (= ["bitcoin" "libertarianism"] (:topics curriculum)))
+                        (is (= (bundled-body :curriculum) (:content curriculum)))
+                        (is (= [(:id module)] (:module-ids curriculum)))
+                        (is (= "public/thumbnail.jpg" (:thumbnail-key curriculum)))
+                        (is (= 6 (count @uploads)))
+                        (is (empty? (stage-dirs (:store-root app))))
+                        (when fetched
+                          (is (not-any? #(str/includes? % "notes/helper.txt") @fetched))))))))))))))
+)
+
+
+(deftest import-tokens-cannot-cross-content-kinds
+  (with-app {:lesson-rows (atom (module-lessons-fixture))
+             :module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids lesson-rows module-rows]} app
+            admin {:user-id (:admin ids)}
+            module-res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+            module-token (location-token module-res)
+            lesson-res (post-import app "sound-money" (readme))
+            lesson-token (location-token lesson-res)
+            module-count (count @module-rows)]
+        (is (= 303 (:status module-res)))
+        (is (= 303 (:status lesson-res)))
+        (is (= 200 (:status (get-page app (get-in module-res [:headers "Location"]) admin))))
+        (is (= 200 (:status (get-page app (get-in lesson-res [:headers "Location"]) admin))))
+        (is (= 404 (:status (get-page app (str "/learn/admin/lesson/new?import=" module-token)
+                                       admin))))
+        (is (= 404 (:status (get-page app (str "/learn/admin/curriculum/new?import=" module-token)
+                                       admin))))
+        (is (= 404 (:status (session-cookie
+                             app :post "/learn/admin/lesson"
+                             {:session admin
+                              :params {:title "Liberalism 101"
+                                       :slug "liberalism-101"
+                                       :summary "Core principles of liberalism."
+                                       :topics "libertarianism"
+                                       :content ""
+                                       :thumbnail-url (str "/learn/admin/import/staged/"
+                                                           module-token "/thumbnail")
+                                       :import-token module-token
+                                       :reward-obj "0"
+                                       :publish-timing "draft"}}))))
+        (is (= 2 (count @lesson-rows)))
+        (is (= 404 (:status (get-page app (str "/learn/admin/module/new?import=" lesson-token)
+                                       admin))))
+        (is (= 404 (:status (get-page app (str "/learn/admin/curriculum/new?import=" lesson-token)
+                                       admin))))
+        (is (= 404 (:status (session-cookie
+                             app :post "/learn/admin/module"
+                             {:session admin
+                              :params {:title "Sound Money"
+                                       :slug "sound-money"
+                                       :summary "Why scarcity matters."
+                                       :topics "bitcoin"
+                                       :content ""
+                                       :thumbnail-url (str "/learn/admin/import/staged/"
+                                                           lesson-token "/thumbnail")
+                                       :import-token lesson-token}}))))
+        (is (= module-count (count @module-rows)))))))
+
+(deftest bundled-examples-type-mismatch-blocks-across-kinds-and-sources
+  (doseq [source [:folder :zip :github]]
+    (testing (str "source: " (name source))
+      (let [{:keys [client]}
+            (when (= source :github)
+              (fake-github {:files {"sha-main" (bundled-github-files)}}))]
+        (with-app (cond-> {}
+                    client (assoc :github-client client))
+          (fn [app]
+            (doseq [[package-kind selected-kind expected]
+                    [[:lesson :module "Lesson"]
+                     [:lesson :curriculum "Lesson"]
+                     [:module :lesson "Module"]
+                     [:module :curriculum "Module"]
+                     [:curriculum :lesson "Curriculum"]
+                     [:curriculum :module "Curriculum"]]]
+              (testing (str (name package-kind) " as " (name selected-kind))
+                (let [res (post-bundled-import app package-kind source selected-kind)
+                      body (:body res)]
+                  (is (= 422 (:status res)))
+                  (is (str/includes? body "The package could not be imported"))
+                  (is (str/includes? body (str "looks like a " expected)))
+                  (is (str/includes? body "id=\"import-modal\""))
+                  (is (empty? (stage-dirs (:store-root app))))
+                  (is (empty? @(:lesson-rows app)))
+                  (is (empty? @(:module-rows app)))
+                  (is (empty? @(:curriculum-rows app)))
+                  (is (empty? @(:uploads app))))))))))))
+
+(deftest package-and-per-file-limits-block-across-sources
+  (testing "file count over 200"
+    (let [extra (into {} (map (fn [i] [(str "extra-" i ".txt") "x"])) (range 200))
+          readme-content (readme {:body (str "## Body\n\n"
+                                             (str/join "\n"
+                                                       (map (fn [i]
+                                                              (str "![Image " i "](assets/image-" i ".png)"))
+                                                            (range 200))))})
+          {:keys [client]} (fake-github
+                            {:files {"sha-main" {"sound-money/README.md" readme-content}}})]
+      (with-app {} (fn [app]
+        (let [res (post-import app "sound-money" (readme) {:extra-files extra})]
+          (is (= 422 (:status res)))
+          (is (str/includes? (:body res) "200")))))
+      (with-app {} (fn [app]
+        (let [res (post-zip app (zip-entries "sound-money" (readme) {:extra-files extra}))]
+          (is (= 422 (:status res)))
+          (is (str/includes? (:body res) "200")))))
+      (with-app {:github-client client} (fn [app]
+        (let [res (post-github-import app "https://github.com/acme/learn/tree/main/sound-money")]
+          (is (= 422 (:status res)))
+          (is (str/includes? (:body res) "200")))))))
+  (testing "per-file image limit"
+    (let [config {:image-max-bytes (* 1024 1024)
+                  :video-max-bytes (* 100 1024 1024)}
+          oversized (apply str (repeat (inc (* 1024 1024)) "x"))
+          {:keys [client]}
+          (fake-github
+           {:files {"sha-main" {"sound-money/README.md" (readme)
+                                "sound-money/assets/deep/thumb.png"
+                                {:bytes (.getBytes "x" "UTF-8")
+                                 :size (inc (* 1024 1024))}}}})]
+      (with-app {:upload-config config} (fn [app]
+        (let [res (post-import app "sound-money" (readme) {:thumbnail-bytes oversized})]
+          (is (= 422 (:status res)))
+          (is (str/includes? (:body res) "too large"))
+          (is (str/includes? (:body res) "assets/deep/thumb.png")))))
+      (with-app {:upload-config config} (fn [app]
+        (let [res (post-zip app (zip-entries "sound-money" (readme) {:thumbnail-bytes oversized}))]
+          (is (= 422 (:status res)))
+          (is (str/includes? (:body res) "too large"))
+          (is (str/includes? (:body res) "assets/deep/thumb.png")))))
+      (with-app {:upload-config config :github-client client} (fn [app]
+        (let [res (post-github-import app "https://github.com/acme/learn/tree/main/sound-money")]
+          (is (= 422 (:status res)))
+          (is (str/includes? (:body res) "too large"))
+          (is (str/includes? (:body res) "assets/deep/thumb.png")))))))
+  (testing "package total size limit"
+    (with-redefs [import-package/max-package-bytes 1024]
+      (let [big (apply str (repeat 2000 "x"))
+            {:keys [client]}
+            (fake-github
+             {:files {"sha-main" {"sound-money/README.md" (readme)
+                                  "sound-money/assets/deep/thumb.png"
+                                  {:bytes (.getBytes "x" "UTF-8")
+                                   :size 2000}}}})]
+        (with-app {} (fn [app]
+          (let [res (post-import app "sound-money" (readme) {:thumbnail-bytes big})]
+            (is (= 422 (:status res)))
+            (is (str/includes? (:body res) "larger than")))))
+        (with-app {} (fn [app]
+          (let [res (post-zip app (zip-entries "sound-money" (readme) {:thumbnail-bytes big}))]
+            (is (= 422 (:status res)))
+            (is (str/includes? (:body res) "larger than")))))
+        (with-app {:github-client client} (fn [app]
+          (let [res (post-github-import app "https://github.com/acme/learn/tree/main/sound-money")]
+            (is (= 422 (:status res)))
+            (is (str/includes? (:body res) "larger than")))))))))
+
+(deftest bundled-examples-stage-lifecycle-holds-across-kinds-and-sources
+  (let [lessons (atom [{:id #uuid "00000000-0000-0000-0000-000000000101"
+                        :slug "non-aggression-principle"
+                        :title "Non-Aggression Principle"
+                        :summary "Summary"
+                        :topics []
+                        :content ""
+                        :reward-obj 0
+                        :publish-at nil}])
+        modules (atom [{:id #uuid "00000000-0000-0000-0000-000000000102"
+                        :slug "liberalism-101"
+                        :title "Liberalism 101"
+                        :summary "Summary"
+                        :topics []
+                        :content ""
+                        :publish-at nil}])]
+    (doseq [source [:folder :zip :github]]
+      (testing (str "source: " (name source))
+        (let [{:keys [client]}
+              (when (= source :github)
+                (fake-github {:files {"sha-main" (bundled-github-files)}}))]
+          (with-app (cond-> {:lesson-rows lessons :module-rows modules}
+                      client (assoc :github-client client))
+            (fn [app]
+              (let [{:keys [ids clock]} app
+                    admin {:user-id (:admin ids)}]
+                (doseq [kind [:lesson :module :curriculum]]
+                  (testing (str (name kind) " discard")
+                    (reset! clock (Instant/parse "2026-12-15T10:00:00Z"))
+                    (let [res (post-bundled-import app kind source)
+                          token (location-token res)
+                          location (get-in res [:headers "Location"])]
+                      (is (= 303 (:status res)))
+                      (is (= 200 (:status (get-page app location admin))))
+                      (let [discard (session-cookie
+                                     app :post (str "/learn/admin/import/" token "/discard")
+                                     {:session admin})]
+                        (is (= 303 (:status discard)))
+                        (is (= "/learn/admin" (get-in discard [:headers "Location"]))))
+                      (is (= 404 (:status (get-page app location admin))))
+                      (is (empty? (stage-dirs (:store-root app))))))
+                  (testing (str (name kind) " expiry")
+                    (reset! clock (Instant/parse "2026-12-15T10:00:00Z"))
+                    (let [res (post-bundled-import app kind source)
+                          token (location-token res)
+                          location (get-in res [:headers "Location"])]
+                      (is (= 303 (:status res)))
+                      (is (= 200 (:status (get-page app location admin))))
+                      (reset! clock (Instant/parse "2026-12-15T11:00:01Z"))
+                      (is (= 404 (:status (get-page app location admin))))
+                      (is (= 404 (:status (get-page
+                                           app
+                                           (str "/learn/admin/import/staged/" token "/thumbnail")
+                                           admin))))
+                      (is (empty? (stage-dirs (:store-root app)))))))))))))))
