@@ -79,10 +79,27 @@
     (count-modules [_] (count @rows))
     (module-titles-by-lesson [_ _] {})))
 
-(defn- empty-curriculum-repo []
+(defn- fake-curriculum-repo
+  [rows opts]
   (reify curriculum-repo/CurriculumRepository
-    (list-curricula [_ _] [])
-    (count-curricula [_] 0)))
+    (add-curriculum [_ curriculum module-ids]
+      (let [saved (assoc curriculum :id (or (:id curriculum) (random-uuid))
+                         :module-ids module-ids)]
+        (swap! rows conj saved)
+        saved))
+    (find-curriculum-by-id [_ id] (first (filter #(= id (:id %)) @rows)))
+    (find-curriculum-by-slug [_ slug]
+      (or (when-let [handler (:find-curriculum-by-slug opts)] (handler slug))
+          (first (filter #(= slug (:slug %)) @rows))))
+    (find-curriculum-title-by-slug [_ slug]
+      (some-> (first (filter #(= slug (:slug %)) @rows)) :title))
+    (update-curriculum [_ id attrs module-ids]
+      (let [updated (merge (first (filter #(= id (:id %)) @rows)) attrs {:module-ids module-ids})]
+        (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
+        updated))
+    (delete-curriculum [_ id] (swap! rows (fn [rs] (remove #(= id (:id %)) rs))) nil)
+    (list-curricula [_ _] @rows)
+    (count-curricula [_] (count @rows))))
 
 (defn- empty-suggestion-repo []
   (reify topic-suggestion-repo/TopicSuggestionRepository
@@ -121,9 +138,11 @@
 
 (defn- make-app
   ([] (make-app {}))
-  ([{:keys [lesson-rows module-rows lesson-repo-opts module-repo-opts upload-result asset-url] :as _opts}]
+  ([{:keys [lesson-rows module-rows curriculum-rows lesson-repo-opts module-repo-opts
+            curriculum-repo-opts upload-result asset-url] :as _opts}]
    (let [rows (or lesson-rows (atom []))
          modules (or module-rows (atom []))
+         curricula (or curriculum-rows (atom []))
          clock (atom (Instant/parse "2026-12-15T10:00:00Z"))
          store-root (temp-root)
          token-counter (atom 0)
@@ -159,7 +178,7 @@
                                 (= id user-id) {:id id})))
                :lesson-repo (fake-lesson-repo rows lesson-repo-opts)
                :module-repo (fake-module-repo modules module-repo-opts)
-               :curriculum-repo (empty-curriculum-repo)
+               :curriculum-repo (fake-curriculum-repo curricula curriculum-repo-opts)
                :topic-repo (fake-topic-repo #{"bitcoin"})
                :topic-suggestion-repo (empty-suggestion-repo)
                :upload-asset-use-case upload-asset-use-case
@@ -185,6 +204,7 @@
       :clock clock
       :lesson-rows rows
       :module-rows modules
+      :curriculum-rows curricula
       :uploads uploads
       :deleted-objects deleted-objects
       :deleted-assets deleted-assets
@@ -1189,3 +1209,299 @@
       (is (empty? (stage-dirs (:store-root app))))
       (is (empty? @(:lesson-rows app)))
       (is (empty? @(:uploads app)))))))
+
+(def ^:private curriculum-module-b-id #uuid "00000000-0000-0000-0000-0000000000b3")
+(def ^:private curriculum-module-a-id #uuid "00000000-0000-0000-0000-0000000000a3")
+(def ^:private curriculum-module-draft-id #uuid "00000000-0000-0000-0000-0000000000d3")
+
+(defn- curriculum-modules-fixture
+  []
+  [{:id curriculum-module-b-id :slug "module-b" :title "Second Module"
+    :summary "Summary" :topics [] :content "" :publish-at past
+    :created-at (java.time.LocalDateTime/of 2026 12 1 0 0)}
+   {:id curriculum-module-a-id :slug "module-a" :title "First Module"
+    :summary "Summary" :topics [] :content "" :publish-at nil
+    :created-at (java.time.LocalDateTime/of 2026 12 2 0 0)}
+   {:id curriculum-module-draft-id :slug "draft-module" :title "Draft Module"
+    :summary "Summary" :topics [] :content "" :publish-at nil
+    :created-at (java.time.LocalDateTime/of 2026 12 3 0 0)}])
+
+(defn- curriculum-readme
+  [& {:keys [title summary topics thumbnail modules extra-frontmatter]
+      :or {title "Liberty Protocol"
+           summary "Classical liberalism and Bitcoin."
+           topics ["libertarianism"]
+           thumbnail "assets/deep/thumb.png"
+           modules ["module-b" "module-a"]}}]
+  (str "---\n"
+       "title: " title "\n"
+       "summary: " summary "\n"
+       "topics: [" (str/join ", " topics) "]\n"
+       "thumbnail: " thumbnail "\n"
+       (if (seq modules)
+         (str "modules:\n" (str/join "" (map #(str "  - " % "\n") modules)))
+         "modules: []\n")
+       (or extra-frontmatter "")
+       "---\n"
+       "## Introduction\n\nBody.\n"))
+
+(defn- curriculum-save-params
+  [token staged-url overrides]
+  (merge {:title "Liberty Protocol"
+          :slug "liberty-protocol"
+          :summary "Classical liberalism and Bitcoin."
+          :topics "libertarianism"
+          :content "## Introduction\n\nBody."
+          :thumbnail-url staged-url
+          :import-token token
+          :module-ids [(str curriculum-module-a-id) (str curriculum-module-b-id)]
+          :module-order (str curriculum-module-b-id "," curriculum-module-a-id)}
+         overrides))
+
+(deftest import-modal-offers-curriculum
+  (with-app {} (fn [app]
+    (let [body (:body (get-page app "/learn/admin" {:user-id (:admin (:ids app))}))]
+      (is (str/includes? body "value=\"curriculum\""))
+      (is (str/includes? body "Curriculum"))))))
+
+(deftest passing-curriculum-import-prefills-form-in-frontmatter-order
+  (with-app {:module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids]} app
+            res (post-import app "liberty-protocol"
+                             (curriculum-readme {:extra-frontmatter "reward: 50\n"})
+                             {:kind "curriculum" :extra-files {"notes/source.txt" "note"}})
+            location (get-in res [:headers "Location"])
+            token (location-token res)
+            form (get-page app location {:user-id (:admin ids)})
+            form-body (:body form)
+            preview-path (str "/learn/admin/import/staged/" token "/thumbnail")
+            preview (get-page app preview-path {:user-id (:admin ids)})
+            position-of #(str/index-of form-body (str %))]
+        (is (= 303 (:status res)))
+        (is (str/starts-with? location "/learn/admin/curriculum/new?import="))
+        (is (string? token))
+        (is (empty? @(:curriculum-rows app)))
+        (is (empty? @(:uploads app)))
+        (is (= 200 (:status form)))
+        (is (str/includes? form-body "Liberty Protocol"))
+        (is (re-find #"name=\"slug\"[^>]*value=\"liberty-protocol\"" form-body))
+        (is (str/includes? form-body "Classical liberalism and Bitcoin."))
+        (is (str/includes? form-body "## Introduction"))
+        (is (str/includes? form-body "libertarianism"))
+        (is (str/includes? form-body "Import warnings"))
+        (is (str/includes? form-body "notes/source.txt"))
+        (is (str/includes? form-body "reward"))
+        (is (str/includes? form-body "not in the shared catalogue"))
+        (is (str/includes? form-body (str/replace preview-path "/" "\\/")))
+        (is (str/includes? form-body "name=\"import-token\""))
+        (is (str/includes? form-body "Discard import"))
+        (is (re-find (re-pattern (str "name=\"module-order\"[^>]*value=\""
+                                      curriculum-module-b-id "," curriculum-module-a-id "\""))
+                     form-body))
+        (is (re-find (re-pattern (str "<input[^>]*checked=\"checked\"[^>]*name=\"module-ids\"[^>]*value=\""
+                                      curriculum-module-b-id "\""))
+                     form-body))
+        (is (re-find (re-pattern (str "<input[^>]*checked=\"checked\"[^>]*name=\"module-ids\"[^>]*value=\""
+                                      curriculum-module-a-id "\""))
+                     form-body))
+        (is (< (position-of curriculum-module-b-id) (position-of curriculum-module-a-id)))
+        (is (= 200 (:status preview)))
+        (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
+        (is (= "image/png" (get-in preview [:headers "Content-Type"])))))))
+
+(deftest curriculum-import-type-mismatch-stays-in-modal
+  (with-app {}
+    (fn [app]
+      (let [lesson-like (post-import app "liberty-protocol"
+                                     (curriculum-readme {:modules []
+                                                         :extra-frontmatter "video: assets/v.mp4\nquiz: []\n"})
+                                     {:kind "curriculum"})
+            module-like (post-import app "liberty-protocol"
+                                     (curriculum-readme {:modules []
+                                                         :extra-frontmatter "lessons: []\n"})
+                                     {:kind "curriculum"})]
+        (is (= 422 (:status lesson-like)))
+        (is (str/includes? (:body lesson-like) "looks like a Lesson"))
+        (is (str/includes? (:body lesson-like) "id=\"import-modal\""))
+        (is (= 422 (:status module-like)))
+        (is (str/includes? (:body module-like) "looks like a Module"))
+        (is (empty? (stage-dirs (:store-root app))))
+        (is (empty? @(:curriculum-rows app)))))))
+
+(deftest curriculum-import-reference-failures-stay-in-modal
+  (with-app {:module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [res (post-import app "liberty-protocol"
+                             (curriculum-readme {:modules ["module-b" "missing-module" "module-b" 42]})
+                             {:kind "curriculum"})
+            body (:body res)]
+        (is (= 422 (:status res)))
+        (is (str/includes? body "id=\"import-modal\""))
+        (is (str/includes? body "missing-module"))
+        (is (str/includes? body "Import the Module first"))
+        (is (str/includes? body "duplicate"))
+        (is (str/includes? body "item 4"))
+        (is (str/includes? body "Module Slug"))
+        (is (empty? (stage-dirs (:store-root app))))
+        (is (empty? @(:curriculum-rows app)))))))
+
+(deftest curriculum-import-accepts-draft-module-references
+  (with-app {:module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids]} app
+            res (post-import app "draft-path"
+                             (curriculum-readme {:modules ["draft-module"]})
+                             {:kind "curriculum"})
+            token (location-token res)
+            form (get-page app (get-in res [:headers "Location"]) {:user-id (:admin ids)})]
+        (is (= 303 (:status res)))
+        (is (= 200 (:status form)))
+        (is (str/includes? (:body form) "Draft"))
+        (is (str/includes? (:body form) (str curriculum-module-draft-id)))))))
+
+(deftest saving-imported-curriculum-uploads-thumbnail-and-creates-ordered-links
+  (with-app {:module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids curriculum-rows uploads]} app
+            res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})
+            token (location-token res)
+            staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+            save (session-cookie app :post "/learn/admin/curriculum"
+                                 {:session {:user-id (:admin ids)}
+                                  :params (curriculum-save-params token staged-url {})})
+            saved (first @curriculum-rows)]
+        (is (= 303 (:status save)))
+        (is (str/starts-with? (get-in save [:headers "Location"]) "/learn/admin/curriculum/"))
+        (is (str/ends-with? (get-in save [:headers "Location"]) "/edit?saved=1"))
+        (is (= 1 (count @curriculum-rows)))
+        (is (= "Liberty Protocol" (:title saved)))
+        (is (= "liberty-protocol" (:slug saved)))
+        (is (= ["libertarianism"] (:topics saved)))
+        (is (= "## Introduction\n\nBody." (:content saved)))
+        (is (= [curriculum-module-b-id curriculum-module-a-id] (:module-ids saved)))
+        (is (= "public/abc.png" (:thumbnail-key saved)))
+        (is (nil? (:publish-at saved)))
+        (is (= 1 (count @uploads)))
+        (is (= "png-bytes" (get-in @uploads [0 :file :content])))
+        (is (= :public (get-in @uploads [0 :visibility])))
+        (is (= (:admin ids) (get-in @uploads [0 :owner-user-id])))
+        (is (= "thumbnail" (get-in @uploads [0 :module])))
+        (is (= 404 (:status (get-page app (str "/learn/admin/curriculum/new?import=" token)
+                                      {:user-id (:admin ids)}))))
+        (is (= 404 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+        (is (empty? (stage-dirs (:store-root app))))
+        (let [second-save (session-cookie app :post "/learn/admin/curriculum"
+                                          {:session {:user-id (:admin ids)}
+                                           :params (curriculum-save-params token staged-url {})})]
+          (is (= 404 (:status second-save)))
+          (is (= 1 (count @curriculum-rows))))))))
+
+(deftest curriculum-import-save-validation-failure-keeps-stage-and-retries
+  (with-app {:module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids uploads curriculum-rows]} app
+            res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})
+            token (location-token res)
+            location (get-in res [:headers "Location"])
+            staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+            bad (session-cookie app :post "/learn/admin/curriculum"
+                                {:session {:user-id (:admin ids)}
+                                 :params (curriculum-save-params token staged-url {:title ""})})]
+        (is (= 422 (:status bad)))
+        (is (str/includes? (:body bad) "Title must be 1 to 120 characters."))
+        (is (str/includes? (:body bad) "Import warnings"))
+        (is (str/includes? (:body bad) "name=\"import-token\""))
+        (is (empty? @uploads))
+        (is (empty? @curriculum-rows))
+        (is (= 200 (:status (get-page app location {:user-id (:admin ids)}))))
+        (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+        (let [good (session-cookie app :post "/learn/admin/curriculum"
+                                   {:session {:user-id (:admin ids)}
+                                    :params (curriculum-save-params token staged-url {})})]
+          (is (= 303 (:status good)))
+          (is (= 1 (count @curriculum-rows)))
+          (is (= [curriculum-module-b-id curriculum-module-a-id]
+                 (:module-ids (first @curriculum-rows)))))))))
+
+(deftest discard-and-expiry-purge-curriculum-stage
+  (with-app {:module-rows (atom (curriculum-modules-fixture))}
+    (fn [app]
+      (let [{:keys [ids clock]} app
+            first-res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})
+            first-token (location-token first-res)
+            first-location (get-in first-res [:headers "Location"])
+            discard (session-cookie app :post (str "/learn/admin/import/" first-token "/discard")
+                                    {:session {:user-id (:admin ids)}})]
+        (is (= 303 (:status discard)))
+        (is (= "/learn/admin" (get-in discard [:headers "Location"])))
+        (is (= 404 (:status (get-page app first-location {:user-id (:admin ids)}))))
+        (is (empty? (stage-dirs (:store-root app))))
+        (let [second-res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})
+              second-location (get-in second-res [:headers "Location"])]
+          (is (= 303 (:status second-res)))
+          (reset! clock (Instant/parse "2026-12-15T11:00:01Z"))
+          (is (= 404 (:status (get-page app second-location {:user-id (:admin ids)}))))
+          (is (empty? (stage-dirs (:store-root app)))))))))
+
+(deftest existing-curriculum-slug-is-a-warning-and-save-still-validates-uniqueness
+  (let [curricula (atom [{:id (random-uuid)
+                          :title "Existing Curriculum"
+                          :slug "liberty-protocol"
+                          :summary "Old"
+                          :topics []
+                          :content ""
+                          :publish-at nil
+                          :created-at past}])]
+    (with-app {:module-rows (atom (curriculum-modules-fixture))
+               :curriculum-rows curricula}
+      (fn [app]
+        (let [{:keys [ids]} app
+              res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})
+              token (location-token res)
+              location (get-in res [:headers "Location"])
+              form (get-page app location {:user-id (:admin ids)})
+              staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+              unchanged (session-cookie app :post "/learn/admin/curriculum"
+                                        {:session {:user-id (:admin ids)}
+                                         :params (curriculum-save-params token staged-url {})})
+              renamed (session-cookie app :post "/learn/admin/curriculum"
+                                      {:session {:user-id (:admin ids)}
+                                       :params (curriculum-save-params token staged-url
+                                                                       {:slug "liberty-protocol-v2"})})]
+          (is (= 303 (:status res)))
+          (is (= 200 (:status form)))
+          (is (str/includes? (:body form) "Existing Curriculum"))
+          (is (str/includes? (:body form) "already used"))
+          (is (= 422 (:status unchanged)))
+          (is (str/includes? (:body unchanged) "already used by Existing Curriculum"))
+          (is (= 303 (:status renamed)))
+          (is (= "liberty-protocol-v2" (:slug (last @curricula)))))))))
+
+(deftest curriculum-failed-save-after-upload-removes-new-asset-and-keeps-stage
+  (let [calls (atom 0)
+        opts {:module-rows (atom (curriculum-modules-fixture))
+              :curriculum-repo-opts
+              {:find-curriculum-by-slug (fn [_]
+                                          (when (= 2 (swap! calls inc))
+                                            {:id (random-uuid) :title "Race"}))}
+              :upload-result [:ok {:key "public/new.png"
+                                   :deduplicated? false
+                                   :asset {:id #uuid "00000000-0000-0000-0000-000000000099"}}
+                              nil]}]
+    (with-app opts
+      (fn [app]
+        (let [{:keys [ids deleted-objects deleted-assets]} app
+              res (post-import app "liberty-protocol" (curriculum-readme) {:kind "curriculum"})
+              token (location-token res)
+              staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+              save (session-cookie app :post "/learn/admin/curriculum"
+                                   {:session {:user-id (:admin ids)}
+                                    :params (curriculum-save-params token staged-url {})})]
+          (is (= 422 (:status save)))
+          (is (= ["public/new.png"] @deleted-objects))
+          (is (= [#uuid "00000000-0000-0000-0000-000000000099"] @deleted-assets))
+          (is (= 200 (:status (get-page app (str "/learn/admin/curriculum/new?import=" token)
+                                        {:user-id (:admin ids)}))))
+          (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+          (is (empty? @(:curriculum-rows app))))))))

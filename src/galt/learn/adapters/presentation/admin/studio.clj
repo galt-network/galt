@@ -518,7 +518,9 @@
         [:option {:value "lesson" :selected (or (nil? import-kind) (= "lesson" import-kind))}
          "Lesson"]
         [:option {:value "module" :selected (= "module" import-kind)}
-         "Module"]]]
+         "Module"]
+        [:option {:value "curriculum" :selected (= "curriculum" import-kind)}
+         "Curriculum"]]]
       [:fieldset {:class ["flex" "flex-col" "gap-2"]}
        [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                          "text-on-surface-variant"]}

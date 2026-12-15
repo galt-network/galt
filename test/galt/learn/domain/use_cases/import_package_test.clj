@@ -678,3 +678,166 @@
     (is (str/includes? warnings "reward"))
     (is (str/includes? warnings "notes/source.txt"))
     (is (str/includes? warnings "Existing Module"))))
+
+(def ^:private module-a-id #uuid "00000000-0000-0000-0000-0000000000a2")
+(def ^:private module-b-id #uuid "00000000-0000-0000-0000-0000000000b2")
+(def ^:private draft-module-id #uuid "00000000-0000-0000-0000-0000000000d2")
+
+(def ^:private modules-by-slug
+  {"module-a" {:id module-a-id :slug "module-a" :title "Module A"
+               :publish-at (java.time.LocalDateTime/of 2026 1 1 0 0)}
+   "module-b" {:id module-b-id :slug "module-b" :title "Module B"
+               :publish-at (java.time.LocalDateTime/of 2026 1 2 0 0)}
+   "draft-module" {:id draft-module-id :slug "draft-module" :title "Draft Module"
+                   :publish-at nil}})
+
+(defn- curriculum-files
+  ([] (curriculum-files {}))
+  ([overrides]
+   (merge {"README.md" (readme (str "title: Liberty Protocol\n"
+                                    "summary: Classical liberalism and Bitcoin.\n"
+                                    "topics: [libertarianism]\n"
+                                    "thumbnail: thumb.png\n"
+                                    "modules:\n"
+                                    "  - module-b\n"
+                                    "  - module-a"))
+           "thumb.png" (file "png-bytes" {:content-type "image/png"})}
+          overrides)))
+
+(defn- validate-curriculum
+  ([package] (validate-curriculum package modules-by-slug))
+  ([package modules]
+   (validate package :curriculum {:existing-topics #{"libertarianism"}
+                                  :modules-by-slug modules})))
+
+(deftest bundled-curriculum-example-validates
+  (let [result (validate-curriculum
+                 (file-package "resources/learn-examples/curricula/liberty-protocol")
+                 {"liberalism-101"
+                  {:id #uuid "00000000-0000-0000-0000-000000000002"
+                   :slug "liberalism-101"
+                   :title "Liberalism 101"
+                   :publish-at nil}})]
+    (is (empty? (:errors result)) (error-text result))
+    (is (= "Liberty Protocol: Classical Liberalism & Bitcoin" (get-in result [:values :title])))
+    (is (= "liberty-protocol" (get-in result [:values :slug])))
+    (is (= ["liberalism-101"] (get-in result [:values :modules])))
+    (is (= [#uuid "00000000-0000-0000-0000-000000000002"]
+           (get-in result [:references :module-ids])))
+    (is (= "thumbnail.jpg" (get-in result [:assets :thumbnail :path])))))
+
+(deftest valid-curriculum-package-preserves-reference-order
+  (let [result (validate-curriculum (package "liberty-protocol" (curriculum-files)))]
+    (is (empty? (:errors result)) (error-text result))
+    (is (empty? (:warnings result)))
+    (is (= {:title "Liberty Protocol"
+            :slug "liberty-protocol"
+            :summary "Classical liberalism and Bitcoin."
+            :topics ["libertarianism"]
+            :content "## Body\n\nHello."
+            :modules ["module-b" "module-a"]}
+           (:values result)))
+    (is (= [module-b-id module-a-id] (get-in result [:references :module-ids])))
+    (is (= ["module-b" "module-a"]
+           (mapv :slug (get-in result [:references :modules]))))
+    (is (= {:thumbnail {:path "thumb.png"
+                        :content-type "image/png"
+                        :size 9}}
+           (:assets result)))))
+
+(deftest curriculum-requires-a-modules-list
+  (let [result (validate-curriculum
+                 (package "liberty-protocol"
+                          (curriculum-files
+                           {"README.md" (file (readme
+                                               "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png"))}))
+                 {})]
+    (is (str/includes? (error-text result) "missing required field \"modules\""))
+    (is (str/includes? (error-text result) "Module Slugs")))
+  (let [result (validate-curriculum
+                 (package "liberty-protocol"
+                          (curriculum-files
+                           {"README.md" (file (readme
+                                               "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nmodules: module-a"))}))
+                 {})]
+    (is (str/includes? (error-text result) "must be a list")))
+  (is (empty? (:errors (validate-curriculum
+                        (package "liberty-protocol"
+                                 (curriculum-files
+                                  {"README.md" (file (readme
+                                                      "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nmodules: []"))}))
+                        {})))))
+
+(deftest curriculum-reference-failures-block-with-fixes
+  (let [result (validate-curriculum
+                 (package "liberty-protocol"
+                          (curriculum-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                    "modules:\n"
+                                                    "  - module-b\n"
+                                                    "  - missing-module\n"
+                                                    "  - module-b\n"
+                                                    "  - 42\n"
+                                                    "  - ''")))}))
+                 modules-by-slug)
+        errors (error-text result)]
+    (is (false? (:ok? result)))
+    (is (str/includes? errors "missing-module"))
+    (is (str/includes? errors "Import the Module first"))
+    (is (str/includes? errors "duplicate"))
+    (is (str/includes? errors "item 4"))
+    (is (str/includes? errors "Module Slug"))
+    (is (str/includes? errors "item 5"))))
+
+(deftest curriculum-references-include-drafts
+  (let [result (validate-curriculum
+                 (package "liberty-protocol"
+                          (curriculum-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                    "modules:\n  - draft-module")))})))
+        draft (get modules-by-slug "draft-module")]
+    (is (empty? (:errors result)) (error-text result))
+    (is (= ["draft-module"] (get-in result [:values :modules])))
+    (is (= [(:id draft)] (get-in result [:references :module-ids])))
+    (is (nil? (get-in result [:references :modules 0 :publish-at])))))
+
+(deftest curriculum-type-mismatch-names-the-likely-kind
+  (let [lesson-like (validate-curriculum
+                      (package "liberty-protocol"
+                               (curriculum-files
+                                {"README.md" (file (readme
+                                                    (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                         "modules: []\nvideo: assets/v.mp4\nquiz: []")))}))
+                      {})
+        module-like (validate-curriculum
+                      (package "liberty-protocol"
+                               (curriculum-files
+                                {"README.md" (file (readme
+                                                    (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
+                                                         "modules: []\nlessons: []")))}))
+                      {})]
+    (is (str/includes? (error-text lesson-like) "looks like a Lesson"))
+    (is (str/includes? (error-text lesson-like) "video"))
+    (is (str/includes? (error-text lesson-like) "quiz"))
+    (is (str/includes? (error-text module-like) "looks like a Module"))
+    (is (str/includes? (error-text module-like) "lessons"))))
+
+(deftest curriculum-unknown-keys-extra-files-and-slug-warn
+  (let [result (validate
+                 (package "liberty-protocol"
+                          (curriculum-files
+                           {"README.md" (file (readme
+                                               (str "title: T\nsummary: S\ntopics: [libertarianism]\n"
+                                                    "thumbnail: thumb.png\nmodules: [module-a]\nreward: 50\n")))
+                            "notes/source.txt" (file "note")}))
+                 :curriculum
+                 {:existing-topics #{"libertarianism"}
+                  :modules-by-slug {"module-a" (get modules-by-slug "module-a")}
+                  :slug-taken-by {:title "Existing Curriculum"}})
+        warnings (warning-text result)]
+    (is (empty? (:errors result)) (error-text result))
+    (is (str/includes? warnings "reward"))
+    (is (str/includes? warnings "notes/source.txt"))
+    (is (str/includes? warnings "Existing Curriculum"))))

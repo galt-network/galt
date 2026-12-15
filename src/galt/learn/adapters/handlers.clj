@@ -654,7 +654,7 @@
     "/learn/admin/lesson/new"))
 
 (defn import-package
-  [{:keys [lesson-repo topic-repo upload-config staged-import-store] :as deps} req]
+  [{:keys [lesson-repo module-repo topic-repo upload-config staged-import-store] :as deps} req]
   (let [kind (keyword (or (get-in req [:params :kind])
                           (get-in req [:params "kind"])
                           (get-in req [:multipart-params "kind"])
@@ -669,14 +669,16 @@
         result (when (empty? source-errors)
                  (let [slug-title (content-slug-title kind deps (:name package))]
                    (package-import/validate-package
-                     package kind
-                     {:upload-config (merge default-upload-config upload-config)
-                      :slug-taken-by (when slug-title {:title slug-title})
-                      :find-existing-topics (when topic-repo
-                                              (fn [names]
-                                                (topic-repo/find-existing-topics topic-repo names)))
-                      :find-lesson-by-slug (when lesson-repo
-                                             (fn [slug] (repo/find-lesson-by-slug lesson-repo slug)))})))
+                    package kind
+                    {:upload-config (merge default-upload-config upload-config)
+                     :slug-taken-by (when slug-title {:title slug-title})
+                     :find-existing-topics (when topic-repo
+                                             (fn [names]
+                                               (topic-repo/find-existing-topics topic-repo names)))
+                     :find-lesson-by-slug (when lesson-repo
+                                            (fn [slug] (repo/find-lesson-by-slug lesson-repo slug)))
+                     :find-module-by-slug (when module-repo
+                                            (fn [slug] (mr/find-module-by-slug module-repo slug)))})))
         errors (if (seq source-errors) source-errors (:errors result))]
     (if (seq errors)
       (studio-page deps req http-status/unprocessable-entity
@@ -1023,14 +1025,14 @@
   (delete-content-row kind deps (parse-uuid (get-in req [:path-params :id])))
   {:status http-status/see-other :headers {"Location" "/learn/admin?deleted=1"}})
 
-(defn new-module
-  [deps req]
+(defn- new-content
+  [kind deps req]
   (if-let [token (some-> (get-in req [:query-params "import"]) str not-empty)]
     (let [stage (when-let [store (:staged-import-store deps)]
                   (staged-store/find-stage store token (get-in req [:session :user-id])))]
-      (if (and stage (= :module (:kind stage)))
-        (assoc (content-page deps (form-model :module deps
-                                              (staged-import-content :module token stage)
+      (if (and stage (= kind (:kind stage)))
+        (assoc (content-page deps (form-model kind deps
+                                              (staged-import-content kind token stage)
                                               []
                                               {:mode :new
                                                :warnings (:warnings stage)
@@ -1038,7 +1040,9 @@
                                                :import? true}))
                :status http-status/ok)
         {:status http-status/not-found :body "Import not found or expired."}))
-    (create-content-form :module deps req)))
+    (create-content-form kind deps req)))
+
+(defn new-module [deps req] (new-content :module deps req))
 (defn create-module [deps req] (create-content :module deps req))
 (defn edit-module [deps req] (edit-content :module deps req))
 (defn update-module [deps req] (update-content :module deps req))
@@ -1046,7 +1050,7 @@
 (defn unpublish-module [deps req] (unpublish-content :module deps req))
 (defn delete-module [deps req] (delete-content :module deps req))
 
-(defn new-curriculum [deps req] (create-content-form :curriculum deps req))
+(defn new-curriculum [deps req] (new-content :curriculum deps req))
 (defn create-curriculum [deps req] (create-content :curriculum deps req))
 (defn edit-curriculum [deps req] (edit-content :curriculum deps req))
 (defn update-curriculum [deps req] (update-content :curriculum deps req))
