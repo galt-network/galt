@@ -142,3 +142,50 @@
       (cr/add-curriculum repository (published-content "Curriculum" (.minusDays cut-off 1) []) []))
     (is (= 6 (count (cr/list-curricula repository {:published-before cut-off}))))
     (is (= 5 (count (cr/list-curricula repository {}))))))
+
+(deftest module-slugs-are-stored-and-found
+  (let [{:keys [db]} (fake/new-db)
+        repository (content-repo/new-db-module-repository db)
+        saved (mr/add-module repository (assoc (content "Sound Architecture" ["money"])
+                                               :slug "sound-architecture")
+                             [])]
+    (is (= "sound-architecture" (:slug saved)))
+    (is (= (:id saved) (:id (mr/find-module-by-slug repository "sound-architecture"))))
+    (is (= "Sound Architecture" (mr/find-module-title-by-slug repository "sound-architecture")))
+    (is (nil? (mr/find-module-by-slug repository "missing")))
+    (is (nil? (mr/find-module-title-by-slug repository "missing")))
+    (mr/update-module repository (:id saved)
+                      (assoc (content "Sound Architecture" ["money"]) :slug "new-slug")
+                      [])
+    (is (nil? (mr/find-module-by-slug repository "sound-architecture")))
+    (is (= (:id saved) (:id (mr/find-module-by-slug repository "new-slug"))))
+    (is (= "new-slug" (:slug (mr/find-module-by-id repository (:id saved)))))))
+
+(deftest curriculum-slugs-are-stored-and-found
+  (let [{:keys [db]} (fake/new-db)
+        repository (content-repo/new-db-curriculum-repository db)
+        saved (cr/add-curriculum repository (assoc (content "Liberty Protocol" ["money"])
+                                                   :slug "liberty-protocol")
+                                 [])]
+    (is (= "liberty-protocol" (:slug saved)))
+    (is (= (:id saved) (:id (cr/find-curriculum-by-slug repository "liberty-protocol"))))
+    (is (= "Liberty Protocol" (cr/find-curriculum-title-by-slug repository "liberty-protocol")))
+    (is (nil? (cr/find-curriculum-by-slug repository "missing")))
+    (is (nil? (cr/find-curriculum-title-by-slug repository "missing")))
+    (cr/update-curriculum repository (:id saved)
+                          (assoc (content "Liberty Protocol" ["money"]) :slug "new-slug")
+                          [])
+    (is (nil? (cr/find-curriculum-by-slug repository "liberty-protocol")))
+    (is (= (:id saved) (:id (cr/find-curriculum-by-slug repository "new-slug"))))
+    (is (= "new-slug" (:slug (cr/find-curriculum-by-id repository (:id saved)))))))
+
+(deftest modules-and-curricula-look-up-slugs-within-their-own-kind
+  (let [{:keys [db]} (fake/new-db)
+        modules (content-repo/new-db-module-repository db)
+        curricula (content-repo/new-db-curriculum-repository db)
+        module (mr/add-module modules (assoc (content "Shared Module" []) :slug "shared") [])
+        curriculum (cr/add-curriculum curricula (assoc (content "Shared Curriculum" []) :slug "shared") [])]
+    (is (= (:id module) (:id (mr/find-module-by-slug modules "shared"))))
+    (is (= (:id curriculum) (:id (cr/find-curriculum-by-slug curricula "shared"))))
+    (is (= "Shared Module" (mr/find-module-title-by-slug modules "shared")))
+    (is (= "Shared Curriculum" (cr/find-curriculum-title-by-slug curricula "shared")))))

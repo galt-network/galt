@@ -3,13 +3,16 @@
             [clojure.string :as str]
             [galt.core.adapters.time-helpers :as th]
             [galt.core.views.new-layout :refer [icon]]
-            [galt.learn.domain.use-cases.publish :as publish]))
+            [galt.learn.domain.use-cases.publish :as publish]
+            [hiccup.util :as hu]))
 
 (def ^:private sections
   [{:id "lessons-inventory"
     :title "Lessons"
     :intro "Create, edit and publish Lessons."
-    :action {:href "/learn/admin/lesson/new" :label "New Lesson"}
+    :actions [{:label "Import materials" :kind :button
+               :attrs {:data-on:click "$importOpen = true"}}
+              {:href "/learn/admin/lesson/new" :label "New Lesson"}]
     :empty "No Lessons yet."}
    {:id "module-architecture"
     :title "Modules"
@@ -39,21 +42,46 @@
                        "border-b" "border-border-subtle"]}]
         (map sub-nav-link sections)))
 
+(def ^:private secondary-action-classes
+  ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
+   "font-label" "text-label-md" "uppercase" "tracking-wider"
+   "bg-surface-container-high" "hover:bg-surface-container-highest"
+   "border" "border-border-gold/30" "text-text-primary" "rounded-lg"])
+
+(def ^:private import-input-base-classes
+  ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+   "text-on-surface" "font-body" "rounded" "focus:outline-none"
+   "focus:border-border-gold"])
+
+(def ^:private import-select-classes
+  (into import-input-base-classes ["text-body-md" "px-4" "py-3"]))
+
+(def ^:private import-input-classes
+  (into import-input-base-classes ["text-body-sm" "px-3" "py-2.5"]))
+
 (defn- action-button
-  [{:keys [href label]}]
-  [:a {:class ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
-               "font-label" "text-label-md" "uppercase" "tracking-wider"
-               "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed" "text-on-primary" "rounded-lg"]
-       :href href}
-   label])
+  [{:keys [href label kind attrs]}]
+  (if (= kind :button)
+    (into [:button (merge {:type "button" :class secondary-action-classes} attrs)] [label])
+    [:a {:class ["inline-flex" "items-center" "gap-2" "px-4" "py-2"
+                 "font-label" "text-label-md" "uppercase" "tracking-wider"
+                 "bg-primary" "hover:text-on-primary-fixed" "hover:bg-primary-fixed"
+                 "text-on-primary" "rounded-lg"]
+         :href href}
+     label]))
 
 (defn- section-header
-  [{:keys [title intro action]}]
-  [:div {:class ["flex" "flex-col" "gap-3" "md:flex-row" "md:items-start" "md:justify-between"]}
-   [:div {:class ["flex" "flex-col" "gap-1"]}
-    [:h2 {:class ["font-headline" "text-headline-lg" "font-bold" "text-text-primary"]} title]
-    [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]} intro]]
-   (when action (action-button action))])
+  [{:keys [title intro action actions]}]
+  (let [actions (cond (seq actions) actions
+                      action [action]
+                      :else [])]
+    [:div {:class ["flex" "flex-col" "gap-3" "md:flex-row" "md:items-start" "md:justify-between"]}
+     [:div {:class ["flex" "flex-col" "gap-1"]}
+      [:h2 {:class ["font-headline" "text-headline-lg" "font-bold" "text-text-primary"]} title]
+      [:p {:class ["font-body" "text-body-md" "text-on-surface-variant"]} intro]]
+     (when (seq actions)
+       (into [:div {:class ["flex" "flex-wrap" "items-center" "gap-2"]}]
+             (map action-button actions)))]))
 
 (defn- empty-panel
   [text]
@@ -427,6 +455,150 @@
                        "font-label" "text-label-md" "uppercase"]}
       "Delete"]]]])
 
+(defn- import-error-list
+  [errors]
+  (when (seq errors)
+    [:div {:id "import-errors"
+           :role "alert"
+           :aria-live "assertive"
+           :tabindex "-1"
+           :data-effect "el.focus()"
+           :class ["flex" "flex-col" "gap-2" "p-4" "rounded-lg"
+                   "bg-status-error/10" "border" "border-status-error/40"]}
+     [:h3 {:class ["font-label" "text-label-md" "uppercase" "tracking-wider" "text-status-error"]}
+      "The package could not be imported"]
+     [:ul {:class ["flex" "flex-col" "gap-1.5" "font-body" "text-body-sm" "text-text-primary"]}
+      (for [error errors] [:li error])]]))
+
+(defn- import-package-name-script
+  []
+  [:script (hu/raw-string
+            (str "(function(){var f=document.getElementById('import-package-files');"
+                 "if(!f)return;f.addEventListener('change',function(){"
+                 "var n=document.getElementById('import-package-name');"
+                 "if(!n)return;var file=f.files&&f.files[0];"
+                 "n.value=file&&file.webkitRelativePath?file.webkitRelativePath.split('/')[0]:'';"
+                 "});})()"))])
+
+(defn- import-source-radio
+  [{:keys [value label hint checked?]}]
+  [:label {:class ["flex" "items-start" "gap-2.5" "p-3" "rounded-lg" "cursor-pointer"
+                   "bg-surface-container-lowest" "border"
+                   (if checked? "border-primary" "border-border-subtle")]}
+   [:input {:type "radio" :name "source" :value value
+            :class ["mt-0.5"] :checked checked?
+            :data-on:change (str "$importSource = '" value "'")}]
+   [:span {:class ["flex" "flex-col"]}
+    [:span {:class ["font-label" "text-label-md" "uppercase" "text-text-primary"]} label]
+    [:span {:class ["font-body" "text-body-sm" "text-text-muted"]} hint]]])
+
+(defn- import-modal
+  [{:keys [import-errors import-kind import-source import-github-url]}]
+  (let [source (if (#{"zip" "github"} import-source) import-source "folder")]
+    [:dialog {:id "import-modal"
+              :aria-labelledby "import-modal-title"
+              :class ["m-auto" "w-full" "max-w-xl" "rounded-lg"
+                      "border" "border-border-subtle" "border-t-2" "border-t-primary"
+                      "bg-surface-container-lowest" "text-text-primary" "p-6"
+                      "backdrop:bg-canvas-base/80"]
+              :data-effect "$importOpen ? (el.open || el.showModal()) : (el.open && el.close())"
+              :data-on:cancel__prevent "$importOpen = false"}
+     [:form {:method "POST"
+             :action "/learn/admin/import"
+             :enctype "multipart/form-data"
+             :class ["flex" "flex-col" "gap-5"]}
+      [:div {:class ["flex" "items-start" "justify-between" "gap-4"]}
+       [:h2 {:id "import-modal-title"
+             :class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"]}
+        "Import materials"]
+       [:button {:type "button" :aria-label "Close import dialog"
+                 :class ["p-1.5" "rounded-lg" "text-text-muted" "hover:text-primary-fixed"]
+                 :data-on:click "$importOpen = false"}
+        (icon [] "close")]]
+      [:fieldset {:class ["flex" "flex-col" "gap-2"]}
+       [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                         "text-on-surface-variant"]}
+        "1. Content type"]
+       [:label {:for "import-kind"
+                :class ["font-body" "text-body-sm" "text-text-primary"]}
+        "Content type"]
+       [:select {:id "import-kind" :name "kind"
+                 :class import-select-classes}
+        [:option {:value "lesson" :selected (or (nil? import-kind) (= "lesson" import-kind))}
+         "Lesson"]
+        [:option {:value "module" :selected (= "module" import-kind)}
+         "Module"]
+        [:option {:value "curriculum" :selected (= "curriculum" import-kind)}
+         "Curriculum"]]]
+      [:fieldset {:class ["flex" "flex-col" "gap-2"]}
+       [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
+                         "text-on-surface-variant"]}
+        "2. Package folder, ZIP or GitHub folder URL"]
+       [:div {:class ["grid" "gap-2" "md:grid-cols-2"]}
+        (import-source-radio {:value "folder" :label "Folder"
+                              :hint "Pick the package folder."
+                              :checked? (= "folder" source)})
+        (import-source-radio {:value "zip" :label "ZIP file"
+                              :hint "Choose a .zip of the package folder."
+                              :checked? (= "zip" source)})
+        (import-source-radio {:value "github" :label "GitHub folder URL"
+                              :hint "Paste a public GitHub folder URL."
+                              :checked? (= "github" source)})]
+       [:div {:class ["flex" "flex-col" "gap-2"]
+              :data-show "$importSource === 'folder'"}
+        [:label {:for "import-package-files"
+                 :class ["font-body" "text-body-sm" "text-text-primary"]}
+         "Package folder"]
+        [:input {:id "import-package-files"
+                 :type "file"
+                 :name "package-files"
+                 :webkitdirectory true
+                 :directory true
+                 :multiple true
+                 :class import-input-classes}]
+        [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
+         "Choose the folder containing README.md at its root. Its folder structure and name are kept."]]
+       [:div {:class ["flex" "flex-col" "gap-2"]
+              :data-show "$importSource === 'zip'"}
+        [:label {:for "import-package-zip"
+                 :class ["font-body" "text-body-sm" "text-text-primary"]}
+         "Package ZIP file"]
+        [:input {:id "import-package-zip"
+                 :type "file"
+                 :name "package-zip"
+                 :accept ".zip,application/zip"
+                 :class import-input-classes}]
+        [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
+         "Choose a .zip file of the package folder. The archive must contain one top-level folder with README.md at its root."]]
+       [:div {:class ["flex" "flex-col" "gap-2"]
+              :data-show "$importSource === 'github'"}
+        [:label {:for "import-github-url"
+                 :class ["font-body" "text-body-sm" "text-text-primary"]}
+         "Public GitHub folder URL"]
+        [:input {:id "import-github-url"
+                 :type "url"
+                 :name "github-url"
+                 :value (or import-github-url "")
+                 :placeholder "https://github.com/<owner>/<repo>/tree/<ref>/<path>"
+                 :aria-describedby "import-github-url-hint"
+                 :class import-input-classes}]
+        [:p {:id "import-github-url-hint"
+             :class ["font-body" "text-body-sm" "text-text-muted"]}
+         "Paste a public folder URL like https://github.com/<owner>/<repo>/tree/<ref>/<path>. Public repositories only; no sign-in is required."]]
+       [:input {:id "import-package-name" :type "hidden" :name "package-name"}]]
+      (import-error-list import-errors)
+      [:div {:class ["flex" "items-center" "justify-end" "gap-2" "pt-1"]}
+       [:button {:type "button"
+                 :class ["px-4" "py-2" "rounded-lg" "border" "border-border-subtle"
+                         "font-label" "text-label-md" "uppercase" "text-text-muted"]
+                 :data-on:click "$importOpen = false"}
+        "Cancel"]
+       [:button {:type "submit"
+                 :class ["px-5" "py-2.5" "rounded-lg" "bg-primary" "hover:text-on-primary-fixed"
+                         "hover:bg-primary-fixed" "text-on-primary" "font-label" "text-label-md" "uppercase"]}
+        "Check package"]]
+      (import-package-name-script)]]))
+
 (defn present
   [model]
   {:page-title "Learn Studio"
@@ -434,7 +606,10 @@
    [:div {:class ["flex" "flex-col" "gap-10" "w-full" "py-10"]
           :data-signals (charred/write-json-str {:publishId "" :deleteId ""
                                                  :publishKind "lesson" :deleteKind "lesson"
-                                                 :publishTiming "immediate"})}
+                                                 :publishTiming "immediate"
+                                                 :importSource (if (#{"zip" "github"} (:import-source model))
+                                                                 (:import-source model) "folder")
+                                                 :importOpen (boolean (:import-open? model))})}
     [:header {:class ["flex" "flex-col" "gap-2"]}
      [:h1 {:class ["font-display" "text-display-lg" "font-bold"
                    "text-text-primary" "tracking-tight"]}
@@ -448,4 +623,5 @@
     (curricula-section model)
     (suggestions-section model)
     (publish-modal)
-    (delete-modal)]})
+    (delete-modal)
+    (import-modal model)]})

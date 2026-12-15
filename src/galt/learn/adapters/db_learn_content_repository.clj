@@ -8,7 +8,7 @@
   (:import (java.sql Timestamp)
            (java.time LocalDateTime)))
 
-(def ^:private content-keys #{:title :summary :content :thumbnail-key :publish-at})
+(def ^:private content-keys #{:title :slug :summary :content :thumbnail-key :publish-at})
 
 (defn- row->content
   [row]
@@ -58,6 +58,17 @@
                           row->content)]
       (assoc (topic-links/with-topics (partial query db-access) :module module)
              :lesson-ids (link-ids db-access :learn_module_lessons :module_id id :lesson_id))))
+
+  (find-module-by-slug [_ slug]
+    (when-let [module (-> (query-one db-access {:select [:*] :from [:learn_modules] :where [:= :slug slug]})
+                          row->content)]
+      (assoc (topic-links/with-topics (partial query db-access) :module module)
+             :lesson-ids (link-ids db-access :learn_module_lessons :module_id (:id module) :lesson_id))))
+
+  (find-module-title-by-slug [_ slug]
+    (some-> (query-one db-access {:select [:title] :from [:learn_modules] :where [:= :slug slug]})
+            row->content
+            :title))
 
   (update-module [_ id attrs lesson-ids]
     (in-transaction
@@ -133,6 +144,17 @@
                               row->content)]
       (assoc (topic-links/with-topics (partial query db-access) :curriculum curriculum)
              :module-ids (link-ids db-access :learn_curriculum_modules :curriculum_id id :module_id))))
+
+  (find-curriculum-by-slug [_ slug]
+    (when-let [curriculum (-> (query-one db-access {:select [:*] :from [:learn_curricula] :where [:= :slug slug]})
+                              row->content)]
+      (assoc (topic-links/with-topics (partial query db-access) :curriculum curriculum)
+             :module-ids (link-ids db-access :learn_curriculum_modules :curriculum_id (:id curriculum) :module_id))))
+
+  (find-curriculum-title-by-slug [_ slug]
+    (some-> (query-one db-access {:select [:title] :from [:learn_curricula] :where [:= :slug slug]})
+            row->content
+            :title))
 
   (update-curriculum [_ id attrs module-ids]
     (in-transaction

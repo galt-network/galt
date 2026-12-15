@@ -98,6 +98,10 @@
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
    [galt.learn.adapters.db-topic-suggestion-repository :refer [new-db-topic-suggestion-repository]]
+   [galt.learn.adapters.github-client :refer [new-github-client]]
+   [galt.learn.adapters.memory-staged-import-store :as memory-staged-import-store]
+   [galt.learn.domain.staged-import-store :as staged-import-store]
+   [galt.learn.domain.use-cases.import-package :as import-package]
    [galt.learn.domain.use-cases.recent-published-lessons :refer [recent-published-lessons-use-case]]
    [galt.users.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
@@ -184,6 +188,10 @@
 
 (defn- upload-body-limit [upload-config]
   (apply max (vals upload-config)))
+
+(defn- request-body-limit [upload-config]
+  (+ (max import-package/max-package-bytes (upload-body-limit upload-config))
+     (* 2 1024 1024)))
 
 (defonce router-atom (atom nil))
 
@@ -339,6 +347,11 @@
            :config
            {:asset-store (ds/ref [:env :asset-store])}}
 
+     :staged-import
+     #::ds{:start (fn [_] (memory-staged-import-store/new-memory-staged-import-store {}))
+           :stop (fn [{:keys [::ds/instance]}]
+                   (staged-import-store/close! instance))}
+
       :session-store
       #::ds{:start
             (fn [{:keys [::ds/config]}] (new-db-session-store (:db-access config)))
@@ -377,7 +390,10 @@
            (fn [{{:keys [url store-id api-key]} ::ds/config}]
              (new-btcpay-payment-gateway url store-id api-key))
            :config
-           {:url (ds/ref [:env :btcpay-url]) :store-id (ds/ref [:env :btcpay-store-id]) :api-key (ds/ref [:env :btcpay-api-key])}}}
+           {:url (ds/ref [:env :btcpay-url]) :store-id (ds/ref [:env :btcpay-store-id]) :api-key (ds/ref [:env :btcpay-api-key])}}
+
+     :github
+     #::ds{:start (fn [_] (new-github-client))}}
 
     :use-cases
     {:invitation-dashboard-use-case
@@ -913,6 +929,10 @@
                :db-access (config :db-access)
                :generate-name name-generator/generate
                :file-storage (config :file-storage)
+               :asset-repo (config :asset-repo)
+               :upload-config (config :upload-config)
+               :staged-import-store (config :staged-import-store)
+               :github-client (config :github-client)
                :asset-url (:asset-url (config :file-storage))
                :asset-key (:asset-key (config :file-storage))
                :link-for-route (fn [route-name & [path-params]]
@@ -948,6 +968,10 @@
             :search-repo (ds/ref [:storage :search])
             :db-access (ds/ref [:storage :db-access])
             :file-storage (ds/ref [:storage :file-storage])
+            :asset-repo (ds/ref [:storage :asset])
+            :upload-config (ds/ref [:env :asset-store :upload-config])
+            :staged-import-store (ds/ref [:storage :staged-import])
+            :github-client (ds/ref [:gateways :github])
             :galt-url (ds/ref [:env :galt-root-url])
             :btcpay-webhook-secret (ds/ref [:env :btcpay-webhook-secret])
              :login-challenge (ds/ref [:storage :login-challenge])
@@ -1087,6 +1111,7 @@
               (core.routes/handler (:session-store config)
                                    (:router config)
                                    {:max-upload-bytes (upload-body-limit (:upload-config config))
+                                    :max-import-bytes import-package/max-package-bytes
                                     :root-url (:galt-root-url config)
                                     :find-user-by-id (partial ur/find-user-by-id (:user-repo config))}))
            :config
@@ -1101,7 +1126,7 @@
            (fn [{:keys [::ds/config]}]
              (let [{:keys [port handler upload-config]} config]
                (web.server/start! handler {:port port
-                                           :max-body (+ (upload-body-limit upload-config) (* 1024 1024))
+                                           :max-body (request-body-limit upload-config)
                                            :legacy-return-value? false})))
            :stop (fn [{:keys [::ds/instance]}]
                    (web.server/stop! instance))

@@ -54,11 +54,30 @@
           title (assoc :title title))
      (or text "")]))
 
+(defn- relative-image-src?
+  [src]
+  (and (string? src)
+       (not (re-find #"(?i)^https?://" src))
+       (not (str/starts-with? src "/"))
+       (not (str/starts-with? src "#"))
+       (not (str/starts-with? src "?"))
+       (not (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:" src))))
+
+(defn- image-renderer
+  [resolve-image]
+  (fn [ctx {:keys [attrs] :as node}]
+    (let [src (:src attrs)
+          resolved (when (and resolve-image (relative-image-src? src))
+                     (resolve-image src))]
+      ((:image md/default-hiccup-renderers)
+       ctx
+       (assoc node :attrs
+              (safe-attrs (cond-> (select-keys attrs [:src :title])
+                            resolved (assoc :src resolved))))))))
+
 (defn- render-image
-  [ctx {:keys [attrs] :as node}]
-  ((:image md/default-hiccup-renderers)
-   ctx
-   (assoc node :attrs (safe-attrs (select-keys attrs [:src :title])))))
+  [ctx node]
+  ((image-renderer nil) ctx node))
 
 (defn- render-code
   [_ {:keys [language] :as node}]
@@ -79,11 +98,24 @@
          :html-inline render-html
          :html-block render-html))
 
+(defn markdown-image-resolver
+  "Resolve a relative imported markdown image source through a source-to-asset-key
+  map and the asset URL helper. Absolute http(s) sources are left untouched."
+  [markdown-images asset-url]
+  (when (seq markdown-images)
+    (fn [src]
+      (when (and asset-url (relative-image-src? src))
+        (some-> (get markdown-images src) asset-url)))))
+
 (defn render-markdown
   "Markdown for user-entered content. Links and images keep only URLs with a
   safe scheme, raw HTML is shown as escaped text, and code languages cannot
-  become tag names."
-  [s]
-  (when-not (str/blank? s)
-    (->> (md/parse {:disable-inline-formulas true} (str s))
-         (md/->hiccup markdown-renderers))))
+  become tag names. An optional image-source resolver function is called only
+  for image nodes."
+  ([s] (render-markdown s nil))
+  ([s resolve-image]
+   (when-not (str/blank? s)
+     (->> (md/parse {:disable-inline-formulas true} (str s))
+          (md/->hiccup (if resolve-image
+                         (assoc markdown-renderers :image (image-renderer resolve-image))
+                         markdown-renderers))))))

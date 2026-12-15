@@ -19,7 +19,7 @@ An ordered collection of **Lessons** grouped under one theme. A **Lesson** can b
 _Avoid_: Unit, chapter, section
 
 **Lesson**:
-A single piece of Learn content: a title, a written body and optional media. It can carry a reward in **OBJ** and an optional **Quiz**, and is the only kind of content with a **Slug**.
+A single piece of Learn content: a title, a written body and optional media. It can carry a reward in **OBJ** and an optional **Quiz**, and is the only kind of content whose **Slug** forms a public address.
 _Avoid_: Article, treatise, lecture, post
 
 **Quiz**:
@@ -31,7 +31,7 @@ A subject label shared across **Lessons**, **Modules** and **Curricula**. The sa
 _Avoid_: Tag, category, domain, track
 
 **Slug**:
-The stable, lowercase, hyphen-separated identifier that names a **Lesson** in its public address. Only **Lessons** have one.
+The stable, lowercase, hyphen-separated identifier carried by each piece of **Learn content**. A **Lesson**'s Slug names it in its public address; **Module** and **Curriculum** Slugs do not yet form public addresses. Slugs are unique within each kind, so a **Module** and a **Curriculum** may share one.
 _Avoid_: Path, permalink
 
 **OBJ**:
@@ -63,6 +63,14 @@ Learn content that is visible to learners.
 _Avoid_: Live, available, released
 
 ### Authoring
+
+**Learn package**:
+The folder-shaped input for importing **Learn content**: `README.md` at the root plus the files it references. A folder upload, a ZIP archive and a public GitHub folder URL all normalize to a Learn package before validation.
+_Avoid_: Import bundle, content archive
+
+**Staged import**:
+A checked **Learn package**, its prefilled values and its temporary files held server-side between validation and saving under a single-use token tied to the **Admin**'s session. Nothing in a Staged import is public **Learn content** or a public asset until the prefilled form is saved.
+_Avoid_: Pending upload, draft import
 
 **Learn Studio**:
 The admin-only authoring area for **Lessons**, **Modules** and **Curricula**.

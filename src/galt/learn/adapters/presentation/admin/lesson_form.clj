@@ -38,10 +38,41 @@
     [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body" "text-body-sm"]}
      (for [error errors] [:li error])]))
 
+(defn warning-list
+  [warnings]
+  (when (seq warnings)
+    [:div {:id "import-warnings"
+           :role "status"
+           :aria-live "polite"
+           :class ["flex" "flex-col" "gap-2" "p-4" "rounded"
+                   "bg-secondary-container/20" "border" "border-secondary/40"]}
+     [:h2 {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider" "text-secondary"]}
+      "Import warnings"]
+     [:ul {:class ["flex" "flex-col" "gap-1" "font-body" "text-body-sm" "text-text-primary"]}
+      (for [warning warnings] [:li warning])]]))
+
+(defn staged-file-url
+  [import-token file-key]
+  (str "/learn/admin/import/staged/" import-token "/" (name file-key)))
+
+(def ^:private discard-form-id "discard-import-form")
+
+(defn discard-form
+  [import-token]
+  (when import-token
+    [:form {:id discard-form-id :method "POST"
+            :action (str "/learn/admin/import/" import-token "/discard")}]))
+
+(defn discard-control
+  [import-token]
+  (if import-token
+    [:button {:type "submit" :form discard-form-id :class button-secondary} "Discard import"]
+    [:a {:href "/learn/admin" :class button-secondary} "Discard"]))
+
 (defn- slug-status
   []
   [:p {:id "slug-status"
-       :class ["font-mono" "text-[11px]" "text-status-error" "min-h-[16px]"]
+       :class ["font-mono" "text-label-xs" "text-status-error" "min-h-4"]
        :data-text "$slugStatus"}])
 
 (defn- canonical-uri
@@ -52,7 +83,7 @@
    [:input {:id "lesson-slug" :name "slug" :data-bind "slug"
             :data-on:input__debounce.300ms "$slugEdited = true; @get('/learn/admin/lesson/slug-check')"
             :class ["bg-transparent" "text-primary-fixed" "font-mono" "text-xs" "focus:outline-none" "flex-1"]}]
-   [:span {:class ["text-text-muted" "text-[11px]" "uppercase" "tracking-wider"]} "Canonical URI"]])
+   [:span {:class ["text-text-muted" "text-label-xs" "uppercase" "tracking-wider"]} "Canonical URI"]])
 
 (defn topic-signals
   [names]
@@ -133,7 +164,7 @@
   [:div {:id "topics-combobox" :class ["flex" "flex-col" "gap-2"]}
    [:label {:class label-classes}
     [:span "Topics"]
-    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]}
+    [:span {:class ["text-text-muted" "text-label-xs" "normal-case"]}
      "(" [:span {:id "topics-count" :data-text "$topics.length"}] " Active)"]]
    [:div {:class ["relative"]}
     [:div {:class combobox-classes}
@@ -185,7 +216,7 @@
   [:div {:class ["flex" "flex-col" "gap-3"]}
    [:label {:class label-classes}
     [:span "Thumbnail"]
-    [:span {:class ["text-text-muted" "text-[11px]" "normal-case"]} "16:9"]]
+    [:span {:class ["text-text-muted" "text-label-xs" "normal-case"]} "16:9"]]
    [:div {:class ["relative" "rounded" "overflow-hidden" "aspect-video" "bg-surface-container-low"
                   "border" "border-border-subtle" "flex" "items-center" "justify-center"]}
     [:img {:id "thumbnail-preview" :alt "Lesson thumbnail"
@@ -206,7 +237,7 @@
               :data-on:click "$thumbnailUrl = ''"
               :title "Remove thumbnail"}
      (icon ["text-[16px]"] "close")]]
-   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+   [:span {:class ["font-mono" "text-label-xs" "text-text-muted"]
            :data-show "$thumbnailUploading"} "Uploading…"]
    [:input {:type "hidden" :name "thumbnail-url" :data-bind "thumbnailUrl"}]])
 
@@ -216,7 +247,7 @@
    [:div {:class ["flex" "items-center" "justify-between"]}
     [:label {:class label-classes} [:span "Video"]]
     [:div {:class ["flex" "items-center" "p-0.5" "rounded" "bg-surface-container-lowest"
-                   "border" "border-border-subtle" "font-mono" "text-[11px]"]}
+                   "border" "border-border-subtle" "font-mono" "text-label-xs"]}
      [:button {:type "button"
                :class ["px-2" "py-1" "rounded" "data-[active=true]:bg-primary" "data-[active=true]:text-on-primary"]
                :data-attr:data-active "$videoMode === 'url'"
@@ -236,13 +267,13 @@
                      "flex" "flex-col" "items-center" "gap-1"]}
      (icon ["text-[24px]" "text-text-muted"] "cloud_upload")
      [:span {:class ["font-body" "text-body-sm" "text-on-surface-variant"]} "Click to upload a video file"]
-     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "MP4 or WebM"]
+     [:span {:class ["font-mono" "text-label-xs" "text-text-muted"]} "MP4 or WebM"]
      [:input {:data-indicator:video-uploading ""
               :type "file" :name "uploaded-file" :form video-upload-form-id
               :accept "video/mp4,video/webm,video/*"
               :data-on:change video-upload-action
               :class ["sr-only"]}]]]
-   [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]
+   [:span {:class ["font-mono" "text-label-xs" "text-text-muted"]
            :data-show "$videoUploading"} "Uploading…"]
    [:video {:controls true
             :class ["w-full" "aspect-video" "rounded" "border" "border-border-subtle"
@@ -531,18 +562,23 @@
      [:input {:type "date" :name "publish-date"
               :value (when publish-at (jt/format "yyyy-MM-dd" publish-at))
               :class ["bg-surface-container-low" "border" "border-border-subtle" "rounded"
-                      "px-2" "py-1.5" "text-[11px]" "font-mono" "text-on-surface"]}]
+                      "px-2" "py-1.5" "text-label-xs" "font-mono" "text-on-surface"]}]
      [:input {:type "time" :name "publish-hour"
               :value (when publish-at (jt/format "HH:mm" publish-at))
               :class ["bg-surface-container-low" "border" "border-border-subtle" "rounded"
-                      "px-2" "py-1.5" "text-[11px]" "font-mono" "text-on-surface"]}]
-     [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "UTC"]]]])
+                      "px-2" "py-1.5" "text-label-xs" "font-mono" "text-on-surface"]}]
+     [:span {:class ["font-mono" "text-label-xs" "text-text-muted"]} "UTC"]]]])
 
 (defn present
-  [{:keys [lesson errors root-url saved? mode publish-at]}]
+  [{:keys [lesson errors root-url saved? mode publish-at warnings import-token staged-media]}]
   (let [{:keys [topics content summary reward-obj thumbnail-url video-url quiz]} lesson
         quiz-state (quiz-signals quiz)
-        heading (if (= :new mode) "New Lesson" (str "Edit Lesson: " (:title lesson)))]
+        heading (if (= :new mode) "New Lesson" (str "Edit Lesson: " (:title lesson)))
+        staged-url #(when (and import-token (contains? staged-media %))
+                      (staged-file-url import-token (get staged-media %)))
+        thumbnail-url (or (staged-url :thumbnail) thumbnail-url)
+        video-url (or (staged-url :video) video-url)
+        video-upload? (or (:video-key lesson) (contains? staged-media :video))]
     {:page-title heading
      :content
      [:div {:class ["w-full" "max-w-[1040px]" "mx-auto" "px-4" "sm:px-6" "lg:px-12" "py-10" "flex" "flex-col" "gap-6"]}
@@ -555,15 +591,17 @@
          (icon ["text-[16px]"] "arrow_back") "Back to Learn Studio"]
         [:h1 {:class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
        [:div {:class ["flex" "items-center" "gap-3"]}
-        [:a {:href "/learn/admin" :class button-secondary} "Discard"]
+        (discard-control import-token)
         [:button {:type "submit" :form "lesson-form" :class button-primary}
          (icon ["text-[16px]"] "save") "Save"]]]
       (when saved?
         [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
                      "font-mono" "text-label-sm" "text-primary-fixed"]} "Saved"])
+      (warning-list warnings)
       (error-list errors)
       (thumbnail-upload-form)
       (video-upload-form)
+      (discard-form import-token)
       [:form {:id "lesson-form" :method "post" :enctype "multipart/form-data"
               :action (if (= :new mode) "/learn/admin/lesson" (str "/learn/admin/lesson/" (:id lesson)))
               :class ["flex" "flex-col" "gap-8" "bg-surface" "border" "border-border-subtle" "rounded" "p-6" "lg:p-8"]
@@ -578,13 +616,15 @@
                                       :slugStatus ""
                                       :thumbnailUrl (or thumbnail-url "")
                                       :videoUrl (or video-url "")
-                                      :videoMode (if (:video-key lesson) "upload" "url")
+                                      :videoMode (if video-upload? "upload" "url")
                                       :publishTiming (cond
                                                        (nil? publish-at) "draft"
                                                        (jt/after? publish-at (jt/local-date-time)) "scheduled"
                                                        :else "immediate")}))}
        (when (= :edit mode)
          [:input {:type "hidden" :name "_method" :value "PUT"}])
+       (when import-token
+         [:input {:type "hidden" :name "import-token" :value import-token}])
        (field "Title"
               [:input {:id "lesson-title" :name "title" :required true :data-bind "title"
                        :placeholder "The Subjective Theory of Value"
@@ -604,7 +644,7 @@
                           :class (into input-classes ["font-mono" "text-[13.5px]" "leading-relaxed" "min-h-[220px]"])
                           :placeholder "# Heading"} (or content "")])
        [:div {:class ["grid" "grid-cols-1" "md:grid-cols-2" "gap-6"]}
-        (thumbnail-field (:thumbnail-url lesson))
+        (thumbnail-field thumbnail-url)
         (video-field)]
        [:div {:class ["flex" "flex-col" "sm:flex-row" "sm:items-end" "gap-6"]}
         [:div {:class ["flex" "flex-col" "gap-2" "w-full" "max-w-[240px]"]}
@@ -625,8 +665,8 @@
        (quiz-section quiz-state)
        (publish-field publish-at)
        [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "pt-4" "border-t" "border-border-subtle"]}
-        [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "Stored in the Learn catalogue"]
+        [:span {:class ["font-mono" "text-label-xs" "text-text-muted"]} "Stored in the Learn catalogue"]
         [:div {:class ["flex" "items-center" "gap-3"]}
-         [:a {:href "/learn/admin" :class button-secondary} "Discard"]
+         (discard-control import-token)
          [:button {:type "submit" :class button-primary}
           (icon ["text-[16px]"] "verified") "Save"]]]]]}))

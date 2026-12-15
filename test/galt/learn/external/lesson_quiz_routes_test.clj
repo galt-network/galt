@@ -74,13 +74,13 @@
     (list-topic-suggestions [_] [])))
 
 (defn- app-fixture
-  [lessons & [{:keys [db modules curricula]}]]
+  [lessons & [{:keys [db modules curricula asset-url]}]]
   (let [db (or db (fake-db/new-db))
         lesson-repo (db-lesson-repo/new-db-lesson-repository (:db db))
         seeded (mapv #(repo/add-lesson lesson-repo %) lessons)
         store (memory/memory-store)
         deps {:galt-url "http://localhost:8081"
-              :asset-url identity
+              :asset-url (or asset-url identity)
               :render web-helpers/render-html
               :with-new-layout web-helpers/with-new-layout
               :user-repo (reify ur/UserRepository
@@ -423,6 +423,39 @@
         (is (str/includes? body "poster=\"public/thumb.png\""))
         (is (str/includes? body "src=\"https://stream.example.com/watch/12345\""))
         (is (not (str/includes? body "Watch the video")))))))
+
+(deftest lesson-page-and-admin-preview-resolve-imported-markdown-images
+  (let [content (str "![Mapped](assets/pic.png)\n\n"
+                     "![Remote](https://example.com/remote.png)\n\n"
+                     "[Doc](assets/pic.png)")
+        lesson (sample-lesson {:slug "images"
+                              :title "Images"
+                              :is-free true
+                              :content content
+                              :markdown-images {"assets/pic.png" "public/pic.png"}})
+        app (app-fixture [lesson] {:asset-url #(str "https://cdn.test/" %)})
+        public (get-page app "/learn/images")
+        preview (get-page app (str "/learn/admin/lesson/" (:id lesson) "/preview")
+                          {:user-id admin-id :admin true})]
+    (doseq [[label response] [["public" public] ["preview" preview]]]
+      (let [body (:body response)]
+        (is (= 200 (:status response)) label)
+        (is (str/includes? body "src=\"https://cdn.test/public/pic.png\"") label)
+        (is (not (str/includes? body "src=\"assets/pic.png\"")) label)
+        (is (str/includes? body "src=\"https://example.com/remote.png\"") label)
+        (is (str/includes? body "href=\"assets/pic.png\"") label)
+        (is (not (str/includes? body "href=\"https://cdn.test/public/pic.png\"")) label))))
+  (testing "a Lesson without the map renders relative images as before"
+    (let [lesson (sample-lesson {:slug "plain-images"
+                                :is-free true
+                                :content "![Plain](assets/pic.png)"})
+          app (app-fixture [lesson] {:asset-url #(str "https://cdn.test/" %)})
+          public (get-page app "/learn/plain-images")
+          preview (get-page app (str "/learn/admin/lesson/" (:id lesson) "/preview")
+                            {:user-id admin-id :admin true})]
+      (doseq [response [public preview]]
+        (is (= 200 (:status response)))
+        (is (str/includes? (:body response) "src=\"assets/pic.png\""))))))
 
 (deftest learn-catalog-cards-show-gap-duration-indicators-progress-and-access
   (let [free-lesson (sample-lesson {:slug "free-intro"

@@ -1,16 +1,17 @@
 (ns galt.learn.domain.use-cases.lesson-form-test
   (:require
     [clojure.test :refer [deftest is testing]]
+    [galt.learn.domain.slug :as slug]
     [galt.learn.domain.topics :as topics]
     [galt.learn.domain.use-cases.lesson-form :as form]))
 
 (deftest slug-from-title-test
   (testing "the first four words, lowercased and hyphenated"
     (is (= "the-subjective-theory-of"
-           (form/slug-from-title "The Subjective Theory of Value & Marginal Utility")))
+           (slug/slug-from-title "The Subjective Theory of Value & Marginal Utility")))
     (is (= "proof-of-work"
-           (form/slug-from-title "Proof of Work & Absolute Scarcity")))
-    (is (= "lesson" (form/slug-from-title "Lesson")))))
+           (slug/slug-from-title "Proof of Work & Absolute Scarcity")))
+    (is (= "lesson" (slug/slug-from-title "Lesson")))))
 
 (deftest parse-form-test
   (testing "a blank slug is generated from the title and reward is parsed"
@@ -20,7 +21,12 @@
            (form/parse-form {:title "Sound Money" :slug " " :topics "One"
                              :summary "" :content "" :reward-obj "5"}))))
   (testing "an explicit slug is kept"
-    (is (= "my-slug" (:slug (form/parse-form {:title "Something Else" :slug "my-slug"}))))))
+    (is (= "my-slug" (:slug (form/parse-form {:title "Something Else" :slug "my-slug"})))))
+  (testing "markdown images are present only when supplied"
+    (is (not (contains? (form/parse-form {:title "T"}) :markdown-images)))
+    (is (= {"assets/pic.png" "public/pic.png"}
+           (:markdown-images (form/parse-form {:title "T"
+                                               :markdown-images {"assets/pic.png" "public/pic.png"}}))))))
 
 (deftest validate-test
   (let [valid {:title "Title" :slug "title" :summary "" :topics [] :content "" :reward-obj 0}
@@ -49,7 +55,7 @@
                                  {})))))
 
 (deftest reserved-slug-test
-  (is (not (form/valid-slug? "admin")))
-  (is (form/valid-slug? "admins"))
+  (is (not (slug/valid-slug? "admin")))
+  (is (slug/valid-slug? "admins"))
   (is (= ["Slug is reserved."]
          (form/validate {:title "Title" :slug "admin" :summary "" :topics [] :content "" :reward-obj 0} {}))))

@@ -26,6 +26,7 @@
   camel-snake-kebab/camel-snake-kebab {:mvn/version "0.4.3"}
   lambdaisland/uri {:mvn/version "1.19.155"}
   tongue/tongue {:mvn/version "0.5.0"}
+  clj-commons/clj-yaml {:mvn/version "1.0.30"}
 
   ; Fuzzy filtering strings
   clj-fuzzy/clj-fuzzy {:mvn/version "0.4.1"}

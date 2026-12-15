@@ -4,30 +4,12 @@
     [clojure.string :as str]
     [galt.learn.domain.entities.lesson :as lesson-entity]
     [galt.learn.domain.lesson-repository :as repo]
+    [galt.learn.domain.slug :as slug]
     [galt.learn.domain.topics :as topics]))
-
-(def ^:private max-slug-length 80)
 
 (defn- fetch
   [params k]
   (or (get params k) (get params (name k))))
-
-(defn slug-from-title
-  [title]
-  (let [words (take 4 (str/split (str/lower-case (str title)) #"\s+"))]
-    (-> (str/join "-" words)
-        (str/replace #"[^a-z0-9-]" "-")
-        (str/replace #"-+" "-")
-        (str/replace #"^-+|-+$" ""))))
-
-(def ^:private reserved-slugs #{"admin"})
-
-(defn valid-slug?
-  [slug]
-  (and (string? slug)
-       (<= 1 (count slug) max-slug-length)
-       (re-matches #"[a-z0-9]+(-[a-z0-9]+)*" slug)
-       (not (reserved-slugs slug))))
 
 (defn- parse-optional-uuid
   [v]
@@ -62,14 +44,26 @@
                     (mapv parse-quiz-question (get data "questions"))
                     [])})))
 
+(defn- parse-markdown-images
+  [params]
+  (let [raw (fetch params :markdown-images)]
+    (when (map? raw)
+      (not-empty
+       (into {}
+             (keep (fn [[source key]]
+                     (when (and (string? source) (string? key) (not (str/blank? key)))
+                       [source key])))
+             raw)))))
+
 (defn parse-form
   [params]
   (let [title (str/trim (str (fetch params :title)))
         slug (str/trim (str (fetch params :slug)))
         raw-reward (str/trim (str (fetch params :reward-obj)))
-        quiz (parse-quiz (fetch params :quiz-json))]
+        quiz (parse-quiz (fetch params :quiz-json))
+        markdown-images (parse-markdown-images params)]
     (cond-> {:title title
-             :slug (if (str/blank? slug) (slug-from-title title) slug)
+             :slug (if (str/blank? slug) (slug/slug-from-title title) slug)
              :summary (str/trim (str (fetch params :summary)))
              :topics (topics/normalize (fetch params :topics))
              :content (str (fetch params :content))
@@ -78,7 +72,8 @@
              :video-key (some-> (fetch params :video-key) str/trim not-empty)
              :reward-obj (if (str/blank? raw-reward) 0 (parse-long raw-reward))
              :is-free (contains? #{"true" "on" "1" true} (fetch params :is-free))}
-      (some? quiz) (assoc :quiz quiz))))
+      (some? quiz) (assoc :quiz quiz)
+      markdown-images (assoc :markdown-images markdown-images))))
 
 (defn- validate-quiz-question
   [n {:keys [prompt answers]}]
@@ -113,8 +108,8 @@
   [{:keys [title slug summary topics content video-url reward-obj quiz]} {:keys [slug-taken-by]}]
   (-> (cond-> []
         (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
-        (reserved-slugs slug) (conj "Slug is reserved.")
-        (not (or (reserved-slugs slug) (valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
+        (slug/reserved-slugs slug) (conj "Slug is reserved.")
+        (not (or (slug/reserved-slugs slug) (slug/valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
         (and summary (> (count summary) 320)) (conj "Summary must be at most 320 characters.")
         (or (> (count topics) topics/max-topics)
             (some #(not (<= 1 (count %) topics/max-topic-length)) topics))
@@ -126,15 +121,15 @@
         (some? slug-taken-by) (conj (str "That slug is already used by " (:title slug-taken-by) ".")))
       (into (validate-quiz quiz))))
 
-(defn- conflict
-  [lesson-repo slug id]
-  (when-let [other (repo/find-lesson-by-slug lesson-repo slug)]
-    (when (not= (:id other) id)
-      other)))
+(defn validate-command
+  [lesson-repo command]
+  (validate command {:slug-taken-by (slug/conflict
+                                     (repo/find-lesson-by-slug lesson-repo (:slug command))
+                                     (:id command))}))
 
 (defn- finish
   [lesson-repo command publish-at]
-  (let [errors (validate command {:slug-taken-by (conflict lesson-repo (:slug command) (:id command))})]
+  (let [errors (validate-command lesson-repo command)]
     (if (seq errors)
       [:error nil errors]
       [:ok (assoc command :publish-at publish-at) nil])))
