@@ -116,10 +116,12 @@
       (let [start-timestamp (System/currentTimeMillis)
             finalize-log-data (partial log-data request start-timestamp)]
         (try
-          (let [response (handler request)]
+          (let [response (handler request)
+                {:keys [level msg data]} (finalize-log-data {:data {:status (:status response)}})]
             (reset! last-response response)
-            (tel/log! (finalize-log-data {:data {:status (:status response)}}))
+            (tel/log! {:level level :msg msg :data data})
             response)
           (catch Exception ex
-            (tel/log! (finalize-log-data {:data {:error ex}}))
+            (let [{:keys [level msg data]} (finalize-log-data {:data {:error ex}})]
+              (tel/log! {:level level :msg msg :data data}))
             (throw ex)))))))

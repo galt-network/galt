@@ -26,6 +26,7 @@
    [galt.core.infrastructure.database :as database]
    [galt.core.infrastructure.db-migrations :as db-migrations]
    [galt.core.infrastructure.name-generator :as name-generator]
+   [galt.core.infrastructure.telemetry :as telemetry]
    [galt.core.infrastructure.web.helpers :as web-helpers] ; TODO see if can be removed
    [galt.core.infrastructure.web.db-session-store :refer [new-db-session-store]]
    [galt.core.infrastructure.web.live-connections :as live-connections]
@@ -126,6 +127,15 @@
           (try (str/split-lines (slurp path))
                (catch Exception _ []))))
 
+(defn otel-config
+  [lookup]
+  (let [clean (fn [k] (let [v (some-> (lookup k) str/trim)]
+                        (when-not (str/blank? v) v)))]
+    {:enabled (Boolean/parseBoolean (str/trim (or (lookup "GALT_OTEL_ENABLED") "")))
+     :endpoint (clean "GALT_OTEL_ENDPOINT")
+     :auth (clean "GALT_OTEL_AUTH")
+     :env (or (clean "GALT_ENV") "local")}))
+
 (defn env-overrides
   "Process env wins, then .env, then EDN. Never invents a host port."
   [cfg]
@@ -142,7 +152,8 @@
                    :btcpay-webhook-secret (or-env "BTCPAY_WEBHOOK_SECRET" :btcpay-webhook-secret)
                    :db-host (or-env "DB_HOST" :db-host)
                    :db-port (or (some-> (lookup "DB_PORT") parse-long) (get cfg :db-port))
-                   :nostr-relays (or (:nostr-relays cfg) ["wss://relay.damus.io" "wss://nos.lol"]))
+                   :nostr-relays (or (:nostr-relays cfg) ["wss://relay.damus.io" "wss://nos.lol"])
+                   :otel (otel-config lookup))
       (System/getenv "APP_PORT") (assoc :web-server-port (parse-long (System/getenv "APP_PORT")))
       (lookup "GALT_ASSET_STORE_BUCKET") (assoc-in [:asset-store :bucket] (lookup "GALT_ASSET_STORE_BUCKET"))
       (lookup "GALT_ASSET_STORE_ENDPOINT") (assoc-in [:asset-store :endpoint] (lookup "GALT_ASSET_STORE_ENDPOINT"))
@@ -1065,6 +1076,11 @@
              :learn/routes (ds/ref [:app :learn/routes])
              :auth/routes (ds/ref [:app :auth/routes])}}
 
+     :telemetry
+     #::ds{:start (fn [{:keys [::ds/config]}] (telemetry/start! (:otel config)))
+           :stop (fn [{:keys [::ds/instance]}] (telemetry/stop! instance))
+           :config {:otel (ds/ref [:env :otel])}}
+
      :route-handler
      #::ds{:start
            (fn [{:keys [::ds/config]}]
@@ -1092,6 +1108,7 @@
            :config
            {:port (ds/ref [:env :web-server-port])
             :handler (ds/ref [:app :route-handler])
+            :telemetry (ds/ref [:app :telemetry])
              :upload-config (ds/ref [:env :asset-store :upload-config])}}}}})
 
 (defmethod ds/named-system :base [_] system)
