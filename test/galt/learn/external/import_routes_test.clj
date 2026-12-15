@@ -17,9 +17,11 @@
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
             [ring.mock.request :as mock])
-  (:import (java.net URLDecoder)
+  (:import (java.io ByteArrayOutputStream)
+           (java.net URLDecoder)
            (java.nio.file Files)
-           (java.time Instant)))
+           (java.time Instant)
+           (java.util.zip ZipEntry ZipOutputStream)))
 
 (def ^:private admin-id #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private other-admin-id #uuid "00000000-0000-0000-0000-000000000002")
@@ -228,6 +230,38 @@
                                                                {:extra-files extra-files
                                                                 :thumbnail-bytes thumbnail-bytes})}}))
 
+(defn- zip-bytes
+  [entries]
+  (let [out (ByteArrayOutputStream.)]
+    (with-open [zip (ZipOutputStream. out)]
+      (doseq [[path content] entries]
+        (.putNextEntry zip (ZipEntry. path))
+        (.write zip (.getBytes (str content) "UTF-8"))
+        (.closeEntry zip)))
+    (.toByteArray out)))
+
+(defn- zip-entries
+  [folder readme-content & [{:keys [extra-files thumbnail-bytes]
+                             :or {thumbnail-bytes "png-bytes"}}]]
+  (into [[(str folder "/README.md") readme-content]
+         [(str folder "/assets/deep/thumb.png") thumbnail-bytes]]
+        (map (fn [[path content]]
+               [(str folder "/" path) content]))
+        (or extra-files {})))
+
+(defn- post-zip
+  [{:keys [ids] :as app} entries & [{:keys [session source]
+                                    :or {session {:user-id (:admin ids)}
+                                         source "zip"}}]]
+  (session-cookie app :post "/learn/admin/import"
+                  {:session session
+                   :params {:kind "lesson" :source source}
+                   :multipart {"kind" "lesson"
+                               "source" source
+                               "package-zip" {:filename "package.zip"
+                                              :content-type "application/zip"
+                                              :bytes (zip-bytes entries)}}}))
+
 (defn- location-token
   [response]
   (when-let [location (get-in response [:headers "Location"])]
@@ -280,6 +314,11 @@
       (is (str/includes? body "2. Package folder"))
       (is (str/includes? body "webkitdirectory"))
       (is (str/includes? body "name=\"package-files\""))
+      (is (str/includes? body "name=\"package-zip\""))
+      (is (str/includes? body "accept=\".zip"))
+      (is (str/includes? body "name=\"source\""))
+      (is (str/includes? body "value=\"zip\""))
+      (is (str/includes? body "ZIP file"))
       (is (str/includes? body "value=\"lesson\""))))))
 
 (deftest import-routes-are-admin-and-same-origin-protected
@@ -678,6 +717,94 @@
         (is (= 303 (:status renamed)))
         (is (= "sound-money-2" (:slug (last @rows)))))))))
 
+(deftest passing-zip-import-redirects-to-prefilled-lesson-without-creating-content
+  (with-app {} (fn [app]
+    (let [{:keys [ids]} app
+          res (post-zip app (zip-entries "sound-money"
+                                         (readme {:extra-frontmatter "reward: 50\n"})
+                                         {:extra-files {"notes/source.txt" "note"}}))
+          location (get-in res [:headers "Location"])
+          token (location-token res)
+          form (get-page app location {:user-id (:admin ids)})
+          form-body (:body form)
+          preview-path (str "/learn/admin/import/staged/" token "/thumbnail")
+          preview (get-page app preview-path {:user-id (:admin ids)})]
+      (is (= 303 (:status res)))
+      (is (str/starts-with? location "/learn/admin/lesson/new?import="))
+      (is (string? token))
+      (is (empty? @(:lesson-rows app)))
+      (is (empty? @(:uploads app)))
+      (is (= 200 (:status form)))
+      (is (str/includes? form-body "Sound Money"))
+      (is (str/includes? form-body "sound-money"))
+      (is (str/includes? form-body "Why scarcity matters."))
+      (is (str/includes? form-body "## Introduction"))
+      (is (str/includes? form-body "Import warnings"))
+      (is (str/includes? form-body "notes/source.txt"))
+      (is (str/includes? form-body "reward"))
+      (is (str/includes? form-body "name=\"import-token\""))
+      (is (str/includes? form-body "Discard import"))
+      (is (= 200 (:status preview)))
+      (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
+      (is (= "image/png" (get-in preview [:headers "Content-Type"])))))))
+
+(deftest zip-import-save-retry-and-discard-match-folder-flow
+  (with-app {} (fn [app]
+    (let [{:keys [ids lesson-rows uploads]} app
+          res (post-zip app (zip-entries "sound-money" (readme)))
+          token (location-token res)
+          staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+          params {:title "Sound Money" :slug "sound-money"
+                  :summary "Why scarcity matters."
+                  :topics "bitcoin" :content "## Introduction\n\nBody."
+                  :thumbnail-url staged-url :import-token token
+                  :reward-obj "0" :publish-timing "draft"}
+          failed (session-cookie app :post "/learn/admin/lesson"
+                                 {:session {:user-id (:admin ids)}
+                                  :params (assoc params :title "")})]
+      (is (= 422 (:status failed)))
+      (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+      (let [saved (session-cookie app :post "/learn/admin/lesson"
+                                  {:session {:user-id (:admin ids)} :params params})]
+        (is (= 303 (:status saved)))
+        (is (= 1 (count @lesson-rows)))
+        (is (= "public/abc.png" (:thumbnail-key (first @lesson-rows))))
+        (is (= 1 (count @uploads)))
+        (is (= "png-bytes" (get-in @uploads [0 :file :content])))
+        (is (= 404 (:status (get-page app staged-url {:user-id (:admin ids)})))))
+      (let [discard-res (post-zip app (zip-entries "other-package" (readme)))
+            discard-token (location-token discard-res)
+            discard (session-cookie app :post (str "/learn/admin/import/" discard-token "/discard")
+                                    {:session {:user-id (:admin ids)}})]
+        (is (= 303 (:status discard)))
+        (is (= "/learn/admin" (get-in discard [:headers "Location"])))
+        (is (= 404 (:status (get-page app (str "/learn/admin/lesson/new?import=" discard-token)
+                                      {:user-id (:admin ids)})))))
+      (is (empty? (stage-dirs (:store-root app))))))))
+
+(deftest zip-structure-errors-and-archive-attacks-stay-in-modal
+  (with-app {} (fn [app]
+    (doseq [[label entries expected]
+            [["root README" {"README.md" "readme"} "zip the package folder"]
+             ["multiple roots" {"sound-money/README.md" "readme"
+                                "other/README.md" "readme"} "zip the package folder"]
+             ["absolute path" {"/etc/passwd" "x"} "absolute path"]
+             ["traversal" {"sound-money/../evil.txt" "x"} "escapes"]
+             ["too many files"
+              (into {"sound-money/README.md" "x"}
+                    (map (fn [i] [(str "sound-money/file-" i ".txt") "x"]))
+                    (range 200))
+              "200"]]]
+      (testing label
+        (let [res (post-zip app entries)
+              body (:body res)]
+          (is (= 422 (:status res)))
+          (is (str/includes? body "The package could not be imported"))
+          (is (str/includes? body expected))
+          (is (str/includes? body "id=\"import-modal\""))
+          (is (empty? (stage-dirs (:store-root app))))
+          (is (empty? @(:lesson-rows app)))
+          (is (empty? @(:uploads app)))))))))
 (def ^:private module-lesson-b-id #uuid "00000000-0000-0000-0000-0000000000b1")
 (def ^:private module-lesson-a-id #uuid "00000000-0000-0000-0000-0000000000a1")
 

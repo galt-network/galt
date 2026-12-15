@@ -594,6 +594,20 @@
    :size (:size descriptor)
    :bytes (package-file-bytes file)})
 
+(defn- uploaded-package-zip
+  [req]
+  (or (get-in req [:multipart-params "package-zip"])
+      (get-in req [:params :package-zip])
+      (get-in req [:params "package-zip"])))
+
+(defn- import-source
+  [req]
+  (some-> (or (get-in req [:params :source])
+              (get-in req [:params "source"])
+              (get-in req [:multipart-params "source"]))
+          str str/trim not-empty
+          keyword))
+
 (defn- staged-asset-files
   [package result]
   (let [package-files (:files package)
@@ -645,23 +659,31 @@
                           (get-in req [:params "kind"])
                           (get-in req [:multipart-params "kind"])
                           "lesson"))
-        package (package-source/read-folder-package (package-name-param req)
-                                                    (uploaded-package-files req))
-        slug-title (content-slug-title kind deps (:name package))
-        result (package-import/validate-package
-                package kind
-                {:upload-config (merge default-upload-config upload-config)
-                 :slug-taken-by (when slug-title {:title slug-title})
-                 :find-existing-topics (when topic-repo
-                                         (fn [names]
-                                           (topic-repo/find-existing-topics topic-repo names)))
-                 :find-lesson-by-slug (when lesson-repo
-                                        (fn [slug] (repo/find-lesson-by-slug lesson-repo slug)))})]
-    (if (seq (:errors result))
+        source (or (import-source req)
+                   (if (uploaded-package-zip req) :zip :folder))
+        package (if (= :zip source)
+                  (package-source/read-zip-package (uploaded-package-zip req))
+                  (package-source/read-folder-package (package-name-param req)
+                                                      (uploaded-package-files req)))
+        source-errors (:errors package)
+        result (when (empty? source-errors)
+                 (let [slug-title (content-slug-title kind deps (:name package))]
+                   (package-import/validate-package
+                     package kind
+                     {:upload-config (merge default-upload-config upload-config)
+                      :slug-taken-by (when slug-title {:title slug-title})
+                      :find-existing-topics (when topic-repo
+                                              (fn [names]
+                                                (topic-repo/find-existing-topics topic-repo names)))
+                      :find-lesson-by-slug (when lesson-repo
+                                             (fn [slug] (repo/find-lesson-by-slug lesson-repo slug)))})))
+        errors (if (seq source-errors) source-errors (:errors result))]
+    (if (seq errors)
       (studio-page deps req http-status/unprocessable-entity
-                   {:import-errors (:errors result)
+                   {:import-errors errors
                     :import-open? true
-                    :import-kind (name kind)})
+                    :import-kind (name kind)
+                    :import-source (name source)})
       (let [staged-files (staged-asset-files package result)
             stage (staged-store/create-stage!
                    staged-import-store
