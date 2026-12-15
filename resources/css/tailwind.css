@@ -1,7 +1,9 @@
 @import "tailwindcss" source(none);
+@plugin "@tailwindcss/typography";
 
 @source "../../src";
 @source "../../resources/public/js";
+@import "./lesson_markdown";
 
 @theme static {
   --color-accent: #38bdf8;
