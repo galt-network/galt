@@ -200,6 +200,20 @@
     (lesson-repo/update-lesson repository id {:publish-at nil})
     (is (= 2 (count (get-in (lesson-repo/find-lesson-by-id repository id) [:quiz :questions]))))))
 
+(deftest markdown-images-map-round-trips-and-survives-updates
+  (let [{:keys [db]} (fake/new-db)
+        repository (repo/new-db-lesson-repository db)
+        id (random-uuid)
+        images {"assets/pic.png" "public/pic-1.png"
+                "assets/ref%20pic.png" "public/pic-2.png"}]
+    (lesson-repo/add-lesson repository (assoc (lesson id ["money"])
+                                              :markdown-images images))
+    (is (= images (:markdown-images (lesson-repo/find-lesson-by-id repository id))))
+    (is (= images (:markdown-images (lesson-repo/find-lesson-by-slug repository "sound-money"))))
+    (is (= images (:markdown-images (first (lesson-repo/list-lessons repository {})))))
+    (lesson-repo/update-lesson repository id {:publish-at nil})
+    (is (= images (:markdown-images (lesson-repo/find-lesson-by-id repository id))))))
+
 (deftest find-lesson-by-slug-loads-quiz
   (let [{:keys [db]} (fake/new-db)
         repository (repo/new-db-lesson-repository db)

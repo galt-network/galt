@@ -123,6 +123,7 @@
                             (merge (catalog/lesson-context lesson (:modules content)))
                             (assoc :read-minutes (lp/read-minutes (:content lesson))
                                    :signed-in? (some? user-id)
+                                   :asset-url (:asset-url deps)
                                    :quiz-state quiz-state
                                    :lesson-status (:status summary)
                                    :site-wide-pct (:site-wide-pct summary)
@@ -308,10 +309,13 @@
 (defn- staged-import-lesson
   [token stage]
   (let [values (:values stage)
-        thumbnail (get-in stage [:files :thumbnail])]
-    (merge (empty-lesson)
-           (select-keys values [:title :slug :summary :topics :content])
-           {:thumbnail-url (when thumbnail (staged-file-url token :thumbnail))})))
+        thumbnail (get-in stage [:files :thumbnail])
+        video (get-in stage [:files :video])]
+    (cond-> (merge (empty-lesson)
+                   (select-keys values [:title :slug :summary :topics :content :quiz])
+                   {:thumbnail-url (when thumbnail (staged-file-url token :thumbnail))})
+      video (assoc :video-url (staged-file-url token :video)
+                   :video-key true))))
 
 (defn new-lesson
   [{:keys [galt-url staged-import-store] :as deps} req]
@@ -331,31 +335,76 @@
            :status http-status/ok)))
 
 (defn- upload-staged-file
-  [{:keys [upload-asset-use-case]} user-id file]
+  [{:keys [upload-asset-use-case]} user-id file module]
   (upload-asset-use-case {:file {:filename (:filename file)
                                  :content-type (:content-type file)
                                  :size (:size file)
                                  :tempfile (:tempfile file)}
                           :visibility :public
                           :owner-user-id user-id
-                          :module "thumbnail"}))
+                          :module module}))
 
-(defn- cleanup-new-asset!
-  [{:keys [file-storage asset-repo]} result]
-  (when (and result (not (:deduplicated? result)))
+(defn- cleanup-new-assets!
+  [{:keys [file-storage asset-repo]} results]
+  (doseq [result results
+          :when (and result (not (:deduplicated? result)))]
     (when-let [delete-object (:delete-object file-storage)]
       (delete-object (:key result)))
     (when (and asset-repo (:asset result))
       (asset-repo/delete-asset asset-repo (:id (:asset result))))))
 
+(defn- uploaded-asset-params
+  [uploaded-keys]
+  (let [images (into {}
+                     (keep (fn [[slot key]]
+                             (when (and (vector? slot) (= :image (first slot)))
+                               [(second slot) key])))
+                     uploaded-keys)]
+    (cond-> {}
+      (contains? uploaded-keys :thumbnail) (assoc :thumbnail-key (:thumbnail uploaded-keys))
+      (contains? uploaded-keys :video) (assoc :video-key (:video uploaded-keys)
+                                              :video-url nil)
+      (seq images) (assoc :markdown-images images))))
+
+(defn- upload-staged-assets
+  [deps user-id stage {:keys [thumbnail? video?]}]
+  (let [files (:files stage)
+        image-plan (for [[source file-key] (sort-by key (:markdown-images stage))
+                         :let [file (get files file-key)]
+                         :when file]
+                     {:slot [:image source] :file file :module "image"})
+        plan (cond-> []
+               (and thumbnail? (get files :thumbnail))
+               (conj {:slot :thumbnail :file (get files :thumbnail) :module "thumbnail"})
+               (and video? (get files :video))
+               (conj {:slot :video :file (get files :video) :module "video"})
+               (seq image-plan) (into image-plan))]
+    (loop [remaining plan uploaded [] uploaded-keys {}]
+      (if-let [{:keys [slot file module]} (first remaining)]
+        (let [[status result errors] (upload-staged-file deps user-id file module)]
+          (if (= :error status)
+            {:status :error :errors errors :results uploaded}
+            (recur (rest remaining)
+                   (conj uploaded result)
+                   (assoc uploaded-keys slot (:key result)))))
+        {:status :ok :results uploaded :keys uploaded-keys}))))
+
+(defn- string-param
+  [params k]
+  (str (or (get params k) (get params (name k)) "")))
+
 (defn- imported-lesson-error-page
   [{:keys [galt-url] :as deps} lesson errors opts]
-  (assoc (lesson-form-page deps (merge {:lesson (form-lesson deps lesson)
-                                        :errors errors
-                                        :root-url galt-url
-                                        :mode :new}
-                                       opts))
-         :status http-status/unprocessable-entity))
+  (let [{:keys [staged-thumbnail-url staged-video-url]} opts
+        prepared (cond-> (form-lesson deps lesson)
+                   staged-thumbnail-url (assoc :thumbnail-url staged-thumbnail-url)
+                   staged-video-url (assoc :video-url staged-video-url :video-key true))]
+    (assoc (lesson-form-page deps (merge {:lesson prepared
+                                          :errors errors
+                                          :root-url galt-url
+                                          :mode :new}
+                                         (dissoc opts :staged-thumbnail-url :staged-video-url)))
+           :status http-status/unprocessable-entity)))
 
 (defn- create-imported-lesson
   [{:keys [lesson-repo staged-import-store] :as deps} req params token]
@@ -364,15 +413,19 @@
                 (staged-store/find-stage staged-import-store token user-id))]
     (if-not stage
       {:status http-status/not-found :body "Import not found or expired."}
-      (let [staged-url (staged-file-url token :thumbnail)
-            thumbnail-url (str (or (:thumbnail-url params) (get params "thumbnail-url") ""))
-            staged-selected? (= thumbnail-url staged-url)
-            media (if staged-selected?
-                    (assoc (media-command deps (assoc params :thumbnail-url nil))
-                           :thumbnail-key staged-url)
-                    (media-command deps params))
-            base-params (merge params media)
-            form-opts {:warnings (:warnings stage) :import-token token}
+      (let [staged-thumb-url (staged-file-url token :thumbnail)
+            staged-video-url (staged-file-url token :video)
+            staged-thumb? (and (= (string-param params :thumbnail-url) staged-thumb-url)
+                               (some? (get-in stage [:files :thumbnail])))
+            staged-video? (and (= (string-param params :video-source) staged-video-url)
+                               (some? (get-in stage [:files :video])))
+            cleaned-params (cond-> params
+                             staged-thumb? (dissoc :thumbnail-url "thumbnail-url")
+                             staged-video? (dissoc :video-source "video-source"))
+            base-params (merge cleaned-params (media-command deps cleaned-params))
+            form-opts {:warnings (:warnings stage) :import-token token
+                       :staged-thumbnail-url (when staged-thumb? staged-thumb-url)
+                       :staged-video-url (when staged-video? staged-video-url)}
             [timing publish-at publish-errors] (lesson-publish-at deps base-params nil)]
         (if (= :error timing)
           (imported-lesson-error-page deps (lesson-command/parse-form base-params)
@@ -382,28 +435,29 @@
             (if (seq errors)
               (imported-lesson-error-page deps command errors form-opts)
               (if-let [claimed (staged-store/claim-stage! staged-import-store token user-id)]
-                (let [thumbnail-file (get-in claimed [:files :thumbnail])
-                      [upload-status upload-result upload-errors]
-                      (if (and staged-selected? thumbnail-file)
-                        (upload-staged-file deps user-id thumbnail-file)
-                        [:ok nil nil])]
-                  (if (= :error upload-status)
-                    (do (staged-store/restore-stage! staged-import-store claimed)
-                        (imported-lesson-error-page deps command upload-errors
-                                                    (assoc form-opts :publish-at publish-at)))
-                    (let [final-params (cond-> base-params
-                                         staged-selected? (assoc :thumbnail-key (some-> upload-result :key)))
+                (let [uploaded (upload-staged-assets deps user-id claimed
+                                                     {:thumbnail? staged-thumb?
+                                                      :video? staged-video?})]
+                  (if (= :error (:status uploaded))
+                    (do
+                      (cleanup-new-assets! deps (:results uploaded))
+                      (staged-store/restore-stage! staged-import-store claimed)
+                      (imported-lesson-error-page deps command (:errors uploaded)
+                                                  (assoc form-opts :publish-at publish-at)))
+                    (let [final-params (merge base-params (uploaded-asset-params (:keys uploaded)))
                           [status lesson create-errors] (lesson-command/create-lesson
                                                          {:lesson-repo lesson-repo :gen-uuid (:gen-uuid deps)}
                                                          final-params publish-at)]
                       (if (= :ok status)
-                        (do (staged-store/delete-stage-files! staged-import-store claimed)
-                            {:status http-status/see-other
-                             :headers {"Location" (str (lesson-url lesson) "?saved=1")}})
-                        (do (cleanup-new-asset! deps upload-result)
-                            (staged-store/restore-stage! staged-import-store claimed)
-                            (imported-lesson-error-page deps command create-errors
-                                                        (assoc form-opts :publish-at publish-at)))))))
+                        (do
+                          (staged-store/delete-stage-files! staged-import-store claimed)
+                          {:status http-status/see-other
+                           :headers {"Location" (str (lesson-url lesson) "?saved=1")}})
+                        (do
+                          (cleanup-new-assets! deps (:results uploaded))
+                          (staged-store/restore-stage! staged-import-store claimed)
+                          (imported-lesson-error-page deps command create-errors
+                                                      (assoc form-opts :publish-at publish-at)))))))
                 (imported-lesson-error-page deps command
                                             ["This import has expired or was already used. Start a new import."]
                                             form-opts)))))))))
@@ -527,17 +581,59 @@
               (get-in req [:params "package-name"]))
           str str/trim not-empty))
 
+(defn- package-file-bytes
+  [file]
+  (or (:bytes file)
+      (when (string? (:content file))
+        (.getBytes ^String (:content file) "UTF-8"))))
+
+(defn- staged-asset-entry
+  [descriptor file]
+  {:path (:path descriptor)
+   :filename (last (str/split (:path descriptor) #"/"))
+   :content-type (:content-type descriptor)
+   :size (:size descriptor)
+   :bytes (package-file-bytes file)})
+
+(defn- uploaded-package-zip
+  [req]
+  (or (get-in req [:multipart-params "package-zip"])
+      (get-in req [:params :package-zip])
+      (get-in req [:params "package-zip"])))
+
+(defn- import-source
+  [req]
+  (some-> (or (get-in req [:params :source])
+              (get-in req [:params "source"])
+              (get-in req [:multipart-params "source"]))
+          str str/trim not-empty
+          keyword))
+
 (defn- staged-asset-files
   [package result]
-  (let [thumbnail (get-in result [:assets :thumbnail])
-        file (get-in package [:files (:path thumbnail)])]
-    (if (and thumbnail file)
-      {:thumbnail {:path (:path thumbnail)
-                   :filename (last (str/split (:path thumbnail) #"/"))
-                   :content-type (:content-type thumbnail)
-                   :size (:size thumbnail)
-                   :bytes (:bytes file)}}
-      {})))
+  (let [package-files (:files package)
+        entry (fn [descriptor]
+                (when-let [file (get package-files (:path descriptor))]
+                  (staged-asset-entry descriptor file)))
+        assets (:assets result)
+        thumbnail-entry (some-> (get-in assets [:thumbnail]) entry)
+        video-entry (some-> (get-in assets [:video]) entry)
+        image-entries (mapv (fn [[idx [source descriptor]]]
+                              {:source source
+                               :key (keyword (str "image-" idx))
+                               :descriptor descriptor})
+                            (map-indexed vector (sort-by key (:markdown-images assets))))]
+    (reduce (fn [staged {:keys [source key descriptor]}]
+              (if-let [file-entry (entry descriptor)]
+                (-> staged
+                    (assoc-in [:files key] file-entry)
+                    (assoc-in [:markdown-images source] key))
+                staged))
+            {:files (cond-> {}
+                      thumbnail-entry (assoc :thumbnail thumbnail-entry)
+                      video-entry (assoc :video video-entry))
+             :markdown-images {}}
+            image-entries)))
 
 (def ^:private default-upload-config
   {:image-max-bytes (* 25 1024 1024)
@@ -547,60 +643,95 @@
   [req]
   (some-> (or (get-in req [:params :github-url])
               (get-in req [:params "github-url"])
-              (get-in req [:multipart-params "github-url"]))
+              (get-in req [:multipart-params "github-url"])
+              (get-in req [:multipart-params :github-url]))
           str str/trim not-empty))
 
 (defn- import-error-page
-  [deps req kind github-url errors]
+  [deps req kind source github-url errors]
   (studio-page deps req http-status/unprocessable-entity
                (cond-> {:import-errors errors
                         :import-open? true
-                        :import-kind (name kind)}
+                        :import-kind (name kind)
+                        :import-source (name source)}
                  github-url (assoc :import-github-url github-url))))
 
-(defn- read-import-package
-  [{:keys [github-client] :as _deps} req upload-config]
-  (if-let [github-url (github-url-param req)]
+(defn- read-import-source-package
+  [{:keys [github-client] :as _deps} req source upload-config]
+  (case source
+    :zip
+    {:package (package-source/read-zip-package (uploaded-package-zip req))}
+
+    :github
     (if github-client
-      (github-import/fetch-package github-client github-url upload-config)
-      {:package nil :errors ["GitHub import is not available. Try again later or upload the folder instead."]})
+      (github-import/fetch-package github-client (or (github-url-param req) "") upload-config)
+      {:package nil
+       :errors ["GitHub import is not available. Try again later or upload the folder instead."]})
+
     {:package (package-source/read-folder-package (package-name-param req)
-                                                  (uploaded-package-files req))
-     :errors []}))
+                                                  (uploaded-package-files req))}))
+
+(defn- content-slug-title
+  [kind deps name]
+  (case kind
+    :lesson (some-> (:lesson-repo deps) (repo/find-lesson-title-by-slug name))
+    :module (some-> (:module-repo deps) (mr/find-module-title-by-slug name))
+    :curriculum (some-> (:curriculum-repo deps) (cr/find-curriculum-title-by-slug name))
+    nil))
+
+(defn- import-form-path
+  [kind]
+  (case kind
+    :module "/learn/admin/module/new"
+    :curriculum "/learn/admin/curriculum/new"
+    "/learn/admin/lesson/new"))
 
 (defn import-package
-  [{:keys [lesson-repo topic-repo upload-config staged-import-store] :as deps} req]
+  [{:keys [lesson-repo module-repo topic-repo upload-config staged-import-store] :as deps} req]
   (let [kind (keyword (or (get-in req [:params :kind])
                           (get-in req [:params "kind"])
                           (get-in req [:multipart-params "kind"])
                           "lesson"))
-        github-url (github-url-param req)
+        source (or (import-source req)
+                   (cond
+                     (uploaded-package-zip req) :zip
+                     (github-url-param req) :github
+                     :else :folder))
+        github-url (when (= :github source) (github-url-param req))
         merged-upload-config (merge default-upload-config upload-config)
-        {:keys [package errors]} (read-import-package deps req merged-upload-config)]
-    (if (seq errors)
-      (import-error-page deps req kind github-url errors)
-      (let [slug-title (when lesson-repo
-                         (repo/find-lesson-title-by-slug lesson-repo (:name package)))
-            result (package-import/validate-package
+        {:keys [package errors]} (read-import-source-package deps req source merged-upload-config)
+        source-errors (:errors package)
+        all-source-errors (vec (concat errors source-errors))
+        result (when (empty? all-source-errors)
+                 (let [slug-title (content-slug-title kind deps (:name package))]
+                   (package-import/validate-package
                     package kind
                     {:upload-config merged-upload-config
                      :slug-taken-by (when slug-title {:title slug-title})
                      :find-existing-topics (when topic-repo
                                              (fn [names]
-                                               (topic-repo/find-existing-topics topic-repo names)))})]
-        (if (seq (:errors result))
-          (import-error-page deps req kind github-url (:errors result))
-          (let [stage (staged-store/create-stage!
-                       staged-import-store
-                       (get-in req [:session :user-id])
-                       {:kind kind
-                        :values (:values result)
-                        :warnings (:warnings result)
-                        :files (staged-asset-files package result)})
-                token (:token stage)]
-            {:status http-status/see-other
-             :headers {"Location" (str "/learn/admin/lesson/new?import="
-                                       (java.net.URLEncoder/encode token "UTF-8"))}}))))))
+                                               (topic-repo/find-existing-topics topic-repo names)))
+                     :find-lesson-by-slug (when lesson-repo
+                                            (fn [slug] (repo/find-lesson-by-slug lesson-repo slug)))
+                     :find-module-by-slug (when module-repo
+                                            (fn [slug] (mr/find-module-by-slug module-repo slug)))})))
+        result-errors (if (seq all-source-errors) all-source-errors (:errors result))]
+    (if (seq result-errors)
+      (import-error-page deps req kind source github-url result-errors)
+      (let [staged-files (staged-asset-files package result)
+            stage (staged-store/create-stage!
+                   staged-import-store
+                   (get-in req [:session :user-id])
+                   {:kind kind
+                    :values (:values result)
+                    :warnings (:warnings result)
+                    :references (:references result)
+                    :files (:files staged-files)
+                    :markdown-images (:markdown-images staged-files)})
+            token (:token stage)]
+        {:status http-status/see-other
+         :headers {"Location" (str (import-form-path kind) "?import="
+                                   (java.net.URLEncoder/encode token "UTF-8"))}}))))
 
 (defn staged-file
   [{:keys [staged-import-store]} req]
@@ -679,7 +810,8 @@
   (if-let [lesson (repo/find-lesson-by-id lesson-repo (parse-uuid (get-in req [:path-params :id])))]
     {:status http-status/ok
      :body (-> (preview/present {:lesson (form-lesson deps lesson)
-                                 :state (publish/state lesson (java.time.LocalDateTime/now))})
+                                 :state (publish/state lesson (java.time.LocalDateTime/now))
+                                 :asset-url (:asset-url deps)})
                layout render)}
     {:status http-status/not-found :body "Lesson not found"}))
 
@@ -719,17 +851,24 @@
 (defn- form-model
   [kind deps item errors opts]
   (let [{:keys [child-ids child-find list]} (content-kinds kind)
-        item (if (seq (:topics item))
+        item (if (or (:import? opts) (seq (:topics item)))
                item
                (assoc item :topics (content-command/top-topics (child-find deps (get item child-ids)))))
-        item (assoc item :thumbnail-url (when (:thumbnail-key item) ((:asset-url deps) (:thumbnail-key item))))]
+        item (cond-> item
+               (:thumbnail-key item)
+               (assoc :thumbnail-url ((:asset-url deps) (:thumbnail-key item))))]
     (assoc opts
            :kind kind
            :item item
            :errors errors
            :selected (let [ids (get item child-ids)]
-                       (vec (cond (nil? ids) [] (coll? ids) ids :else [ids])))
+                       (mapv #(or (when (uuid? %) %) (parse-uuid (str %)) %)
+                             (cond (nil? ids) [] (coll? ids) ids :else [ids])))
            :items (list deps))))
+
+(defn- empty-content
+  []
+  {:title "" :slug "" :summary "" :topics [] :content ""})
 
 (defn- content-page
   [{:keys [layout render]} model]
@@ -737,7 +876,7 @@
 
 (defn- create-content-form
   [kind deps _req]
-  (assoc (content-page deps (form-model kind deps {:title "" :slug "" :summary "" :topics [] :content ""} [] {:mode :new}))
+  (assoc (content-page deps (form-model kind deps (empty-content) [] {:mode :new}))
          :status http-status/ok))
 
 (defn- edit-content
@@ -750,22 +889,116 @@
              :status http-status/ok)
       {:status http-status/not-found :body (str noun " not found")})))
 
+(defn- staged-import-content
+  [kind token stage]
+  (let [values (:values stage)
+        thumbnail (get-in stage [:files :thumbnail])
+        references (:references stage)]
+    (merge (empty-content)
+           (select-keys values [:title :slug :summary :topics :content])
+           (when (= kind :module)
+             {:lesson-ids (vec (or (:lesson-ids references) []))})
+           (when (= kind :curriculum)
+             {:module-ids (vec (or (:module-ids references) []))})
+           {:thumbnail-url (when thumbnail (staged-file-url token :thumbnail))})))
+
+(defn- content-slug-conflict
+  [kind deps slug]
+  (when-let [other (case kind
+                     :module (when-let [repo (:module-repo deps)]
+                               (mr/find-module-by-slug repo slug))
+                     :curriculum (when-let [repo (:curriculum-repo deps)]
+                                   (cr/find-curriculum-by-slug repo slug))
+                     nil)]
+    {:title (:title other)}))
+
+(defn- submitted-content-item
+  [kind params parsed]
+  (let [{:keys [child-ids]} (content-kinds kind)]
+    (assoc parsed
+           child-ids
+           (content-command/ordered-ids params child-ids
+                                        (if (= kind :module) :lesson-order :module-order)))))
+
+(defn- imported-content-error-page
+  [{:keys [galt-url] :as deps} kind item errors opts]
+  (assoc (content-page deps (form-model kind deps item errors
+                                        (merge {:mode :new :import? true :root-url galt-url}
+                                               opts)))
+         :status http-status/unprocessable-entity))
+
+(defn- create-imported-content
+  [kind deps req params token]
+  (let [{:keys [create path]} (content-kinds kind)
+        user-id (get-in req [:session :user-id])
+        stage (when (:staged-import-store deps)
+                (staged-store/find-stage (:staged-import-store deps) token user-id))]
+    (if-not (and stage (= kind (:kind stage)))
+      {:status http-status/not-found :body "Import not found or expired."}
+      (let [staged-url (staged-file-url token :thumbnail)
+            thumbnail-url (str (or (:thumbnail-url params) (get params "thumbnail-url") ""))
+            staged-selected? (= thumbnail-url staged-url)
+            media (if staged-selected?
+                    (assoc (media-command deps (assoc params :thumbnail-url nil))
+                           :thumbnail-key staged-url)
+                    (media-command deps params))
+            base-params (merge params media)
+            form-opts {:warnings (:warnings stage) :import-token token}
+            [timing publish-at publish-errors] (publish-at-for nil base-params)
+            parsed (content-command/parse-form base-params)
+            item (cond-> (submitted-content-item kind base-params parsed)
+                   (= :ok timing) (assoc :publish-at publish-at))]
+        (if (= :error timing)
+          (imported-content-error-page deps kind item publish-errors form-opts)
+          (let [errors (content-command/validate
+                        parsed {:slug-taken-by (content-slug-conflict kind deps (:slug parsed))})]
+            (if (seq errors)
+              (imported-content-error-page deps kind item errors form-opts)
+              (if-let [claimed (staged-store/claim-stage! (:staged-import-store deps) token user-id)]
+                (let [thumbnail-file (get-in claimed [:files :thumbnail])
+                      [upload-status upload-result upload-errors]
+                      (if (and staged-selected? thumbnail-file)
+                        (upload-staged-file deps user-id thumbnail-file "thumbnail")
+                        [:ok nil nil])]
+                  (if (= :error upload-status)
+                    (do (staged-store/restore-stage! (:staged-import-store deps) claimed)
+                        (imported-content-error-page deps kind item upload-errors form-opts))
+                    (let [final-params (cond-> base-params
+                                         staged-selected? (assoc :thumbnail-key (some-> upload-result :key)))
+                          [status created create-errors] (create deps final-params publish-at)]
+                      (if (= :ok status)
+                        (do (staged-store/delete-stage-files! (:staged-import-store deps) claimed)
+                            {:status http-status/see-other
+                             :headers {"Location" (str path "/" (:id created) "/edit?saved=1")}})
+                        (do (cleanup-new-assets! deps [upload-result])
+                            (staged-store/restore-stage! (:staged-import-store deps) claimed)
+                            (imported-content-error-page deps kind item create-errors form-opts))))))
+                (imported-content-error-page
+                 deps kind item
+                 ["This import has expired or was already used. Start a new import."]
+                 form-opts)))))))))
+
 (defn- create-content
   [kind deps req]
   (let [{:keys [create path]} (content-kinds kind)
-        params (merge (:params req) (media-command deps (:params req)))
-        [timing publish-at publish-errors] (publish-at-for nil params)
-        [status item errors] (if (= :ok timing)
-                               (create deps params publish-at)
-                               [:error nil publish-errors])]
-    (if (= :ok status)
-      {:status http-status/see-other
-       :headers {"Location" (str path "/" (:id item) "/edit?saved=1")}}
-      (assoc (content-page deps (form-model kind deps (cond-> (merge (content-command/parse-form params)
-                                                                     (select-keys params [:lesson-ids :module-ids]))
-                                                        (= :ok timing) (assoc :publish-at publish-at))
-                                            errors {:mode :new}))
-             :status http-status/unprocessable-entity))))
+        raw-params (:params req)
+        token (some-> (or (:import-token raw-params) (get raw-params "import-token"))
+                      str not-empty)]
+    (if token
+      (create-imported-content kind deps req raw-params token)
+      (let [params (merge raw-params (media-command deps raw-params))
+            [timing publish-at publish-errors] (publish-at-for nil params)
+            [status item errors] (if (= :ok timing)
+                                   (create deps params publish-at)
+                                   [:error nil publish-errors])]
+        (if (= :ok status)
+          {:status http-status/see-other
+           :headers {"Location" (str path "/" (:id item) "/edit?saved=1")}}
+          (assoc (content-page deps (form-model kind deps (cond-> (merge (content-command/parse-form params)
+                                                                         (select-keys params [:lesson-ids :module-ids]))
+                                                            (= :ok timing) (assoc :publish-at publish-at))
+                                                errors {:mode :new}))
+                 :status http-status/unprocessable-entity))))))
 
 (defn- update-content
   [kind deps req]
@@ -824,7 +1057,24 @@
   (delete-content-row kind deps (parse-uuid (get-in req [:path-params :id])))
   {:status http-status/see-other :headers {"Location" "/learn/admin?deleted=1"}})
 
-(defn new-module [deps req] (create-content-form :module deps req))
+(defn- new-content
+  [kind deps req]
+  (if-let [token (some-> (get-in req [:query-params "import"]) str not-empty)]
+    (let [stage (when-let [store (:staged-import-store deps)]
+                  (staged-store/find-stage store token (get-in req [:session :user-id])))]
+      (if (and stage (= kind (:kind stage)))
+        (assoc (content-page deps (form-model kind deps
+                                              (staged-import-content kind token stage)
+                                              []
+                                              {:mode :new
+                                               :warnings (:warnings stage)
+                                               :import-token token
+                                               :import? true}))
+               :status http-status/ok)
+        {:status http-status/not-found :body "Import not found or expired."}))
+    (create-content-form kind deps req)))
+
+(defn new-module [deps req] (new-content :module deps req))
 (defn create-module [deps req] (create-content :module deps req))
 (defn edit-module [deps req] (edit-content :module deps req))
 (defn update-module [deps req] (update-content :module deps req))
@@ -832,7 +1082,7 @@
 (defn unpublish-module [deps req] (unpublish-content :module deps req))
 (defn delete-module [deps req] (delete-content :module deps req))
 
-(defn new-curriculum [deps req] (create-content-form :curriculum deps req))
+(defn new-curriculum [deps req] (new-content :curriculum deps req))
 (defn create-curriculum [deps req] (create-content :curriculum deps req))
 (defn edit-curriculum [deps req] (edit-content :curriculum deps req))
 (defn update-curriculum [deps req] (update-content :curriculum deps req))

@@ -177,3 +177,36 @@
     (is (empty? (:errors result)))
     (is (= #{"README.md"} (set (keys (get-in result [:package :files])))))
     (is (= ["sound-money/README.md"] @fetched))))
+
+(deftest fetches-video-quiz-and-markdown-image-references
+  (let [readme-content
+        (str "---\n"
+             "title: Sound Money\n"
+             "summary: Why scarcity matters.\n"
+             "topics: [bitcoin]\n"
+             "thumbnail: assets/thumb.png\n"
+             "video: assets/clip.mp4\n"
+             "quiz: quiz.yaml\n"
+             "---\n"
+             "Body ![pic](assets/pic.png) and [guide](assets/guide.pdf).\n")
+        {:keys [client fetched]}
+        (fake-client
+         {:files {"sha-main" {"sound-money/README.md" readme-content
+                              "sound-money/assets/thumb.png" "png"
+                              "sound-money/assets/clip.mp4" "mp4"
+                              "sound-money/quiz.yaml" "quiz"
+                              "sound-money/assets/pic.png" "png"
+                              "sound-money/assets/guide.pdf" "not an image"
+                              "sound-money/notes/unrelated.txt" "unrelated"}}})
+        result (github-import/fetch-package
+                client "https://github.com/acme/learn/tree/main/sound-money"
+                upload-config)]
+    (is (empty? (:errors result)))
+    (is (= #{"README.md" "assets/thumb.png" "assets/clip.mp4" "quiz.yaml" "assets/pic.png"}
+           (set (keys (get-in result [:package :files])))))
+    (is (= ["sound-money/README.md"
+            "sound-money/assets/thumb.png"
+            "sound-money/assets/clip.mp4"
+            "sound-money/quiz.yaml"
+            "sound-money/assets/pic.png"]
+           @fetched))))

@@ -92,12 +92,14 @@
     [:span (str "Estimated Read: " read-minutes " min")]]])
 
 (defn- reading-column
-  [{:keys [content]}]
+  [{:keys [content markdown-images asset-url]}]
   [:main {:class ["w-full" "flex" "flex-col" "gap-8"]}
    (if (str/blank? (str content))
      [:p {:class ["font-body" "text-body-lg" "text-on-surface"]} "Lesson text coming soon."]
      [:div {:class ["lesson-article" "prose prose-lg"]}
-      (presentation-helpers/render-markdown (str content))])])
+      (presentation-helpers/render-markdown
+       (str content)
+       (presentation-helpers/markdown-image-resolver markdown-images asset-url))])])
 
 (defn- completion-ribbon
   [{:keys [next-lesson]}]
