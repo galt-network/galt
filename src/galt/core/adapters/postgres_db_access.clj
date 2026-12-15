@@ -3,19 +3,26 @@
     [galt.core.adapters.db-access :as db-access :refer [DbAccess]]
     [honey.sql :as sql]
     [next.jdbc.date-time]
-    [next.jdbc :as jdbc]))
+    [next.jdbc :as jdbc]
+    [steffan-westcott.clj-otel.api.trace.span :as span]))
 
 (defn query [conn query-vec]
-  (println ">>> postgres-db-access/query" (sql/format query-vec))
-  (->> query-vec
-       (sql/format ,,,)
-       (jdbc/execute! conn ,,,)))
+  (span/with-span! {:name "db.query"
+                    :attributes {:db.system "postgresql"
+                                 :db.operation "query"}}
+    (println ">>> postgres-db-access/query" (sql/format query-vec))
+    (->> query-vec
+         (sql/format ,,,)
+         (jdbc/execute! conn ,,,))))
 
 (defn query-one [conn query-vec]
-  (println ">>> postgres-db-access/query-one" (sql/format query-vec))
-  (->> query-vec
-       (sql/format ,,,)
-       (jdbc/execute-one! conn ,,,)))
+  (span/with-span! {:name "db.query-one"
+                    :attributes {:db.system "postgresql"
+                                 :db.operation "query-one"}}
+    (println ">>> postgres-db-access/query-one" (sql/format query-vec))
+    (->> query-vec
+         (sql/format ,,,)
+         (jdbc/execute-one! conn ,,,))))
 
 (defrecord PostgresDbAccess [conn]
   DbAccess

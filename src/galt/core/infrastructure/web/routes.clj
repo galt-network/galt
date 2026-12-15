@@ -11,6 +11,7 @@
     [ring.middleware.keyword-params :refer [wrap-keyword-params]]
     [ring.middleware.params :refer [wrap-params]]
     [ring.middleware.multipart-params :refer [wrap-multipart-params]]
+    [steffan-westcott.clj-otel.api.trace.http :as trace-http]
     ))
 
 (defn- wrap-asset-cache
@@ -55,11 +56,12 @@
                                   (wrap-cors ,,,
                                             :access-control-allow-origin #".*"
                                             :access-control-allow-methods [:get])
-                                  (wrap-asset-cache ,,,))}]])))
+                                  (wrap-asset-cache ,,,))}]]
+      {:data {:middleware [trace-http/wrap-reitit-route]}})))
 
 (defn handler
   [session-store router {:keys [max-upload-bytes root-url find-user-by-id]}]
-  (-> (rr/ring-handler router nil)
+  (-> (rr/ring-handler router (rr/create-default-handler))
       (middleware/wrap-locale ,,, {:find-user-by-id find-user-by-id})
       (middleware/wrap-auth ,,, router {:find-user-by-id find-user-by-id})
       middleware/wrap-with-logger
@@ -70,7 +72,8 @@
       middleware/wrap-sliding-session-cookie
       wrap-cookies
       (wrap-session ,,, {:store session-store
-                         :cookie-attrs (db-session-store/cookie-attrs root-url)})))
+                         :cookie-attrs (db-session-store/cookie-attrs root-url)})
+      (trace-http/wrap-server-span ,,, {:create-span? true})))
 
 (defn merge-routers [& routers]
   (reitit.core/router

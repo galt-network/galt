@@ -1,11 +1,13 @@
 (ns galt.payments.adapters.btcpay-payment-gateway
   (:require
+    [clojure.string :as str]
     [clojure.walk :as walk]
     [failjure.core :as f]
     [galt.core.infrastructure.web.helpers :refer [->json read-json]]
     [galt.payments.domain.payment-gateway :refer [PaymentGateway]]
     [java-time.api :as jt]
-    [org.httpkit.client :as http]))
+    [org.httpkit.client :as http]
+    [steffan-westcott.clj-otel.api.trace.span :as span]))
 
 (def ^:private status->galt
   {"New" "unpaid"
@@ -73,13 +75,22 @@
 ;; ok->> splices into fn forms instead of calling them, so steps are symbols.
 (defn btcpay-request
   [base-url api-key {:keys [method path query body]}]
-  (f/ok->> (f/try-fn (fn [] @(http/request (cond-> {:url (str base-url path)
-                                                :method method
-                                                :headers {"Authorization" (str "token " api-key)
-                                                          "Content-Type" "application/json"
-                                                          "Accept" "application/json"}
-                                                :query-params query}
-                                         body (assoc :body (->json body))))))
+  (f/ok->> (f/try-fn
+             (fn []
+               (span/with-span! {:name "btcpay request"
+                                 :span-kind :client
+                                 :attributes {:http.request.method (str/upper-case (name method))
+                                              :url.path path}}
+                 (let [res @(http/request (cond-> {:url (str base-url path)
+                                                   :method method
+                                                   :headers {"Authorization" (str "token " api-key)
+                                                             "Content-Type" "application/json"
+                                                             "Accept" "application/json"}
+                                                   :query-params query}
+                                              body (assoc :body (->json body))))]
+                   (when-let [status (:status res)]
+                     (span/add-span-data! {:attributes {:http.response.status_code status}}))
+                   res))))
            parse-response
            :body
            parse-body))

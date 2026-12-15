@@ -158,4 +158,4 @@
       (is (= "Updated Meetup" (:name @updated))))))
 
 (deftest get-events-is-not-handled
-  (is (nil? (request (event-repo {}) :get "/events" {} nil))))
+  (is (= 405 (:status (request (event-repo {}) :get "/events" {} nil)))))

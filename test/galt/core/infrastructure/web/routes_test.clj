@@ -705,6 +705,10 @@
       (is (not (str/includes? body "Learn • Growing Open Library")))
       (is (nil? section)))))
 
+(deftest unknown-routes-return-404
+  (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})]
+    (is (= 404 (:status (handler (mock/request :get "/favicon.ico")))))))
+
 (deftest assets-are-cached-for-a-day
   (let [handler (sut/handler (memory/memory-store) (sut/router deps) {})
         response (handler (mock/request :get "/assets/css/style.css"))]

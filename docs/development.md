@@ -26,6 +26,10 @@ Login, the `scripts/lnurl-login.bb` workflow and admin access: see [login.md](lo
 
 `clj-contain up` starts the `galt-dev` container from the `:clj-contain` alias in `deps.edn`, with its own Postgres, the full `data/countries-states-cities-database/world.sql` and the `:dev` configuration (`config/dev-galt.edn`, files stored in the shared dev R2 bucket). The host publishes the app on port 13003.
 
+## OpenTelemetry
+
+Set `GALT_OTEL_ENABLED=true` with `GALT_OTEL_ENDPOINT` (the OpenObserve org base URL, e.g. `https://logs.lab.mad.is/api/default`) and `GALT_OTEL_AUTH` (the `Authorization` header value from OpenObserve, e.g. `Basic ...`) to export traces to the `galt_traces_<GALT_ENV>` stream and logs to `galt_logs_<GALT_ENV>` (for example `galt_traces_dev` / `galt_logs_dev`; `GALT_ENV` defaults to `local`). Leave `GALT_OTEL_ENABLED` unset locally to disable. Keep `GALT_OTEL_AUTH` in Coolify, not in config EDN or git.
+
 ## Tailwind (new design)
 
 Tailwind CSS v4 compiles `resources/css/tailwind.css` to `resources/public/css/tailwind.css`. The generated file is not committed. Design reference: the root `DESIGN.md` and Google Stitch project `4874504084648683745`. Re-extract tokens with `bb scripts/design-sync.bb`; see `docs/design-sync.md`.

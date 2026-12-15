@@ -12,3 +12,17 @@
       (is (= {} (system/read-dotenv (str path "-missing"))))
       (finally
         (io/delete-file path true)))))
+
+(deftest otel-config-test
+  (let [env {"GALT_OTEL_ENABLED" " true "
+             "GALT_OTEL_ENDPOINT" " https://logs.lab.mad.is/api/default "
+             "GALT_OTEL_AUTH" " Basic abc "
+             "GALT_ENV" "staging"}
+        lookup (fn [k] (get env k))]
+    (is (= {:enabled true
+            :endpoint "https://logs.lab.mad.is/api/default"
+            :auth "Basic abc"
+            :env "staging"}
+           (system/otel-config lookup)))
+    (is (= {:enabled false :endpoint nil :auth nil :env "local"}
+           (system/otel-config (constantly nil))))))
