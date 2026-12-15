@@ -61,7 +61,7 @@
 
 (defn handler
   [session-store router {:keys [max-upload-bytes root-url find-user-by-id]}]
-  (-> (rr/ring-handler router nil)
+  (-> (rr/ring-handler router (rr/create-default-handler))
       (middleware/wrap-locale ,,, {:find-user-by-id find-user-by-id})
       (middleware/wrap-auth ,,, router {:find-user-by-id find-user-by-id})
       middleware/wrap-with-logger

@@ -56,6 +56,10 @@
     :js (d*/execute-script! sse data)
     :notification (send-notification sse data extra)))
 
+(defn sse-response
+  [req opts]
+  (assoc (->sse-response req opts) :status (or (:status opts) 200)))
+
 (defn with-sse
   "Passes the callback send-html function after SSE connection has been opened.
   send-html takes a vector of hiccup forms and uses datastar to patch respective
@@ -77,7 +81,7 @@
         ;; Do some more things
         (send! :html [:div#my-id \"Finished processing\"]))))"
   [req callback]
-  (->sse-response
+  (sse-response
     req
     {on-open
      (fn [sse]

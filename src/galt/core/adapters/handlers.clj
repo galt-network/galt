@@ -3,7 +3,7 @@
    [charred.api :as charred]
    [clojure.string :as str]
    [clojure.walk :as walk]
-   [galt.core.adapters.sse-helpers :refer [with-sse]]
+   [galt.core.adapters.sse-helpers :refer [sse-response with-sse]]
    [galt.core.adapters.url-helpers :as url-helpers]
    [galt.core.infrastructure.web.live-connections :as live-connections]
    [galt.core.infrastructure.web.sse-connection-store :refer [add-connection
@@ -13,8 +13,7 @@
    [galt.core.views.maps :as maps]
    [galt.shared.translation :as translation]
    [galt.users.domain.user-repository :as ur]
-   [starfederation.datastar.clojure.adapter.http-kit :refer [->sse-response
-                                                              on-close
+   [starfederation.datastar.clojure.adapter.http-kit :refer [on-close
                                                               on-open]]
    [starfederation.datastar.clojure.api :as d*]
    [starfederation.datastar.clojure.api.sse :as d*-sse]))
@@ -42,7 +41,7 @@
                               "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
               target (or (url-helpers/safe-return-to (get-in req [:params :return_to])) "/")]
           (if (d*/datastar-request? req)
-            (->sse-response
+            (sse-response
               req
               {:headers {"Set-Cookie" cookie-str}
                on-open (fn [sse]
@@ -136,7 +135,7 @@
   [_deps req]
   (let [session-id (get-in req [:cookies "ring-session" :value])
         connection-id (or (get-in req [:query-params "connection-id"]) session-id)]
-    (->sse-response
+    (sse-response
       req
       {on-open (fn [sse]
                  (add-connection connection-id sse))
@@ -155,7 +154,7 @@
   [{:keys [live-connections]} req]
   (let [user-id (get-in req [:session :user-id])
         connection-id (atom nil)]
-    (->sse-response
+    (sse-response
       req
       {on-open (fn [sse]
                  (reset! connection-id

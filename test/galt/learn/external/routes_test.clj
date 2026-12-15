@@ -947,7 +947,7 @@
 
 (deftest topics-preview-endpoint-is-gone
   (let [{:keys [status]} (admin-get "/learn/admin/topics-preview" (topic-form-state))]
-    (is (nil? status))))
+    (is (= 404 status))))
 
 (defn- empty-topic-state
   []
