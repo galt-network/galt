@@ -21,6 +21,7 @@
             [galt.learn.domain.use-cases.catalog :as catalog]
             [galt.learn.domain.use-cases.content-form :as content-command]
             [galt.learn.domain.use-cases.dismiss-topic-suggestion :as dismiss-suggestion]
+            [galt.learn.domain.use-cases.github-import :as github-import]
             [galt.learn.domain.use-cases.import-package :as package-import]
             [galt.learn.domain.use-cases.learning-progress :as lp]
             [galt.learn.domain.use-cases.lesson-form :as lesson-command]
@@ -638,6 +639,38 @@
   {:image-max-bytes (* 25 1024 1024)
    :video-max-bytes (* 100 1024 1024)})
 
+(defn- github-url-param
+  [req]
+  (some-> (or (get-in req [:params :github-url])
+              (get-in req [:params "github-url"])
+              (get-in req [:multipart-params "github-url"])
+              (get-in req [:multipart-params :github-url]))
+          str str/trim not-empty))
+
+(defn- import-error-page
+  [deps req kind source github-url errors]
+  (studio-page deps req http-status/unprocessable-entity
+               (cond-> {:import-errors errors
+                        :import-open? true
+                        :import-kind (name kind)
+                        :import-source (name source)}
+                 github-url (assoc :import-github-url github-url))))
+
+(defn- read-import-source-package
+  [{:keys [github-client] :as _deps} req source upload-config]
+  (case source
+    :zip
+    {:package (package-source/read-zip-package (uploaded-package-zip req))}
+
+    :github
+    (if github-client
+      (github-import/fetch-package github-client (or (github-url-param req) "") upload-config)
+      {:package nil
+       :errors ["GitHub import is not available. Try again later or upload the folder instead."]})
+
+    {:package (package-source/read-folder-package (package-name-param req)
+                                                  (uploaded-package-files req))}))
+
 (defn- content-slug-title
   [kind deps name]
   (case kind
@@ -660,17 +693,20 @@
                           (get-in req [:multipart-params "kind"])
                           "lesson"))
         source (or (import-source req)
-                   (if (uploaded-package-zip req) :zip :folder))
-        package (if (= :zip source)
-                  (package-source/read-zip-package (uploaded-package-zip req))
-                  (package-source/read-folder-package (package-name-param req)
-                                                      (uploaded-package-files req)))
+                   (cond
+                     (uploaded-package-zip req) :zip
+                     (github-url-param req) :github
+                     :else :folder))
+        github-url (when (= :github source) (github-url-param req))
+        merged-upload-config (merge default-upload-config upload-config)
+        {:keys [package errors]} (read-import-source-package deps req source merged-upload-config)
         source-errors (:errors package)
-        result (when (empty? source-errors)
+        all-source-errors (vec (concat errors source-errors))
+        result (when (empty? all-source-errors)
                  (let [slug-title (content-slug-title kind deps (:name package))]
                    (package-import/validate-package
                     package kind
-                    {:upload-config (merge default-upload-config upload-config)
+                    {:upload-config merged-upload-config
                      :slug-taken-by (when slug-title {:title slug-title})
                      :find-existing-topics (when topic-repo
                                              (fn [names]
@@ -679,13 +715,9 @@
                                             (fn [slug] (repo/find-lesson-by-slug lesson-repo slug)))
                      :find-module-by-slug (when module-repo
                                             (fn [slug] (mr/find-module-by-slug module-repo slug)))})))
-        errors (if (seq source-errors) source-errors (:errors result))]
-    (if (seq errors)
-      (studio-page deps req http-status/unprocessable-entity
-                   {:import-errors errors
-                    :import-open? true
-                    :import-kind (name kind)
-                    :import-source (name source)})
+        result-errors (if (seq all-source-errors) all-source-errors (:errors result))]
+    (if (seq result-errors)
+      (import-error-page deps req kind source github-url result-errors)
       (let [staged-files (staged-asset-files package result)
             stage (staged-store/create-stage!
                    staged-import-store

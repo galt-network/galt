@@ -334,6 +334,33 @@
      {:errors [] :assets {} :paths []}
      sources)))
 
+(defn referenced-paths
+  "Package-relative files referenced by README.md for a remote source to fetch."
+  [files]
+  (let [readme-text (readme-string (get files "README.md"))
+        parsed (when readme-text
+                 (let [split (split-frontmatter readme-text)]
+                   (when-not (:error split)
+                     (parse-frontmatter split))))
+        frontmatter (:frontmatter parsed)
+        body (:body parsed)
+        frontmatter-paths (keep (fn [field]
+                                  (let [value (get frontmatter field)]
+                                    (when (and (string? value) (not (str/blank? value)))
+                                      (:path (normalize-package-path (str/trim value))))))
+                                ["thumbnail" "video" "quiz"])
+        image-paths (->> (if (str/blank? (str body))
+                           []
+                           (md/parse {:disable-inline-formulas true} (str body)))
+                         (image-sources)
+                         (filter #(and (string? %) (not (external-image-source? %))))
+                         (map decode-image-source)
+                         (keep #(some-> (normalize-package-path %) :path)))]
+    (->> (concat frontmatter-paths image-paths)
+         (remove #{"README.md"})
+         distinct
+         vec)))
+
 (defn- find-reference
   [lookups find-keys slug]
   (some (fn [k]

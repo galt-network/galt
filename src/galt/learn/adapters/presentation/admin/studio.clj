@@ -482,8 +482,8 @@
     [:span {:class ["font-body" "text-body-sm" "text-text-muted"]} hint]]])
 
 (defn- import-modal
-  [{:keys [import-errors import-kind import-source]}]
-  (let [source (if (= "zip" import-source) "zip" "folder")]
+  [{:keys [import-errors import-kind import-source import-github-url]}]
+  (let [source (if (#{"zip" "github"} import-source) import-source "folder")]
     [:dialog {:id "import-modal"
               :aria-labelledby "import-modal-title"
               :class ["m-auto" "w-full" "max-w-xl" "rounded-lg"
@@ -524,14 +524,17 @@
       [:fieldset {:class ["flex" "flex-col" "gap-2"]}
        [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                          "text-on-surface-variant"]}
-        "2. Package folder or ZIP"]
+        "2. Package folder, ZIP or GitHub folder URL"]
        [:div {:class ["grid" "gap-2" "md:grid-cols-2"]}
         (import-source-radio {:value "folder" :label "Folder"
                               :hint "Pick the package folder."
                               :checked? (= "folder" source)})
         (import-source-radio {:value "zip" :label "ZIP file"
                               :hint "Choose a .zip of the package folder."
-                              :checked? (= "zip" source)})]
+                              :checked? (= "zip" source)})
+        (import-source-radio {:value "github" :label "GitHub folder URL"
+                              :hint "Paste a public GitHub folder URL."
+                              :checked? (= "github" source)})]
        [:div {:class ["flex" "flex-col" "gap-2"]
               :data-show "$importSource === 'folder'"}
         [:label {:for "import-package-files"
@@ -562,6 +565,23 @@
                          "focus:outline-none" "focus:border-border-gold"]}]
         [:p {:class ["font-body" "text-body-sm" "text-text-muted"]}
          "Choose a .zip file of the package folder. The archive must contain one top-level folder with README.md at its root."]]
+       [:div {:class ["flex" "flex-col" "gap-2"]
+              :data-show "$importSource === 'github'"}
+        [:label {:for "import-github-url"
+                 :class ["font-body" "text-body-sm" "text-text-primary"]}
+         "Public GitHub folder URL"]
+        [:input {:id "import-github-url"
+                 :type "url"
+                 :name "github-url"
+                 :value (or import-github-url "")
+                 :placeholder "https://github.com/<owner>/<repo>/tree/<ref>/<path>"
+                 :aria-describedby "import-github-url-hint"
+                 :class ["w-full" "bg-surface-container-lowest" "border" "border-border-subtle"
+                         "text-on-surface" "font-body" "text-body-sm" "px-3" "py-2.5" "rounded"
+                         "focus:outline-none" "focus:border-border-gold"]}]
+        [:p {:id "import-github-url-hint"
+             :class ["font-body" "text-body-sm" "text-text-muted"]}
+         "Paste a public folder URL like https://github.com/<owner>/<repo>/tree/<ref>/<path>. Public repositories only; no sign-in is required."]]
        [:input {:id "import-package-name" :type "hidden" :name "package-name"}]]
       (import-error-list import-errors)
       [:div {:class ["flex" "items-center" "justify-end" "gap-2" "pt-1"]}
@@ -584,8 +604,8 @@
           :data-signals (charred/write-json-str {:publishId "" :deleteId ""
                                                  :publishKind "lesson" :deleteKind "lesson"
                                                  :publishTiming "immediate"
-                                                 :importSource (if (= "zip" (:import-source model))
-                                                                 "zip" "folder")
+                                                 :importSource (if (#{"zip" "github"} (:import-source model))
+                                                                 (:import-source model) "folder")
                                                  :importOpen (boolean (:import-open? model))})}
     [:header {:class ["flex" "flex-col" "gap-2"]}
      [:h1 {:class ["font-display" "text-display-lg" "font-bold"
