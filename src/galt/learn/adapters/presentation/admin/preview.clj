@@ -1,5 +1,5 @@
 (ns galt.learn.adapters.presentation.admin.preview
-  (:require [galt.core.adapters.presentation-helpers :refer [render-markdown]]
+  (:require [galt.core.adapters.presentation-helpers :refer [markdown-image-resolver render-markdown]]
             [galt.core.views.new-layout :as layout]
             [galt.learn.adapters.presentation.quiz :as quiz]
             [galt.learn.domain.use-cases.learning-progress :as lp]
@@ -67,7 +67,7 @@
                        "via-transparent" "to-transparent" "opacity-90"]}]]])))
 
 (defn present
-  [{:keys [lesson state]}]
+  [{:keys [lesson state asset-url]}]
   {:page-title (str "Preview: " (:title lesson))
    :content
    [:div {:class ["flex" "flex-col" "gap-8" "w-full" "max-w-3xl" "mx-auto" "py-10"]}
@@ -86,6 +86,7 @@
       (str (read-minutes (:content lesson)) " min read")]]
     (media-block lesson)
     [:div {:class ["lesson-article" "prose" "prose-lg"]}
-     (render-markdown (str (:content lesson)))]
+     (render-markdown (str (:content lesson))
+                      (markdown-image-resolver (:markdown-images lesson) asset-url))]
     (when-let [q (quiz/enabled-quiz lesson)]
       (quiz/preview-card q))]})

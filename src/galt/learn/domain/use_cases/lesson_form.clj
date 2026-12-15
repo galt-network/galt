@@ -48,12 +48,24 @@
                     (mapv parse-quiz-question (get data "questions"))
                     [])})))
 
+(defn- parse-markdown-images
+  [params]
+  (let [raw (fetch params :markdown-images)]
+    (when (map? raw)
+      (not-empty
+       (into {}
+             (keep (fn [[source key]]
+                     (when (and (string? source) (string? key) (not (str/blank? key)))
+                       [source key])))
+             raw)))))
+
 (defn parse-form
   [params]
   (let [title (str/trim (str (fetch params :title)))
         slug (str/trim (str (fetch params :slug)))
         raw-reward (str/trim (str (fetch params :reward-obj)))
-        quiz (parse-quiz (fetch params :quiz-json))]
+        quiz (parse-quiz (fetch params :quiz-json))
+        markdown-images (parse-markdown-images params)]
     (cond-> {:title title
              :slug (if (str/blank? slug) (slug-from-title title) slug)
              :summary (str/trim (str (fetch params :summary)))
@@ -64,7 +76,8 @@
              :video-key (some-> (fetch params :video-key) str/trim not-empty)
              :reward-obj (if (str/blank? raw-reward) 0 (parse-long raw-reward))
              :is-free (contains? #{"true" "on" "1" true} (fetch params :is-free))}
-      (some? quiz) (assoc :quiz quiz))))
+      (some? quiz) (assoc :quiz quiz)
+      markdown-images (assoc :markdown-images markdown-images))))
 
 (defn- validate-quiz-question
   [n {:keys [prompt answers]}]

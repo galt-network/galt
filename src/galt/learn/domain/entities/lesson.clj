@@ -14,6 +14,7 @@
 (s/def ::thumbnail-key (s/nilable string?))
 (s/def ::video-url (s/nilable #(<= (count %) 2000)))
 (s/def ::video-key (s/nilable string?))
+(s/def ::markdown-images (s/map-of string? string?))
 (s/def ::publish-at (s/nilable some?))
 (s/def ::reward-obj (s/and int? #(<= 0 %)))
 (s/def ::is-free boolean?)
@@ -37,4 +38,5 @@
 
 (s/def ::lesson
   (s/keys :req-un [::title ::slug ::topics ::content ::reward-obj]
-          :opt-un [::id ::summary ::thumbnail-key ::video-url ::video-key ::publish-at ::is-free ::quiz]))
+          :opt-un [::id ::summary ::thumbnail-key ::video-url ::video-key ::markdown-images
+                   ::publish-at ::is-free ::quiz]))

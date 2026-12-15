@@ -87,9 +87,13 @@
     (is (str/starts-with? (get-in result [:values :content]) "## Introduction"))
     (is (str/includes? (get-in result [:values :content])
                        "![Logical derivation of the Non-Aggression Principle from self-ownership and property rights](assets/logical-foundations.jpg)"))
-    (is (some #(str/includes? % "video") (:warnings result)))
+    (is (= "assets/video.mp4" (get-in result [:assets :video :path])))
+    (is (= "video/mp4" (get-in result [:assets :video :content-type])))
+    (is (= #{"assets/logical-foundations.jpg" "assets/nap-peaceful-handshake.jpg"}
+           (set (keys (get-in result [:assets :markdown-images])))))
     (is (some #(str/includes? % "quiz") (:warnings result)))
-    (is (some #(str/includes? % "assets/video.mp4") (:warnings result)))))
+    (is (not-any? #(str/includes? % "video") (:warnings result)))
+    (is (not-any? #(str/includes? % "logical-foundations") (:warnings result)))))
 
 (deftest valid-package-returns-values-and-asset
   (let [result (validate (package "sound-money" (valid-files)))]
@@ -105,6 +109,118 @@
                         :content-type "image/png"
                         :size 9}}
            (:assets result)))))
+
+(deftest video-and-markdown-images-are-validated-and-resolved
+  (let [body (str "![Local](assets/photo.png)\n\n"
+                  "[ref]: assets/deep/ref%20image.png\n![Ref][ref]\n\n"
+                  "![Remote](https://example.com/remote.png)\n\n"
+                  "[Manual](assets/missing-manual.pdf)")
+        result (validate
+                (package "sound-money"
+                         (merge (valid-files)
+                                {"README.md" (file (readme
+                                                    "title: Sound Money\nsummary: S\ntopics: [bitcoin]\nthumbnail: assets/thumb.png\nvideo: assets/intro.mp4"
+                                                    body))
+                                 "assets/intro.mp4" (file "video-bytes" {:content-type "video/mp4"})
+                                 "assets/photo.png" (file "png-bytes" {:content-type "image/png"})
+                                 "assets/deep/ref image.png" (file "ref-png" {:content-type "image/png"})})))]
+    (is (empty? (:errors result)) (error-text result))
+    (is (empty? (:warnings result)) (warning-text result))
+    (is (= body (get-in result [:values :content])))
+    (is (= {:path "assets/intro.mp4" :content-type "video/mp4" :size 11}
+           (get-in result [:assets :video])))
+    (is (= {"assets/photo.png" {:path "assets/photo.png"
+                               :content-type "image/png"
+                               :size 9}
+            "assets/deep/ref%20image.png" {:path "assets/deep/ref image.png"
+                                          :content-type "image/png"
+                                          :size 7}}
+           (get-in result [:assets :markdown-images])))))
+
+(deftest invalid-video-is-blocking
+  (doseq [[label extra-files expected]
+          [["missing file"
+            {}
+            "not found"]
+           ["escape"
+            {}
+            "escapes the package"]
+           ["leading slash"
+            {}
+            "relative"]
+           ["url"
+            {}
+            "not a URL"]
+           ["unsupported type"
+            {"assets/intro.avi" (file "avi")}
+            "supported video"]
+           ["oversized video"
+            {"assets/intro.mp4" (file "x" {:size (inc (* 100 1024 1024))})}
+            "too large"]]]
+    (testing label
+      (let [video (case label
+                    "missing file" "assets/missing.mp4"
+                    "escape" "../outside.mp4"
+                    "leading slash" "/assets/intro.mp4"
+                    "url" "https://example.com/intro.mp4"
+                    "unsupported type" "assets/intro.avi"
+                    "oversized video" "assets/intro.mp4")
+            result (validate
+                    (package "sound-money"
+                             (merge (valid-files
+                                     {"README.md" (file (readme
+                                                         (str "title: T\nsummary: S\ntopics: [bitcoin]\nthumbnail: assets/thumb.png\nvideo: " video)))})
+                                    extra-files)))]
+        (is (str/includes? (error-text result) expected) (error-text result))
+        (is (str/includes? (error-text result) "video") (error-text result))))))
+
+(deftest invalid-markdown-images-are-blocking
+  (doseq [[label body extra-files expected]
+          [["missing file"
+            "![Missing](assets/missing.png)"
+            {}
+            "not found"]
+           ["escape"
+            "![Escape](../outside.png)"
+            {}
+            "escapes the package"]
+           ["leading slash"
+            "![Absolute](/assets/photo.png)"
+            {}
+            "relative"]
+           ["unsupported type"
+            "![Notes](notes.txt)"
+            {"notes.txt" (file "text")}
+            "supported image"]
+           ["oversized image"
+            "![Big](assets/big.png)"
+            {"assets/big.png" (file "x" {:size (inc (* 25 1024 1024))})}
+            "too large"]
+           ["reference-style missing"
+            "[ref]: assets/ref.png\n![Ref][ref]"
+            {}
+            "not found"]]]
+    (testing label
+      (let [result (validate
+                    (package "sound-money"
+                             (merge (valid-files
+                                     {"README.md" (file (readme
+                                                         "title: T\nsummary: S\ntopics: [bitcoin]\nthumbnail: assets/thumb.png"
+                                                         body))})
+                                    extra-files)))]
+        (is (str/includes? (error-text result) expected) (error-text result))
+        (is (str/includes? (error-text result) "README.md markdown image")
+            (error-text result))))))
+
+(deftest absolute-http-images-and-non-image-relative-links-pass-through
+  (let [result (validate
+                (package "sound-money"
+                         (valid-files
+                          {"README.md" (file (readme
+                                              "title: T\nsummary: S\ntopics: [bitcoin]\nthumbnail: assets/thumb.png"
+                                              "![Remote](http://example.com/a.png)\n\n[Guide](docs/guide.pdf)"))})))]
+    (is (empty? (:errors result)) (error-text result))
+    (is (empty? (get-in result [:assets :markdown-images])))))
 
 (deftest missing-readme-is-blocking
   (let [result (validate (package "sound-money" {"notes.txt" (file "hello")}))]

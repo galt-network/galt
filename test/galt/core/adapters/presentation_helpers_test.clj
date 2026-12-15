@@ -6,8 +6,37 @@
    [hiccup2.core :as h]))
 
 (defn- rendered
-  [markdown]
-  (str (h/html (helpers/render-markdown markdown))))
+  ([markdown]
+   (rendered markdown nil))
+  ([markdown resolver]
+   (str (h/html (helpers/render-markdown markdown resolver)))))
+
+(defn- rendered-with-images
+  [markdown markdown-images]
+  (rendered markdown (helpers/markdown-image-resolver markdown-images #(str "https://cdn.test/" %))))
+
+(deftest markdown-resolves-only-mapped-relative-images
+  (let [markdown (str "![Local](assets/pic.png) "
+                      "![Reference][ref] "
+                      "![Unmatched](assets/other.png) "
+                      "![Remote](https://example.com/remote.png) "
+                      "[Link](assets/pic.png)\n\n"
+                      "[ref]: assets/ref%20pic.png")
+        html (rendered-with-images
+              markdown
+              {"assets/pic.png" "public/pic.png"
+               "assets/ref%20pic.png" "public/ref.png"
+               "https://example.com/remote.png" "public/should-not-use.png"})]
+    (is (str/includes? html "src=\"https://cdn.test/public/pic.png\""))
+    (is (str/includes? html "src=\"https://cdn.test/public/ref.png\""))
+    (is (str/includes? html "src=\"assets/other.png\""))
+    (is (str/includes? html "src=\"https://example.com/remote.png\""))
+    (is (not (str/includes? html "should-not-use")))
+    (is (str/includes? html "href=\"assets/pic.png\""))
+    (is (not (str/includes? html "href=\"https://cdn.test/public/pic.png\"")))))
+
+(deftest markdown-without-an-image-map-renders-as-before
+  (is (= (rendered "![Pic](assets/pic.png)") (rendered-with-images "![Pic](assets/pic.png)" nil))))
 
 (deftest the-default-user-avatar-is-the-public-image-path
   (is (= "/assets/images/default-user-avatar.png"
