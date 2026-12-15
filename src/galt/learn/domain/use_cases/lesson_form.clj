@@ -4,30 +4,16 @@
     [clojure.string :as str]
     [galt.learn.domain.entities.lesson :as lesson-entity]
     [galt.learn.domain.lesson-repository :as repo]
+    [galt.learn.domain.slug :as slug]
     [galt.learn.domain.topics :as topics]))
-
-(def ^:private max-slug-length 80)
 
 (defn- fetch
   [params k]
   (or (get params k) (get params (name k))))
 
-(defn slug-from-title
-  [title]
-  (let [words (take 4 (str/split (str/lower-case (str title)) #"\s+"))]
-    (-> (str/join "-" words)
-        (str/replace #"[^a-z0-9-]" "-")
-        (str/replace #"-+" "-")
-        (str/replace #"^-+|-+$" ""))))
+(def slug-from-title slug/slug-from-title)
 
-(def ^:private reserved-slugs #{"admin"})
-
-(defn valid-slug?
-  [slug]
-  (and (string? slug)
-       (<= 1 (count slug) max-slug-length)
-       (re-matches #"[a-z0-9]+(-[a-z0-9]+)*" slug)
-       (not (reserved-slugs slug))))
+(def valid-slug? slug/valid-slug?)
 
 (defn- parse-optional-uuid
   [v]
@@ -113,8 +99,8 @@
   [{:keys [title slug summary topics content video-url reward-obj quiz]} {:keys [slug-taken-by]}]
   (-> (cond-> []
         (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
-        (reserved-slugs slug) (conj "Slug is reserved.")
-        (not (or (reserved-slugs slug) (valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
+        (slug/reserved-slugs slug) (conj "Slug is reserved.")
+        (not (or (slug/reserved-slugs slug) (valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
         (and summary (> (count summary) 320)) (conj "Summary must be at most 320 characters.")
         (or (> (count topics) topics/max-topics)
             (some #(not (<= 1 (count %) topics/max-topic-length)) topics))

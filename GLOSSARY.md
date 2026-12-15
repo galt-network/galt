@@ -19,7 +19,7 @@ An ordered collection of **Lessons** grouped under one theme. A **Lesson** can b
 _Avoid_: Unit, chapter, section
 
 **Lesson**:
-A single piece of Learn content: a title, a written body and optional media. It can carry a reward in **OBJ** and an optional **Quiz**, and is the only kind of content with a **Slug**.
+A single piece of Learn content: a title, a written body and optional media. It can carry a reward in **OBJ** and an optional **Quiz**, and is the only kind of content whose **Slug** forms a public address.
 _Avoid_: Article, treatise, lecture, post
 
 **Quiz**:
@@ -31,7 +31,7 @@ A subject label shared across **Lessons**, **Modules** and **Curricula**. The sa
 _Avoid_: Tag, category, domain, track
 
 **Slug**:
-The stable, lowercase, hyphen-separated identifier that names a **Lesson** in its public address. Only **Lessons** have one.
+The stable, lowercase, hyphen-separated identifier carried by each piece of **Learn content**. A **Lesson**'s Slug names it in its public address; **Module** and **Curriculum** Slugs do not yet form public addresses. Slugs are unique within each kind, so a **Module** and a **Curriculum** may share one.
 _Avoid_: Path, permalink
 
 **OBJ**:

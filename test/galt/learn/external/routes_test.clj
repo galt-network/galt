@@ -241,10 +241,13 @@
   [modules]
   (reify module-repo/ModuleRepository
     (add-module [_ module lesson-ids]
-      (let [saved (assoc module :lesson-ids lesson-ids :lessons [])]
+      (let [saved (assoc module :id (or (:id module) (random-uuid))
+                         :lesson-ids lesson-ids :lessons [])]
         (swap! modules conj saved)
         saved))
     (find-module-by-id [_ id] (first (filter #(= id (:id %)) @modules)))
+    (find-module-by-slug [_ slug] (first (filter #(= slug (:slug %)) @modules)))
+    (find-module-title-by-slug [_ slug] (some-> (first (filter #(= slug (:slug %)) @modules)) :title))
     (update-module [_ id attrs lesson-ids]
       (let [updated (merge (first (filter #(= id (:id %)) @modules)) attrs {:lesson-ids lesson-ids})]
         (swap! modules (fn [ms] (map #(if (= id (:id %)) updated %) ms)))
@@ -264,10 +267,13 @@
   [curricula]
   (reify curriculum-repo/CurriculumRepository
     (add-curriculum [_ curriculum module-ids]
-      (let [saved (assoc curriculum :module-ids module-ids :modules [])]
+      (let [saved (assoc curriculum :id (or (:id curriculum) (random-uuid))
+                         :module-ids module-ids :modules [])]
         (swap! curricula conj saved)
         saved))
     (find-curriculum-by-id [_ id] (first (filter #(= id (:id %)) @curricula)))
+    (find-curriculum-by-slug [_ slug] (first (filter #(= slug (:slug %)) @curricula)))
+    (find-curriculum-title-by-slug [_ slug] (some-> (first (filter #(= slug (:slug %)) @curricula)) :title))
     (update-curriculum [_ id attrs module-ids]
       (let [updated (merge (first (filter #(= id (:id %)) @curricula)) attrs {:module-ids module-ids})]
         (swap! curricula (fn [cs] (map #(if (= id (:id %)) updated %) cs)))
@@ -1336,3 +1342,124 @@
     (is (str/includes? body "images/cur-thumb.png"))
     (is (str/includes? body ">Video<"))
     (is (not (str/includes? body ">Text only<")))))
+
+(deftest module-and-curriculum-forms-have-editable-slug-fields
+  (doseq [[path kind check-path]
+          [["/learn/admin/module/new" "module" "/learn/admin/module/slug-check"]
+           ["/learn/admin/curriculum/new" "curriculum" "/learn/admin/curriculum/slug-check"]]]
+    (let [{:keys [status body]} (full-page path {:user-id 1 :admin true})]
+      (is (= 200 status) path)
+      (is (str/includes? body "name=\"slug\"") path)
+      (is (str/includes? body "data-bind=\"slug\"") path)
+      (is (str/includes? body "id=\"slug-status\"") path)
+      (is (str/includes? body "data-text=\"$slugStatus\"") path)
+      (is (str/includes? body check-path) path)
+      (is (str/includes? body "&quot;slug&quot;:&quot;&quot;") (str kind " new slug signal"))
+      (is (str/includes? body "&quot;slugEdited&quot;:false") path)
+      (is (str/includes? body "&quot;slugStatus&quot;:&quot;&quot;") path)))
+  (let [module-row (assoc (stored-content (random-uuid) "Sound Architecture") :slug "sound-architecture")
+        curriculum-row (assoc (stored-content (random-uuid) "Liberty Protocol") :slug "liberty-protocol")
+        state {:lessons (atom []) :modules (atom [module-row]) :curricula (atom [curriculum-row])}]
+    (doseq [[path expected check-path]
+            [[(str "/learn/admin/module/" (:id module-row) "/edit")
+              "sound-architecture" "/learn/admin/module/slug-check"]
+             [(str "/learn/admin/curriculum/" (:id curriculum-row) "/edit")
+              "liberty-protocol" "/learn/admin/curriculum/slug-check"]]]
+      (let [{:keys [status body]} (admin-get path state)]
+        (is (= 200 status) path)
+        (is (str/includes? body (str "&quot;slug&quot;:&quot;" expected "&quot;")) path)
+        (is (str/includes? body check-path) path)))))
+
+(deftest module-and-curriculum-slug-checks-are-per-kind
+  (let [module-row (assoc (stored-content (random-uuid) "Module One") :slug "module-one")
+        curriculum-row (assoc (stored-content (random-uuid) "Curriculum One") :slug "curriculum-one")
+        state {:lessons (atom []) :modules (atom [module-row]) :curricula (atom [curriculum-row])
+               :suggestions (atom [])}
+        admin {:user-id 1 :admin true}
+        check (fn [path signals]
+                (-> (full-page* path admin state
+                                (signal-request path signals))
+                    :body
+                    charred/read-json))]
+    (is (= {"slug" "module-two" "slugStatus" ""}
+           (check "/learn/admin/module/slug-check" {:title "Module Two"})))
+    (is (= {"slug" "module-one" "slugStatus" "Already used by Module One."}
+           (check "/learn/admin/module/slug-check" {:title "Module One"})))
+    (is (= {"slug" "curriculum-one" "slugStatus" ""}
+           (check "/learn/admin/module/slug-check" {:title "Curriculum One"})))
+    (is (= {"slug" "curriculum-one" "slugStatus" "Already used by Curriculum One."}
+           (check "/learn/admin/curriculum/slug-check" {:title "Curriculum One"})))
+    (is (= {"slug" "module-one" "slugStatus" ""}
+           (check "/learn/admin/curriculum/slug-check" {:title "Module One"})))
+    (is (= {"slug" "edited-slug" "slugStatus" ""}
+           (check "/learn/admin/module/slug-check"
+                  {:title "Module One" :slug "edited-slug" :slugEdited true})))
+    (doseq [path ["/learn/admin/module/slug-check" "/learn/admin/curriculum/slug-check"]]
+      (doseq [session [nil {:user-id 2}]]
+        (is (= 302 (:status (full-page* path session state
+                                        (signal-request path {:title "Module One"})))))))))
+
+(deftest saving-module-and-curriculum-rejects-invalid-and-duplicate-slugs
+  (doseq [[kind path add-key]
+          [[:module "/learn/admin/module" :modules]
+           [:curriculum "/learn/admin/curriculum" :curricula]]]
+    (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])
+                 :suggestions (atom [])}]
+      (doseq [[slug message]
+              [["Bad Slug" "Slug must be lowercase words joined by hyphens."]
+               ["admin" "Slug is reserved."]]]
+        (let [{:keys [status body]} (full-page* path {:user-id 1 :admin true} state
+                                                (mock/request :post path
+                                                              (content-params {:slug slug})))]
+          (is (= 422 status) (str kind " " slug))
+          (is (str/includes? body message) (str kind " " slug))
+          (is (empty? @(get state add-key)) (str kind " " slug)))
+        (is (empty? @(:modules state)))
+        (is (empty? @(:curricula state))))
+      (let [existing (assoc (stored-content (random-uuid) "Existing")
+                            :slug "shared")
+            state {:lessons (atom []) :modules (atom (when (= kind :module) [existing]))
+                   :curricula (atom (when (= kind :curriculum) [existing]))
+                   :suggestions (atom [])}
+            {:keys [status body]} (full-page* path {:user-id 1 :admin true} state
+                                              (mock/request :post path
+                                                            (content-params {:title "Another"
+                                                                             :slug "shared"})))]
+        (is (= 422 status) (str kind " duplicate"))
+        (is (str/includes? body "already used by Existing") (str kind " duplicate"))
+        (is (= 1 (count @(get state add-key))) (str kind " duplicate"))))))
+
+(deftest saving-module-and-curriculum-allows-shared-slug-across-kinds-and-keeps-own-slug
+  (let [state {:lessons (atom []) :modules (atom []) :curricula (atom [])
+               :suggestions (atom [])}
+        admin {:user-id 1 :admin true}
+        module-res (full-page* "/learn/admin/module" admin state
+                               (mock/request :post "/learn/admin/module"
+                                             (content-params {:title "Shared Module" :slug "shared"})))
+        curriculum-res (full-page* "/learn/admin/curriculum" admin state
+                                   (mock/request :post "/learn/admin/curriculum"
+                                                 (content-params {:title "Shared Curriculum"
+                                                                  :slug "shared"})))
+        module-id (:id (first @(:modules state)))]
+    (is (= 303 (:status module-res)))
+    (is (= 303 (:status curriculum-res)))
+    (is (= "shared" (:slug (first @(:modules state)))))
+    (is (= "shared" (:slug (first @(:curricula state)))))
+    (let [{:keys [status]} (full-page* (str "/learn/admin/module/" module-id)
+                                       admin state
+                                       (mock/request :post (str "/learn/admin/module/" module-id)
+                                                     (content-params {:_method "PUT"
+                                                                      :title "Shared Module v2"
+                                                                      :slug "shared"})))]
+      (is (= 303 status))
+      (is (= "Shared Module v2" (:title (first @(:modules state)))))
+      (is (= "shared" (:slug (first @(:modules state))))))
+    (full-page* "/learn/admin/curriculum" admin state
+                (mock/request :post "/learn/admin/curriculum"
+                              (content-params {:title "Second Curriculum" :slug "shared"})))
+    (let [{:keys [status body]} (full-page* "/learn/admin/module" admin state
+                                            (mock/request :post "/learn/admin/module"
+                                                          (content-params {:title "Second Module"
+                                                                           :slug "shared"})))]
+      (is (= 422 status))
+      (is (str/includes? body "already used by Shared Module v2.")))))

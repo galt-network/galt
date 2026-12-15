@@ -63,6 +63,9 @@
            :data-signals (charred/write-json-str
                            (merge (lesson-form/topic-signals (:topics item))
                                   {:title (or (:title item) "")
+                                   :slug (or (:slug item) "")
+                                   :slugEdited false
+                                   :slugStatus ""
                                    :summary (or (:summary item) "")
                                    :content (or (:content item) "")
                                    :thumbnailUrl (or (:thumbnail-url item) "")}))}
@@ -87,7 +90,16 @@
         [:input {:type "hidden" :name "_method" :value "PUT"}])
       (lesson-form/field "Title"
                          [:input {:name "title" :data-bind "title" :required true
+                                  :data-on:input__debounce.300ms (str "@get('" path "/slug-check')")
                                   :class lesson-form/input-classes}])
+      (lesson-form/field "Slug"
+                         [:input {:id "content-slug" :name "slug" :data-bind "slug"
+                                  :data-on:input__debounce.300ms
+                                  (str "$slugEdited = true; @get('" path "/slug-check')")
+                                  :class lesson-form/input-classes}])
+      [:p {:id "slug-status"
+           :class ["font-mono" "text-[11px]" "text-status-error" "min-h-[16px]"]
+           :data-text "$slugStatus"}]
       (lesson-form/field "Summary"
                          [:textarea {:name "summary" :data-bind "summary" :rows 3 :required true
                                      :class lesson-form/input-classes}])
