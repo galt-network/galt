@@ -16,22 +16,18 @@
       (is (str/includes? sql "alter table learn_modules add column slug text"))
       (is (str/includes? sql "alter table learn_curricula add column slug text")))
     (testing "existing rows get lowercase hyphenated slugs from titles with a fallback and suffix"
-      (is (str/includes? sql "update learn_modules set slug = candidate"))
-      (is (str/includes? sql "update learn_curricula set slug = candidate"))
-      (is (str/includes? sql "regexp_replace(lower("))
-      (is (str/includes? sql "base_slug := 'module'"))
-      (is (str/includes? sql "base_slug := 'curriculum'"))
-      (is (str/includes? sql "candidate = 'admin'"))
-      (is (str/includes? sql "|| '-' || suffix")))
-    (testing "not null and per-kind uniqueness come after the backfill"
-      (is (< (str/index-of sql "update learn_modules set slug = candidate")
-             (str/index-of sql "alter table learn_modules alter column slug set not null")))
-      (is (< (str/index-of sql "update learn_curricula set slug = candidate")
-             (str/index-of sql "alter table learn_curricula alter column slug set not null")))
-      (is (str/includes? sql "alter table learn_modules alter column slug set not null"))
-      (is (str/includes? sql "alter table learn_curricula alter column slug set not null"))
-      (is (str/includes? sql "add constraint learn_modules_slug_key unique (slug)"))
-      (is (str/includes? sql "add constraint learn_curricula_slug_key unique (slug)")))))
+      (is (str/includes? sql "array['learn_modules', 'learn_curricula']"))
+      (is (= 1 (count (re-seq #"regexp_replace\(" sql))))
+      (is (str/includes? sql "when 'learn_modules' then 'module'"))
+      (is (str/includes? sql "else 'curriculum'"))
+      (is (str/includes? sql "candidate <> 'admin'"))
+      (is (str/includes? sql "|| '-' || suffix"))
+      (is (str/includes? sql "execute format('update %i set slug = $1 where id = $2', target_table)")))
+    (testing "not null and per-kind uniqueness come after the backfill for both tables"
+      (is (< (str/index-of sql "execute format('update %i set slug = $1 where id = $2', target_table)")
+             (str/index-of sql "execute format('alter table %i alter column slug set not null', target_table)")))
+      (is (str/includes? sql "execute format('alter table %i alter column slug set not null', target_table)"))
+      (is (str/includes? sql "execute format('alter table %i add constraint %i unique (slug)', target_table, target_table || '_slug_key')")))))
 
 (deftest the-down-migration-drops-slug-constraints-and-columns
   (let [sql (migration "down")]

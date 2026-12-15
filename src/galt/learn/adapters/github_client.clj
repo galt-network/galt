@@ -57,8 +57,8 @@
     (loop [total 0]
       (let [n (.read stream buf)]
         (cond
-          (neg? n) {:ok? true :bytes (.toByteArray out)}
-          (> (+ total n) max-bytes) {:ok? false}
+          (neg? n) (.toByteArray out)
+          (> (+ total n) max-bytes) nil
           :else
           (do (.write out buf 0 n)
               (recur (+ total n))))))))
@@ -71,9 +71,8 @@
                   (bytes? body) body
                   (string? body) (.getBytes ^String body "UTF-8")
                   :else (byte-array 0))]
-      (if (> (alength ^bytes bytes) max-bytes)
-        {:ok? false}
-        {:ok? true :bytes bytes}))
+      (when (<= (alength ^bytes bytes) max-bytes)
+        bytes))
 
     :else
     (read-limited (or body (ByteArrayInputStream. (byte-array 0))) max-bytes)))
@@ -117,9 +116,9 @@
           (do (close-body! body) {:error :too-large})
           (let [read (read-body body max-bytes)]
             (close-body! body)
-            (if (:ok? read)
-              {:bytes (:bytes read)
-               :size (alength ^bytes (:bytes read))
+            (if read
+              {:bytes read
+               :size (alength ^bytes read)
                :content-type (header-value (:headers res) "content-type")}
               {:error :too-large}))))
 

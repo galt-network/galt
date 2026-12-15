@@ -64,6 +64,14 @@ _Avoid_: Live, available, released
 
 ### Authoring
 
+**Learn package**:
+The folder-shaped input for importing **Learn content**: `README.md` at the root plus the files it references. A folder upload, a ZIP archive and a public GitHub folder URL all normalize to a Learn package before validation.
+_Avoid_: Import bundle, content archive
+
+**Staged import**:
+A checked **Learn package**, its prefilled values and its temporary files held server-side between validation and saving under a single-use token tied to the **Admin**'s session. Nothing in a Staged import is public **Learn content** or a public asset until the prefilled form is saved.
+_Avoid_: Pending upload, draft import
+
 **Learn Studio**:
 The admin-only authoring area for **Lessons**, **Modules** and **Curricula**.
 _Avoid_: Learn Admin, admin panel, CMS

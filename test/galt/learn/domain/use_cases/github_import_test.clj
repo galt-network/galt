@@ -8,9 +8,19 @@
   {:image-max-bytes (* 25 1024 1024)
    :video-max-bytes (* 100 1024 1024)})
 
+(defn- errors-of
+  [result]
+  (if (= :error (first result))
+    (nth result 2)
+    []))
+
 (defn- error-text
   [result]
-  (str/join "\n" (:errors result)))
+  (str/join "\n" (errors-of result)))
+
+(defn- package-of
+  [result]
+  (second result))
 
 (deftest parses-supported-github-folder-urls
   (doseq [[url expected]
@@ -23,8 +33,8 @@
            ["  https://github.com/acme/learn/tree/0123456789abcdef/packages/sound-money/  "
             {:owner "acme" :repo "learn" :remainder "0123456789abcdef/packages/sound-money"}]]]
     (testing url
-      (let [parsed (github-import/parse-url url)]
-        (is (:ok? parsed))
+      (let [[status parsed _] (github-import/parse-url url)]
+        (is (= :ok status))
         (is (= expected (select-keys parsed [:owner :repo :remainder])))))))
 
 (deftest rejects-unsupported-github-url-shapes
@@ -43,7 +53,7 @@
     (testing label
       (let [result (github-import/parse-url url)
             errors (error-text result)]
-        (is (false? (:ok? result)))
+        (is (= :error (first result)))
         (is (str/includes? (str/lower-case errors) (str/lower-case expected)) errors)
         (is (str/includes? errors github-import/accepted-form) errors)))))
 
@@ -101,16 +111,16 @@
                 client
                 "https://github.com/acme/learn/tree/feature/import/packages/sound-money/"
                 upload-config)]
-    (is (empty? (:errors result)))
-    (is (= "sound-money" (get-in result [:package :name])))
-    (is (= #{"README.md" "assets/thumb.png"} (set (keys (get-in result [:package :files])))))
+    (is (empty? (errors-of result)))
+    (is (= "sound-money" (get-in (package-of result) [:name])))
+    (is (= #{"README.md" "assets/thumb.png"} (set (keys (get-in (package-of result) [:files])))))
     (is (= ["packages/sound-money/README.md"
             "packages/sound-money/assets/thumb.png"]
            @fetched))
     (is (= [["acme" "learn" "feature/import/packages"]
             ["acme" "learn" "feature/import"]]
            @resolved))
-    (is (= "png-bytes" (String. ^bytes (get-in result [:package :files "assets/thumb.png" :bytes]) "UTF-8")))))
+    (is (= "png-bytes" (String. ^bytes (get-in (package-of result) [:files "assets/thumb.png" :bytes]) "UTF-8")))))
 
 (deftest resolves-branch-tag-slash-tag-and-commit-refs
   (doseq [[ref url] [["main" "https://github.com/acme/learn/tree/main/sound-money"]
@@ -122,14 +132,14 @@
                                                   :files {"sha-ok" {"sound-money/README.md" (readme "assets/thumb.png")
                                                                     "sound-money/assets/thumb.png" "png"}}})
             result (github-import/fetch-package client url upload-config)]
-        (is (empty? (:errors result)))
-        (is (= "sound-money" (get-in result [:package :name])))
+        (is (empty? (errors-of result)))
+        (is (= "sound-money" (get-in (package-of result) [:name])))
         (is (= ["sound-money/README.md" "sound-money/assets/thumb.png"] @fetched))))))
 
 (deftest invalid-url-never-calls-github
   (let [{:keys [client resolved fetched]} (fake-client {})
         result (github-import/fetch-package client "https://gitlab.com/a/b/tree/main/c" upload-config)]
-    (is (nil? (:package result)))
+    (is (= :error (first result)))
     (is (str/includes? (error-text result) github-import/accepted-form))
     (is (empty? @resolved))
     (is (empty? @fetched))))
@@ -148,7 +158,7 @@
     (testing label
       (let [{:keys [client]} (fake-client opts)
             result (github-import/fetch-package client "https://github.com/acme/learn/tree/main/sound-money" upload-config)]
-        (is (nil? (:package result)))
+        (is (= :error (first result)))
         (is (str/includes? (str/lower-case (error-text result)) (str/lower-case expected))
             (error-text result))))))
 
@@ -158,7 +168,7 @@
                                           "sound-money/assets/thumb.png" {:bytes (.getBytes "x" "UTF-8")
                                                                           :size (inc (* 25 1024 1024))}}}})
         result (github-import/fetch-package client "https://github.com/acme/learn/tree/main/sound-money" upload-config)]
-    (is (nil? (:package result)))
+    (is (= :error (first result)))
     (is (str/includes? (error-text result) "25 MB"))
     (is (str/includes? (error-text result) "assets/thumb.png"))
     (is (= ["sound-money/README.md" "sound-money/assets/thumb.png"] @fetched)))
@@ -166,7 +176,7 @@
         (fake-client {:files {"sha-main" {"sound-money/README.md" {:bytes (.getBytes "x" "UTF-8")
                                                                   :size (inc (* 150 1024 1024))}}}})
         result (github-import/fetch-package client "https://github.com/acme/learn/tree/main/sound-money" upload-config)]
-    (is (nil? (:package result)))
+    (is (= :error (first result)))
     (is (str/includes? (error-text result) "150 MB"))
     (is (= ["sound-money/README.md"] @fetched))))
 
@@ -174,9 +184,36 @@
   (let [{:keys [client fetched]}
         (fake-client {:files {"sha-main" {"sound-money/README.md" (readme "../outside.png")}}})
         result (github-import/fetch-package client "https://github.com/acme/learn/tree/main/sound-money" upload-config)]
-    (is (empty? (:errors result)))
-    (is (= #{"README.md"} (set (keys (get-in result [:package :files])))))
+    (is (empty? (errors-of result)))
+    (is (= #{"README.md"} (set (keys (get-in (package-of result) [:files])))))
     (is (= ["sound-money/README.md"] @fetched))))
+
+(deftest unsupported-video-extension-is-not-given-the-video-cap
+  (let [readme-content
+        (str "---\n"
+             "title: Sound Money\n"
+             "summary: Why scarcity matters.\n"
+             "topics: [bitcoin]\n"
+             "thumbnail: assets/thumb.png\n"
+             "video: assets/clip.mov\n"
+             "---\n")
+        {:keys [client fetched]}
+        (fake-client
+         {:files {"sha-main" {"sound-money/README.md" readme-content
+                              "sound-money/assets/thumb.png" "png"
+                              "sound-money/assets/clip.mov"
+                              {:bytes (.getBytes "x" "UTF-8")
+                               :size (inc (* 100 1024 1024))}}}})
+        result (github-import/fetch-package
+                client "https://github.com/acme/learn/tree/main/sound-money"
+                upload-config)]
+    (is (= :ok (first result)) (error-text result))
+    (is (= #{"README.md" "assets/thumb.png" "assets/clip.mov"}
+           (set (keys (get-in (package-of result) [:files])))))
+    (is (= ["sound-money/README.md"
+            "sound-money/assets/thumb.png"
+            "sound-money/assets/clip.mov"]
+           @fetched))))
 
 (deftest fetches-video-quiz-and-markdown-image-references
   (let [readme-content
@@ -201,9 +238,9 @@
         result (github-import/fetch-package
                 client "https://github.com/acme/learn/tree/main/sound-money"
                 upload-config)]
-    (is (empty? (:errors result)))
+    (is (empty? (errors-of result)))
     (is (= #{"README.md" "assets/thumb.png" "assets/clip.mp4" "quiz.yaml" "assets/pic.png"}
-           (set (keys (get-in result [:package :files])))))
+           (set (keys (get-in (package-of result) [:files])))))
     (is (= ["sound-money/README.md"
             "sound-money/assets/thumb.png"
             "sound-money/assets/clip.mp4"

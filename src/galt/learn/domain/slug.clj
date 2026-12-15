@@ -19,3 +19,8 @@
        (<= 1 (count slug) max-length)
        (re-matches #"[a-z0-9]+(-[a-z0-9]+)*" slug)
        (not (reserved-slugs slug))))
+
+(defn conflict
+  [other id]
+  (when (and other (not= (:id other) id))
+    other))

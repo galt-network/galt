@@ -50,8 +50,18 @@
    (import-package/validate-package
     package kind
     (merge {:upload-config upload-config
-            :existing-topics #{"bitcoin"}}
+            :find-existing-topics (fn [_] #{"bitcoin"})}
            lookups))))
+
+(defn- ok-data
+  [result]
+  (second result))
+
+(defn- errors-of
+  [result]
+  (if (= :error (first result))
+    (nth result 2)
+    []))
 
 (defn- frontmatter-with
   [extra]
@@ -72,11 +82,11 @@
 
 (defn- error-text
   [result]
-  (str/join "\n" (:errors result)))
+  (str/join "\n" (errors-of result)))
 
 (defn- warning-text
   [result]
-  (str/join "\n" (:warnings result)))
+  (str/join "\n" (:warnings (ok-data result))))
 
 (defn- file-package
   [root]
@@ -95,37 +105,39 @@
 (deftest bundled-lesson-example-validates
   (let [result (validate (file-package "resources/learn-examples/lessons/non-aggression-principle")
                          :lesson
-                         {:existing-topics #{"bitcoin" "libertarianism"}})]
-    (is (empty? (:errors result)))
-    (is (= "Non-Aggression Principle" (get-in result [:values :title])))
-    (is (= "non-aggression-principle" (get-in result [:values :slug])))
-    (is (= ["bitcoin" "libertarianism"] (get-in result [:values :topics])))
-    (is (= "assets/thumbnail.jpg" (get-in result [:assets :thumbnail :path])))
-    (is (str/starts-with? (get-in result [:values :content]) "## Introduction"))
-    (is (str/includes? (get-in result [:values :content])
+                         {:find-existing-topics (fn [_] #{"bitcoin" "libertarianism"})})]
+    (is (empty? (errors-of result)))
+    (is (= "Non-Aggression Principle" (get-in (ok-data result) [:values :title])))
+    (is (= "non-aggression-principle" (get-in (ok-data result) [:values :slug])))
+    (is (= ["bitcoin" "libertarianism"] (get-in (ok-data result) [:values :topics])))
+    (is (= "assets/thumbnail.jpg" (get-in (ok-data result) [:assets :thumbnail :path])))
+    (is (str/starts-with? (get-in (ok-data result) [:values :content]) "## Introduction"))
+    (is (str/includes? (get-in (ok-data result) [:values :content])
                        "![Logical derivation of the Non-Aggression Principle from self-ownership and property rights](assets/logical-foundations.jpg)"))
-    (is (= "assets/video.mp4" (get-in result [:assets :video :path])))
-    (is (= "video/mp4" (get-in result [:assets :video :content-type])))
+    (is (= "assets/video.mp4" (get-in (ok-data result) [:assets :video :path])))
+    (is (= "video/mp4" (get-in (ok-data result) [:assets :video :content-type])))
     (is (= #{"assets/logical-foundations.jpg" "assets/nap-peaceful-handshake.jpg"}
-           (set (keys (get-in result [:assets :markdown-images])))))
-    (is (false? (get-in result [:values :quiz :disabled])))
-    (is (= 3 (count (get-in result [:values :quiz :questions]))))
-    (is (empty? (:warnings result)))))
+           (set (keys (get-in (ok-data result) [:assets :markdown-images])))))
+    (is (false? (get-in (ok-data result) [:values :quiz :disabled])))
+    (is (= 3 (count (get-in (ok-data result) [:values :quiz :questions]))))
+    (is (empty? (:warnings (ok-data result))))))
 
 (deftest valid-package-returns-values-and-asset
   (let [result (validate (package "sound-money" (valid-files)))]
-    (is (empty? (:errors result)))
-    (is (empty? (:warnings result)))
+    (is (= :ok (first result)))
+    (is (nil? (nth result 2)))
+    (is (empty? (errors-of result)))
+    (is (empty? (:warnings (ok-data result))))
     (is (= {:title "Sound Money"
             :slug "sound-money"
             :summary "Why scarcity matters."
             :topics ["bitcoin"]
             :content "## Body\n\nHello."}
-           (:values result)))
+           (:values (ok-data result))))
     (is (= {:thumbnail {:path "assets/thumb.png"
                         :content-type "image/png"
                         :size 9}}
-           (:assets result)))))
+           (:assets (ok-data result))))))
 
 (deftest video-and-markdown-images-are-validated-and-resolved
   (let [body (str "![Local](assets/photo.png)\n\n"
@@ -141,18 +153,18 @@
                                  "assets/intro.mp4" (file "video-bytes" {:content-type "video/mp4"})
                                  "assets/photo.png" (file "png-bytes" {:content-type "image/png"})
                                  "assets/deep/ref image.png" (file "ref-png" {:content-type "image/png"})})))]
-    (is (empty? (:errors result)) (error-text result))
-    (is (empty? (:warnings result)) (warning-text result))
-    (is (= body (get-in result [:values :content])))
+    (is (empty? (errors-of result)) (error-text result))
+    (is (empty? (:warnings (ok-data result))) (warning-text result))
+    (is (= body (get-in (ok-data result) [:values :content])))
     (is (= {:path "assets/intro.mp4" :content-type "video/mp4" :size 11}
-           (get-in result [:assets :video])))
+           (get-in (ok-data result) [:assets :video])))
     (is (= {"assets/photo.png" {:path "assets/photo.png"
                                :content-type "image/png"
                                :size 9}
             "assets/deep/ref%20image.png" {:path "assets/deep/ref image.png"
                                           :content-type "image/png"
                                           :size 7}}
-           (get-in result [:assets :markdown-images])))))
+           (get-in (ok-data result) [:assets :markdown-images])))))
 
 (deftest invalid-video-is-blocking
   (doseq [[label extra-files expected]
@@ -171,6 +183,9 @@
            ["unsupported type"
             {"assets/intro.avi" (file "avi")}
             "supported video"]
+           ["unsupported mov extension"
+            {"assets/intro.mov" (file "mov")}
+            "supported video"]
            ["oversized video"
             {"assets/intro.mp4" (file "x" {:size (inc (* 100 1024 1024))})}
             "too large"]]]
@@ -181,6 +196,7 @@
                     "leading slash" "/assets/intro.mp4"
                     "url" "https://example.com/intro.mp4"
                     "unsupported type" "assets/intro.avi"
+                    "unsupported mov extension" "assets/intro.mov"
                     "oversized video" "assets/intro.mp4")
             result (validate
                     (package "sound-money"
@@ -236,13 +252,13 @@
                           {"README.md" (file (readme
                                               "title: T\nsummary: S\ntopics: [bitcoin]\nthumbnail: assets/thumb.png"
                                               "![Remote](http://example.com/a.png)\n\n[Guide](docs/guide.pdf)"))})))]
-    (is (empty? (:errors result)) (error-text result))
-    (is (empty? (get-in result [:assets :markdown-images])))))
+    (is (empty? (errors-of result)) (error-text result))
+    (is (empty? (get-in (ok-data result) [:assets :markdown-images])))))
 
 (deftest missing-readme-is-blocking
   (let [result (validate (package "sound-money" {"notes.txt" (file "hello")}))]
-    (is (some #(str/includes? % "README.md is missing") (:errors result)))
-    (is (some #(str/includes? % "Add README.md") (:errors result)))))
+    (is (some #(str/includes? % "README.md is missing") (errors-of result)))
+    (is (some #(str/includes? % "Add README.md") (errors-of result)))))
 
 (deftest broken-frontmatter-is-blocking
   (doseq [[label readme-content]
@@ -252,7 +268,7 @@
            ["not a map" (readme "- just\n- a list")]]]
     (testing label
       (let [result (validate (package "sound-money" {"README.md" (file readme-content)}))]
-        (is (some #(str/includes? % "frontmatter") (:errors result)) label)))))
+        (is (some #(str/includes? % "frontmatter") (errors-of result)) label)))))
 
 (deftest required-fields-are-checked-together
   (let [result (validate (package "Bad Name" {"README.md" (file (readme "thumbnail: nope.txt"))}))
@@ -288,8 +304,8 @@
   (let [result (validate (package "sound-money"
                                   (valid-files
                                    {"README.md" (file (readme "title: T\nsummary: S\ntopics: [Sound Money,  PRAXEOLOGY, sound money]\nthumbnail: assets/thumb.png"))})))]
-    (is (empty? (:errors result)))
-    (is (= ["sound money" "praxeology"] (get-in result [:values :topics])))))
+    (is (empty? (errors-of result)))
+    (is (= ["sound money" "praxeology"] (get-in (ok-data result) [:values :topics])))))
 
 (deftest thumbnail-path-and-file-checks
   (doseq [[label files expected]
@@ -324,7 +340,7 @@
 (deftest package-file-paths-cannot-escape
   (let [result (validate (package "sound-money"
                                   (valid-files {"../secret.txt" (file "secret")})))]
-    (is (some #(str/includes? % "escapes the package") (:errors result)))))
+    (is (some #(str/includes? % "escapes the package") (errors-of result)))))
 
 (deftest package-limits-are-blocking
   (let [too-many (into (valid-files)
@@ -340,7 +356,7 @@
                                    {"README.md" (file (readme "title: T\nsummary: S\ntopics: [bitcoin]\nthumbnail: assets/thumb.png\nreward: 50\nfree: true"))
                                     "notes/source.txt" (file "note")})))
         warnings (warning-text result)]
-    (is (empty? (:errors result)))
+    (is (empty? (errors-of result)))
     (is (str/includes? warnings "reward"))
     (is (str/includes? warnings "free"))
     (is (str/includes? warnings "notes/source.txt"))))
@@ -367,7 +383,7 @@
                        "    answers: [Limited supply, Unlimited supply]\n"
                        "    correct: 0\n")
         result (validate-files {"README.md" (file (quiz-readme quiz-yaml))})]
-    (is (empty? (:errors result)) (error-text result))
+    (is (empty? (errors-of result)) (error-text result))
     (is (= {:disabled false
             :questions [{:id nil
                          :prompt "What is sound money?"
@@ -378,8 +394,8 @@
                          :prompt "Why does scarcity matter?"
                          :answers [{:id nil :body "Limited supply" :correct? true}
                                    {:id nil :body "Unlimited supply" :correct? false}]}]}
-           (get-in result [:values :quiz])))
-    (is (not-any? #(str/includes? % "quiz") (:warnings result)))))
+           (get-in (ok-data result) [:values :quiz])))
+    (is (not-any? #(str/includes? % "quiz") (:warnings (ok-data result))))))
 
 (deftest quiz-file-prefills-quiz-and-is-not-an-asset-or-extra-file
   (doseq [[filename content]
@@ -389,15 +405,15 @@
     (testing filename
       (let [result (validate-files {"README.md" (file (quiz-readme (str "quiz: " filename)))
                                     filename (file content)})]
-        (is (empty? (:errors result)) (error-text result))
+        (is (empty? (errors-of result)) (error-text result))
         (is (= {:disabled false
                 :questions [{:id nil
                              :prompt "Q1?"
                              :answers [{:id nil :body "A" :correct? false}
                                        {:id nil :body "B" :correct? true}]}]}
-               (get-in result [:values :quiz])))
-        (is (= #{:thumbnail} (set (keys (:assets result)))))
-        (is (not-any? #(str/includes? % filename) (:warnings result)))))))
+               (get-in (ok-data result) [:values :quiz])))
+        (is (= #{:thumbnail} (set (keys (:assets (ok-data result))))))
+        (is (not-any? #(str/includes? % filename) (:warnings (ok-data result))))))))
 
 (deftest quiz-validation-enforces-limits-and-shape
   (doseq [[label quiz-yaml expected]
@@ -500,19 +516,19 @@
 (deftest slug-and-topic-warnings-never-block
   (let [result (validate (package "sound-money" (valid-files))
                          :lesson
-                         {:existing-topics #{"bitcoin" "libertarianism"}
+                         {:find-existing-topics (fn [_] #{"bitcoin" "libertarianism"})
                           :slug-taken-by {:title "Other Lesson"}})
         result2 (validate (package "sound-money" (valid-files))
                           :lesson
-                          {:existing-topics #{"bitcoin"}
-                           :find-existing-topics (fn [_] #{"bitcoin"})})]
-    (is (empty? (:errors result)))
+                          {:find-existing-topics (fn [_] #{"bitcoin"})})]
+    (is (= :ok (first result)))
+    (is (empty? (errors-of result)))
     (is (str/includes? (warning-text result) "Other Lesson"))
-    (is (empty? (:warnings result2))))
+    (is (empty? (:warnings (ok-data result2)))))
   (let [result (validate (package "sound-money" (valid-files))
                          :lesson
-                         {:existing-topics #{} })]
-    (is (empty? (:errors result)))
+                         {:find-existing-topics (fn [_] #{})})]
+    (is (empty? (errors-of result)))
     (is (str/includes? (warning-text result) "bitcoin"))
     (is (str/includes? (warning-text result) "catalogue"))))
 
@@ -544,8 +560,8 @@
 (defn- validate-module
   ([package] (validate-module package lessons-by-slug))
   ([package lessons]
-   (validate package :module {:existing-topics #{"libertarianism"}
-                              :lessons-by-slug lessons})))
+   (validate package :module {:find-existing-topics (fn [_] #{"libertarianism"})
+                              :find-lesson-by-slug (partial get lessons)})))
 
 (deftest bundled-module-example-validates
   (let [result (validate-module
@@ -555,32 +571,32 @@
                    :slug "non-aggression-principle"
                    :title "Non-Aggression Principle"
                    :publish-at nil}})]
-    (is (empty? (:errors result)))
-    (is (= "Liberalism 101" (get-in result [:values :title])))
-    (is (= "liberalism-101" (get-in result [:values :slug])))
-    (is (= ["non-aggression-principle"] (get-in result [:values :lessons])))
+    (is (empty? (errors-of result)))
+    (is (= "Liberalism 101" (get-in (ok-data result) [:values :title])))
+    (is (= "liberalism-101" (get-in (ok-data result) [:values :slug])))
+    (is (= ["non-aggression-principle"] (get-in (ok-data result) [:values :lessons])))
     (is (= [#uuid "00000000-0000-0000-0000-000000000001"]
-           (get-in result [:references :lesson-ids])))
-    (is (= "thumbnail.jpg" (get-in result [:assets :thumbnail :path])))))
+           (get-in (ok-data result) [:references :lesson-ids])))
+    (is (= "thumbnail.jpg" (get-in (ok-data result) [:assets :thumbnail :path])))))
 
 (deftest valid-module-package-preserves-reference-order
   (let [result (validate-module (package "liberalism-101" (module-files)))]
-    (is (empty? (:errors result)))
-    (is (empty? (:warnings result)))
+    (is (empty? (errors-of result)))
+    (is (empty? (:warnings (ok-data result))))
     (is (= {:title "Liberalism 101"
             :slug "liberalism-101"
             :summary "Core principles of liberalism."
             :topics ["libertarianism"]
             :content "## Body\n\nHello."
             :lessons ["lesson-b" "lesson-a"]}
-           (:values result)))
-    (is (= [lesson-b-id lesson-a-id] (get-in result [:references :lesson-ids])))
+           (:values (ok-data result))))
+    (is (= [lesson-b-id lesson-a-id] (get-in (ok-data result) [:references :lesson-ids])))
     (is (= ["lesson-b" "lesson-a"]
-           (mapv :slug (get-in result [:references :lessons]))))
+           (mapv :slug (get-in (ok-data result) [:references :lessons]))))
     (is (= {:thumbnail {:path "thumb.png"
                         :content-type "image/png"
                         :size 9}}
-           (:assets result)))))
+           (:assets (ok-data result))))))
 
 (deftest module-requires-a-lessons-list
   (let [result (validate-module
@@ -598,12 +614,12 @@
                                                "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: lesson-a"))}))
                  {})]
     (is (str/includes? (error-text result) "must be a list")))
-  (is (empty? (:errors (validate-module
-                        (package "liberalism-101"
-                                 (module-files
-                                  {"README.md" (file (readme
-                                                      "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: []"))}))
-                        {})))))
+  (is (= :ok (first (validate-module
+                     (package "liberalism-101"
+                              (module-files
+                               {"README.md" (file (readme
+                                                   "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nlessons: []"))}))
+                     {})))))
 
 (deftest module-reference-failures-block-with-fixes
   (let [result (validate-module
@@ -619,7 +635,7 @@
                                                     "  - ''")))}))
                  lessons-by-slug)
         errors (error-text result)]
-    (is (false? (:ok? result)))
+    (is (= :error (first result)))
     (is (str/includes? errors "missing-lesson"))
     (is (str/includes? errors "Import the Lesson first"))
     (is (str/includes? errors "duplicate"))
@@ -635,10 +651,10 @@
                                                (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
                                                     "lessons:\n  - draft-lesson")))})))
         draft (get lessons-by-slug "draft-lesson")]
-    (is (empty? (:errors result)))
-    (is (= ["draft-lesson"] (get-in result [:values :lessons])))
-    (is (= [(:id draft)] (get-in result [:references :lesson-ids])))
-    (is (nil? (get-in result [:references :lessons 0 :publish-at])))))
+    (is (empty? (errors-of result)))
+    (is (= ["draft-lesson"] (get-in (ok-data result) [:values :lessons])))
+    (is (= [(:id draft)] (get-in (ok-data result) [:references :lesson-ids])))
+    (is (nil? (get-in (ok-data result) [:references :lessons 0 :publish-at])))))
 
 (deftest module-type-mismatch-names-the-likely-kind
   (let [lesson-like (validate-module
@@ -670,11 +686,11 @@
                                                     "thumbnail: thumb.png\nlessons: [lesson-a]\nreward: 50\n")))
                             "notes/source.txt" (file "note")}))
                  :module
-                 {:existing-topics #{"libertarianism"}
-                  :lessons-by-slug {"lesson-a" (get lessons-by-slug "lesson-a")}
+                 {:find-existing-topics (fn [_] #{"libertarianism"})
+                  :find-lesson-by-slug (partial get {"lesson-a" (get lessons-by-slug "lesson-a")})
                   :slug-taken-by {:title "Existing Module"}})
         warnings (warning-text result)]
-    (is (empty? (:errors result)))
+    (is (empty? (errors-of result)))
     (is (str/includes? warnings "reward"))
     (is (str/includes? warnings "notes/source.txt"))
     (is (str/includes? warnings "Existing Module"))))
@@ -707,8 +723,8 @@
 (defn- validate-curriculum
   ([package] (validate-curriculum package modules-by-slug))
   ([package modules]
-   (validate package :curriculum {:existing-topics #{"libertarianism"}
-                                  :modules-by-slug modules})))
+   (validate package :curriculum {:find-existing-topics (fn [_] #{"libertarianism"})
+                                  :find-module-by-slug (partial get modules)})))
 
 (deftest bundled-curriculum-example-validates
   (let [result (validate-curriculum
@@ -718,32 +734,32 @@
                    :slug "liberalism-101"
                    :title "Liberalism 101"
                    :publish-at nil}})]
-    (is (empty? (:errors result)) (error-text result))
-    (is (= "Liberty Protocol: Classical Liberalism & Bitcoin" (get-in result [:values :title])))
-    (is (= "liberty-protocol" (get-in result [:values :slug])))
-    (is (= ["liberalism-101"] (get-in result [:values :modules])))
+    (is (empty? (errors-of result)) (error-text result))
+    (is (= "Liberty Protocol: Classical Liberalism & Bitcoin" (get-in (ok-data result) [:values :title])))
+    (is (= "liberty-protocol" (get-in (ok-data result) [:values :slug])))
+    (is (= ["liberalism-101"] (get-in (ok-data result) [:values :modules])))
     (is (= [#uuid "00000000-0000-0000-0000-000000000002"]
-           (get-in result [:references :module-ids])))
-    (is (= "thumbnail.jpg" (get-in result [:assets :thumbnail :path])))))
+           (get-in (ok-data result) [:references :module-ids])))
+    (is (= "thumbnail.jpg" (get-in (ok-data result) [:assets :thumbnail :path])))))
 
 (deftest valid-curriculum-package-preserves-reference-order
   (let [result (validate-curriculum (package "liberty-protocol" (curriculum-files)))]
-    (is (empty? (:errors result)) (error-text result))
-    (is (empty? (:warnings result)))
+    (is (empty? (errors-of result)) (error-text result))
+    (is (empty? (:warnings (ok-data result))))
     (is (= {:title "Liberty Protocol"
             :slug "liberty-protocol"
             :summary "Classical liberalism and Bitcoin."
             :topics ["libertarianism"]
             :content "## Body\n\nHello."
             :modules ["module-b" "module-a"]}
-           (:values result)))
-    (is (= [module-b-id module-a-id] (get-in result [:references :module-ids])))
+           (:values (ok-data result))))
+    (is (= [module-b-id module-a-id] (get-in (ok-data result) [:references :module-ids])))
     (is (= ["module-b" "module-a"]
-           (mapv :slug (get-in result [:references :modules]))))
+           (mapv :slug (get-in (ok-data result) [:references :modules]))))
     (is (= {:thumbnail {:path "thumb.png"
                         :content-type "image/png"
                         :size 9}}
-           (:assets result)))))
+           (:assets (ok-data result))))))
 
 (deftest curriculum-requires-a-modules-list
   (let [result (validate-curriculum
@@ -761,12 +777,12 @@
                                                "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nmodules: module-a"))}))
                  {})]
     (is (str/includes? (error-text result) "must be a list")))
-  (is (empty? (:errors (validate-curriculum
-                        (package "liberty-protocol"
-                                 (curriculum-files
-                                  {"README.md" (file (readme
-                                                      "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nmodules: []"))}))
-                        {})))))
+  (is (= :ok (first (validate-curriculum
+                     (package "liberty-protocol"
+                              (curriculum-files
+                               {"README.md" (file (readme
+                                                   "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\nmodules: []"))}))
+                     {})))))
 
 (deftest curriculum-reference-failures-block-with-fixes
   (let [result (validate-curriculum
@@ -782,7 +798,7 @@
                                                     "  - ''")))}))
                  modules-by-slug)
         errors (error-text result)]
-    (is (false? (:ok? result)))
+    (is (= :error (first result)))
     (is (str/includes? errors "missing-module"))
     (is (str/includes? errors "Import the Module first"))
     (is (str/includes? errors "duplicate"))
@@ -798,10 +814,10 @@
                                                (str "title: T\nsummary: S\ntopics: []\nthumbnail: thumb.png\n"
                                                     "modules:\n  - draft-module")))})))
         draft (get modules-by-slug "draft-module")]
-    (is (empty? (:errors result)) (error-text result))
-    (is (= ["draft-module"] (get-in result [:values :modules])))
-    (is (= [(:id draft)] (get-in result [:references :module-ids])))
-    (is (nil? (get-in result [:references :modules 0 :publish-at])))))
+    (is (empty? (errors-of result)) (error-text result))
+    (is (= ["draft-module"] (get-in (ok-data result) [:values :modules])))
+    (is (= [(:id draft)] (get-in (ok-data result) [:references :module-ids])))
+    (is (nil? (get-in (ok-data result) [:references :modules 0 :publish-at])))))
 
 (deftest curriculum-type-mismatch-names-the-likely-kind
   (let [lesson-like (validate-curriculum
@@ -833,11 +849,11 @@
                                                     "thumbnail: thumb.png\nmodules: [module-a]\nreward: 50\n")))
                             "notes/source.txt" (file "note")}))
                  :curriculum
-                 {:existing-topics #{"libertarianism"}
-                  :modules-by-slug {"module-a" (get modules-by-slug "module-a")}
+                 {:find-existing-topics (fn [_] #{"libertarianism"})
+                  :find-module-by-slug (partial get {"module-a" (get modules-by-slug "module-a")})
                   :slug-taken-by {:title "Existing Curriculum"}})
         warnings (warning-text result)]
-    (is (empty? (:errors result)) (error-text result))
+    (is (empty? (errors-of result)) (error-text result))
     (is (str/includes? warnings "reward"))
     (is (str/includes? warnings "notes/source.txt"))
     (is (str/includes? warnings "Existing Curriculum"))))

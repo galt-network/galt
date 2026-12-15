@@ -1,5 +1,6 @@
 (ns galt.learn.adapters.package-source
   (:require [clojure.string :as str]
+            [galt.learn.domain.package-path :as package-path]
             [galt.learn.domain.use-cases.import-package :as import-package])
   (:import (java.io ByteArrayInputStream ByteArrayOutputStream File FileInputStream IOException
                     RandomAccessFile)
@@ -19,14 +20,9 @@
 
 (defn- clean-path
   [path]
-  (let [path (str/replace path "\\" "/")]
-    (if (or (str/blank? path)
-            (str/starts-with? path "/")
-            (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:" path))
-      path
-      (->> (str/split path #"/")
-           (remove #(or (= % "") (= % ".")))
-           (str/join "/")))))
+  (if (package-path/absolute? path)
+    (package-path/as-slash path)
+    (package-path/clean path)))
 
 (defn- common-root
   [paths]
@@ -172,21 +168,19 @@
 
 (defn- normalize-zip-entry
   [raw]
-  (let [path (str/replace (str raw) "\\" "/")]
+  (let [path (package-path/as-slash raw)]
     (cond
-      (or (str/starts-with? path "/")
-          (boolean (re-find #"^[A-Za-z]:" path)))
+      (package-path/absolute? path)
       {:kind :absolute :raw raw}
 
-      (some #(= ".." %) (str/split path #"/"))
+      (package-path/traversal? path)
       {:kind :traversal :raw raw}
 
       :else
-      (let [segments (->> (str/split path #"/")
-                          (remove #(or (= % "") (= % "."))))]
-        (if (empty? segments)
+      (let [cleaned (package-path/clean path)]
+        (if (str/blank? cleaned)
           {:kind :invalid :raw raw}
-          {:path (str/join "/" segments) :raw raw})))))
+          {:path cleaned :raw raw})))))
 
 (defn- entry-path-error
   [{:keys [kind raw]}]

@@ -11,10 +11,6 @@
   [params k]
   (or (get params k) (get params (name k))))
 
-(def slug-from-title slug/slug-from-title)
-
-(def valid-slug? slug/valid-slug?)
-
 (defn- parse-optional-uuid
   [v]
   (when (and (string? v) (not (str/blank? v)))
@@ -67,7 +63,7 @@
         quiz (parse-quiz (fetch params :quiz-json))
         markdown-images (parse-markdown-images params)]
     (cond-> {:title title
-             :slug (if (str/blank? slug) (slug-from-title title) slug)
+             :slug (if (str/blank? slug) (slug/slug-from-title title) slug)
              :summary (str/trim (str (fetch params :summary)))
              :topics (topics/normalize (fetch params :topics))
              :content (str (fetch params :content))
@@ -113,7 +109,7 @@
   (-> (cond-> []
         (not (<= 1 (count title) 120)) (conj "Title must be 1 to 120 characters.")
         (slug/reserved-slugs slug) (conj "Slug is reserved.")
-        (not (or (slug/reserved-slugs slug) (valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
+        (not (or (slug/reserved-slugs slug) (slug/valid-slug? slug))) (conj "Slug must be lowercase words joined by hyphens.")
         (and summary (> (count summary) 320)) (conj "Summary must be at most 320 characters.")
         (or (> (count topics) topics/max-topics)
             (some #(not (<= 1 (count %) topics/max-topic-length)) topics))
@@ -125,15 +121,11 @@
         (some? slug-taken-by) (conj (str "That slug is already used by " (:title slug-taken-by) ".")))
       (into (validate-quiz quiz))))
 
-(defn- conflict
-  [lesson-repo slug id]
-  (when-let [other (repo/find-lesson-by-slug lesson-repo slug)]
-    (when (not= (:id other) id)
-      other)))
-
 (defn validate-command
   [lesson-repo command]
-  (validate command {:slug-taken-by (conflict lesson-repo (:slug command) (:id command))}))
+  (validate command {:slug-taken-by (slug/conflict
+                                     (repo/find-lesson-by-slug lesson-repo (:slug command))
+                                     (:id command))}))
 
 (defn- finish
   [lesson-repo command publish-at]

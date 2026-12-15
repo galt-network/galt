@@ -59,21 +59,36 @@
                                   (wrap-asset-cache ,,,))}]]
       {:data {:middleware [trace-http/wrap-reitit-route]}})))
 
+(defn- import-upload-request?
+  [{:keys [uri]}]
+  (= "/learn/admin/import" uri))
+
+(defn- wrap-route-multipart-params
+  [handler default-opts import-opts]
+  (let [default-handler (wrap-multipart-params handler default-opts)
+        import-handler (wrap-multipart-params handler import-opts)]
+    (fn [req]
+      ((if (import-upload-request? req) import-handler default-handler) req))))
+
 (defn handler
-  [session-store router {:keys [max-upload-bytes root-url find-user-by-id]}]
-  (-> (rr/ring-handler router (rr/create-default-handler))
-      (middleware/wrap-locale ,,, {:find-user-by-id find-user-by-id})
-      (middleware/wrap-auth ,,, router {:find-user-by-id find-user-by-id})
-      middleware/wrap-with-logger
-      middleware/wrap-method-override
-      wrap-keyword-params
-      wrap-params
-      (wrap-multipart-params (if max-upload-bytes {:max-file-size max-upload-bytes} {}))
-      middleware/wrap-sliding-session-cookie
-      wrap-cookies
-      (wrap-session ,,, {:store session-store
-                         :cookie-attrs (db-session-store/cookie-attrs root-url)})
-      (trace-http/wrap-server-span ,,, {:create-span? true})))
+  [session-store router {:keys [max-upload-bytes max-import-bytes root-url find-user-by-id]}]
+  (let [default-opts (if max-upload-bytes {:max-file-size max-upload-bytes} {})
+        import-opts (if (or max-import-bytes max-upload-bytes)
+                      {:max-file-size (or max-import-bytes max-upload-bytes)}
+                      {})]
+    (-> (rr/ring-handler router (rr/create-default-handler))
+        (middleware/wrap-locale ,,, {:find-user-by-id find-user-by-id})
+        (middleware/wrap-auth ,,, router {:find-user-by-id find-user-by-id})
+        middleware/wrap-with-logger
+        middleware/wrap-method-override
+        wrap-keyword-params
+        wrap-params
+        (wrap-route-multipart-params default-opts import-opts)
+        middleware/wrap-sliding-session-cookie
+        wrap-cookies
+        (wrap-session ,,, {:store session-store
+                           :cookie-attrs (db-session-store/cookie-attrs root-url)})
+        (trace-http/wrap-server-span ,,, {:create-span? true}))))
 
 (defn merge-routers [& routers]
   (reitit.core/router
