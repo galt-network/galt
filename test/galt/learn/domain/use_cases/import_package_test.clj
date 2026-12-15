@@ -53,6 +53,23 @@
             :existing-topics #{"bitcoin"}}
            lookups))))
 
+(defn- frontmatter-with
+  [extra]
+  (str "title: Sound Money\nsummary: Why scarcity matters.\ntopics: [bitcoin]\nthumbnail: assets/thumb.png\n"
+       extra))
+
+(defn- quiz-readme
+  [quiz-yaml]
+  (readme (frontmatter-with quiz-yaml)))
+
+(defn- validate-files
+  [files]
+  (validate (package "sound-money" (valid-files files))))
+
+(defn- single-question
+  [& lines]
+  (str "quiz:\n  - " (str/join "\n    " lines) "\n"))
+
 (defn- error-text
   [result]
   (str/join "\n" (:errors result)))
@@ -91,9 +108,9 @@
     (is (= "video/mp4" (get-in result [:assets :video :content-type])))
     (is (= #{"assets/logical-foundations.jpg" "assets/nap-peaceful-handshake.jpg"}
            (set (keys (get-in result [:assets :markdown-images])))))
-    (is (some #(str/includes? % "quiz") (:warnings result)))
-    (is (not-any? #(str/includes? % "video") (:warnings result)))
-    (is (not-any? #(str/includes? % "logical-foundations") (:warnings result)))))
+    (is (false? (get-in result [:values :quiz :disabled])))
+    (is (= 3 (count (get-in result [:values :quiz :questions]))))
+    (is (empty? (:warnings result)))))
 
 (deftest valid-package-returns-values-and-asset
   (let [result (validate (package "sound-money" (valid-files)))]
@@ -337,6 +354,148 @@
                                               {"README.md" (file (readme "title: T\nsummary: S\ntopics: []\nthumbnail: assets/thumb.png\nmodules: []"))})))]
     (is (str/includes? (error-text module-result) "Module"))
     (is (str/includes? (error-text curriculum-result) "Curriculum"))))
+
+(deftest inline-quiz-prefills-an-enabled-quiz
+  (let [quiz-yaml (str "quiz:\n"
+                       "  - question: What is sound money?\n"
+                       "    answers:\n"
+                       "      - Gold\n"
+                       "      - Silver\n"
+                       "      - Fiat\n"
+                       "    correct: 0\n"
+                       "  - question: Why does scarcity matter?\n"
+                       "    answers: [Limited supply, Unlimited supply]\n"
+                       "    correct: 0\n")
+        result (validate-files {"README.md" (file (quiz-readme quiz-yaml))})]
+    (is (empty? (:errors result)) (error-text result))
+    (is (= {:disabled false
+            :questions [{:id nil
+                         :prompt "What is sound money?"
+                         :answers [{:id nil :body "Gold" :correct? true}
+                                   {:id nil :body "Silver" :correct? false}
+                                   {:id nil :body "Fiat" :correct? false}]}
+                        {:id nil
+                         :prompt "Why does scarcity matter?"
+                         :answers [{:id nil :body "Limited supply" :correct? true}
+                                   {:id nil :body "Unlimited supply" :correct? false}]}]}
+           (get-in result [:values :quiz])))
+    (is (not-any? #(str/includes? % "quiz") (:warnings result)))))
+
+(deftest quiz-file-prefills-quiz-and-is-not-an-asset-or-extra-file
+  (doseq [[filename content]
+          [["quiz.json" "{\"quiz\":[{\"question\":\"Q1?\",\"answers\":[\"A\",\"B\"],\"correct\":1}]}"]
+           ["quiz.yaml" "quiz:\n  - question: Q1?\n    answers:\n      - A\n      - B\n    correct: 1\n"]
+           ["assets/quiz.yml" "quiz:\n  - question: Q1?\n    answers:\n      - A\n      - B\n    correct: 1\n"]]]
+    (testing filename
+      (let [result (validate-files {"README.md" (file (quiz-readme (str "quiz: " filename)))
+                                    filename (file content)})]
+        (is (empty? (:errors result)) (error-text result))
+        (is (= {:disabled false
+                :questions [{:id nil
+                             :prompt "Q1?"
+                             :answers [{:id nil :body "A" :correct? false}
+                                       {:id nil :body "B" :correct? true}]}]}
+               (get-in result [:values :quiz])))
+        (is (= #{:thumbnail} (set (keys (:assets result)))))
+        (is (not-any? #(str/includes? % filename) (:warnings result)))))))
+
+(deftest quiz-validation-enforces-limits-and-shape
+  (doseq [[label quiz-yaml expected]
+          [["no questions" "quiz: []" "1 to 5 questions"]
+           ["too many questions"
+            (str "quiz:\n"
+                 (apply str (for [i (range 6)]
+                              (str "  - question: Q" i "?\n    answers: [A, B]\n    correct: 0\n"))))
+            "1 to 5 questions"]
+           ["question not a map" "quiz:\n  - just text\n" "must be a map"]
+           ["unknown question key"
+            (single-question "question: Q?" "answers: [A, B]" "correct: 0" "hint: x")
+            "unknown field"]
+           ["missing question"
+            (single-question "answers: [A, B]" "correct: 0")
+            "question"]
+           ["blank question"
+            (single-question "question: '  '" "answers: [A, B]" "correct: 0")
+            "blank"]
+           ["numeric question"
+            (single-question "question: 42" "answers: [A, B]" "correct: 0")
+            "text"]
+           ["long question"
+            (single-question (str "question: " (apply str (repeat 501 "q")))
+                             "answers: [A, B]" "correct: 0")
+            "500"]
+           ["missing answers"
+            (single-question "question: Q?" "correct: 0")
+            "answers"]
+           ["answers not a list"
+            (single-question "question: Q?" "answers: A" "correct: 0")
+            "list"]
+           ["too few answers"
+            (single-question "question: Q?" "answers: [A]" "correct: 0")
+            "2 to 5 answers"]
+           ["too many answers"
+            (single-question "question: Q?" "answers: [A, B, C, D, E, F]" "correct: 0")
+            "2 to 5 answers"]
+           ["blank answer"
+            (single-question "question: Q?" "answers: [A, '  ']" "correct: 0")
+            "blank"]
+           ["numeric answer"
+            (single-question "question: Q?" "answers: [A, 42]" "correct: 0")
+            "text"]
+           ["long answer"
+            (single-question "question: Q?" (str "answers: [A, " (apply str (repeat 301 "a")) "]") "correct: 0")
+            "300"]
+           ["missing correct"
+            (single-question "question: Q?" "answers: [A, B]")
+            "correct"]
+           ["string correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: '1'")
+            "index"]
+           ["multiple correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: [0, 1]")
+            "exactly one correct"]
+           ["out of range correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: 2")
+            "out of range"]
+           ["negative correct"
+            (single-question "question: Q?" "answers: [A, B]" "correct: -1")
+            "out of range"]
+           ["wrong quiz type" "quiz:\n  a: b\n" "list of question maps"]]]
+    (testing label
+      (let [result (validate-files {"README.md" (file (quiz-readme quiz-yaml))})
+            errors (error-text result)]
+        (is (seq errors) errors)
+        (is (str/includes? errors expected) (str label ": " errors))))))
+
+(deftest quiz-file-errors-are-blocking
+  (doseq [[label path content expected]
+          [["missing file" "missing.yaml" nil "not found"]
+           ["parent escape" "../quiz.yaml" nil "escapes the package"]
+           ["leading slash" "/quiz.yaml" nil "relative path"]
+           ["absolute url" "https://example.com/quiz.yaml" nil "not a URL"]
+           ["unsupported extension" "quiz.txt" "{\"quiz\":[]}" ".json, .yaml or .yml"]
+           ["malformed json" "quiz.json" "{\"quiz\":[" "not valid JSON"]
+           ["malformed yaml" "quiz.yaml" "quiz: [" "not valid YAML"]
+           ["not a map" "quiz.json" "[]" "map with a top-level"]
+           ["missing quiz key" "quiz.json" "{\"questions\":[]}" "top-level \"quiz\""]
+           ["quiz not a list" "quiz.json" "{\"quiz\":{}}" "list"]]]
+    (testing label
+      (let [files (cond-> {"README.md" (file (quiz-readme (str "quiz: " path)))}
+                    content (assoc path (file content)))
+            result (validate-files files)
+            errors (error-text result)]
+        (is (seq errors) errors)
+        (is (str/includes? errors expected) (str label ": " errors))))))
+
+(deftest quiz-reports-all-question-errors-together
+  (let [result (validate-files
+                {"README.md" (file (quiz-readme
+                                    (str "quiz:\n"
+                                         "  - question: ''\n    answers: [A, B]\n    correct: 5\n"
+                                         "  - question: Q?\n    answers: [A]\n    correct: 0\n")))})
+        errors (error-text result)]
+    (is (str/includes? errors "Quiz question 1"))
+    (is (str/includes? errors "Quiz question 2"))))
 
 (deftest slug-and-topic-warnings-never-block
   (let [result (validate (package "sound-money" (valid-files))

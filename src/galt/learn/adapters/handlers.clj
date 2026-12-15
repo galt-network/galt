@@ -311,7 +311,7 @@
         thumbnail (get-in stage [:files :thumbnail])
         video (get-in stage [:files :video])]
     (cond-> (merge (empty-lesson)
-                   (select-keys values [:title :slug :summary :topics :content])
+                   (select-keys values [:title :slug :summary :topics :content :quiz])
                    {:thumbnail-url (when thumbnail (staged-file-url token :thumbnail))})
       video (assoc :video-url (staged-file-url token :video)
                    :video-key true))))
