@@ -85,7 +85,7 @@
      [:p {:class ["font-label" "text-label-sm" "text-text-muted"]}
       (str (read-minutes (:content lesson)) " min read")]]
     (media-block lesson)
-    [:div {:class ["lesson-article"]}
+    [:div {:class ["lesson-article" "prose" "prose-lg"]}
      (render-markdown (str (:content lesson)))]
     (when-let [q (quiz/enabled-quiz lesson)]
       (quiz/preview-card q))]})

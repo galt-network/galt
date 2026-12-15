@@ -116,11 +116,13 @@
 (defn present
   [{:keys [title slug signed-in? quiz-state site-wide-pct reading-done?] :as lesson}]
   (let [enabled (quiz/enabled-quiz lesson)
-        wrapper-attrs (if signed-in?
-                        {:data-signals (charred/write-json-str {:readingDone (boolean reading-done?)})
-                         :data-on-interval__duration.15s
-                         (str "!$readingDone && document.visibilityState === 'visible' && @post('/learn/" slug "/progress/heartbeat')")}
-                        {})]
+        wrapper-classes ["flex" "flex-col" "gap-8" "w-full" "max-w-3xl" "mx-auto" "py-10"]
+        datastar-setup (str "!$readingDone && document.visibilityState === 'visible' && @post('/learn/" slug "/progress/heartbeat')")
+        wrapper-attrs (merge {:class wrapper-classes}
+                             (if signed-in?
+                               {:data-signals (charred/write-json-str {:readingDone (boolean reading-done?)})
+                                :data-on-interval__duration.15s datastar-setup}
+                         {}))]
     {:page-title title
      :content (into [:div wrapper-attrs]
                     (keep identity
