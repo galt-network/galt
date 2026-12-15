@@ -25,6 +25,12 @@
   (search-topics [_ text chosen]
     (if-let [q (search-topics-query text chosen)]
       (mapv topic-name (query db-access q))
+      []))
+  (find-existing-topics [_ names]
+    (if (seq names)
+      (mapv topic-name (query db-access {:select [:name]
+                                        :from [:learn_topics]
+                                        :where [:in :name (vec names)]}))
       [])))
 
 (defn new-db-topic-repository

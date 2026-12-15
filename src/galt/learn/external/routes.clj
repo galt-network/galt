@@ -43,6 +43,18 @@
                                               {:name :learn.admin/topics-search
                                                :conflicting true
                                                :get (admin (with-deps-layout learn/search-topics))})]
+       ["/learn/admin/import" (merge admin-page
+                                    {:name :learn.admin/import
+                                     :conflicting true
+                                     :post (admin (with-deps-layout learn/import-package))})]
+       ["/learn/admin/import/staged/:token/:file" (merge admin-page
+                                                         {:name :learn.admin/import-staged-file
+                                                          :conflicting true
+                                                          :get (admin (partial learn/staged-file deps))})]
+       ["/learn/admin/import/:token/discard" (merge admin-page
+                                                    {:name :learn.admin/import-discard
+                                                     :conflicting true
+                                                     :post (admin (partial learn/discard-import deps))})]
        ["/learn/admin/lesson" (merge admin-page
                                      {:name :learn.admin/lesson
                                       :post (admin (with-deps-layout learn/create-lesson))})]
