@@ -54,7 +54,7 @@
          (badge (if (nil? publish-at) :draft :published))])]]))
 
 (defn present
-  [{:keys [kind item errors saved? mode] :as model}]
+  [{:keys [kind item errors saved? mode warnings import-token] :as model}]
   (let [module? (= kind :module)
         noun (if module? "Module" "Curriculum")
         title (str (if (= mode :new) "New " (str "Edit " noun ": ")) (if (= mode :new) noun (:title item)))
@@ -80,6 +80,7 @@
       (when saved?
         [:p {:class ["p-3" "rounded" "bg-surface-container-high" "text-primary-fixed"
                      "font-body" "text-body-sm"]} "Saved."])]
+     (lesson-form/warning-list warnings)
      (lesson-form/error-list errors)
      (lesson-form/thumbnail-upload-form)
      [:form {:id "content-form" :method "POST" :enctype "multipart/form-data"
@@ -88,12 +89,15 @@
                      "rounded-xl" "p-6" "lg:p-8"]}
       (when (= mode :edit)
         [:input {:type "hidden" :name "_method" :value "PUT"}])
+      (when import-token
+        [:input {:type "hidden" :name "import-token" :value import-token}])
       (lesson-form/field "Title"
-                         [:input {:name "title" :data-bind "title" :required true
+                         [:input {:name "title" :value (or (:title item) "") :data-bind "title" :required true
                                   :data-on:input__debounce.300ms (str "@get('" path "/slug-check')")
                                   :class lesson-form/input-classes}])
       (lesson-form/field "Slug"
-                         [:input {:id "content-slug" :name "slug" :data-bind "slug"
+                         [:input {:id "content-slug" :name "slug" :value (or (:slug item) "")
+                                  :data-bind "slug"
                                   :data-on:input__debounce.300ms
                                   (str "$slugEdited = true; @get('" path "/slug-check')")
                                   :class lesson-form/input-classes}])
@@ -102,17 +106,18 @@
            :data-text "$slugStatus"}]
       (lesson-form/field "Summary"
                          [:textarea {:name "summary" :data-bind "summary" :rows 3 :required true
-                                     :class lesson-form/input-classes}])
+                                     :class lesson-form/input-classes}
+                          (or (:summary item) "")])
       (lesson-form/topics-field (:topics item))
       (lesson-form/field "Content (Markdown)"
                          [:textarea {:name "content" :data-bind "content" :rows 12
-                                     :class (into lesson-form/input-classes ["font-mono" "text-[13.5px]"])}])
+                                     :class (into lesson-form/input-classes ["font-mono" "text-[13.5px]"])}
+                          (or (:content item) "")])
       (lesson-form/thumbnail-field (:thumbnail-url item))
       (checklist (assoc model :kind kind))
       [:div {:class ["flex" "items-center" "justify-between" "gap-4" "pt-4"
                      "border-t" "border-border-subtle"]}
-       [:a {:class (into lesson-form/button-secondary ["flex" "items-center"]) :href "/learn/admin"}
-        "Discard"]
+       (lesson-form/discard-control import-token)
        [:button {:type "submit" :class lesson-form/button-primary}
         (icon ["text-[16px]"] "save")
         [:span (str "Save " noun)]]]]]))

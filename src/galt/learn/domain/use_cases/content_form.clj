@@ -35,8 +35,15 @@
 
 (defn- ids
   [value]
-  (->> (cond-> value (string? value) vector)
-       (keep parse-uuid)
+  (->> (cond
+         (string? value) (str/split value #",")
+         (sequential? value) value
+         (nil? value) []
+         :else [value])
+       (keep #(cond
+                (uuid? %) %
+                (string? %) (parse-uuid (str/trim %))
+                :else nil))
        vec))
 
 (defn ordered-ids

@@ -20,8 +20,22 @@
    "avif" "image/avif"
    "gif" "image/gif"})
 
-(def ^:private known-lesson-keys #{"title" "summary" "topics" "thumbnail"})
-(def ^:private other-kind-keys #{"lessons" "modules"})
+(def ^:private common-known-keys #{"title" "summary" "topics" "thumbnail"})
+
+(def ^:private kind-known-keys
+  {:lesson common-known-keys
+   :module (conj common-known-keys "lessons")})
+
+(def ^:private kind-mismatch-keys
+  {:lesson [["lessons" :module] ["modules" :curriculum]]
+   :module [["video" :lesson] ["quiz" :lesson] ["modules" :curriculum]]})
+
+(def ^:private kind-labels
+  {:lesson "Lesson"
+   :module "Module"
+   :curriculum "Curriculum"})
+
+(def ^:private supported-kinds #{:lesson :module})
 
 (defn- file-size
   [{:keys [bytes size content]}]
@@ -203,6 +217,78 @@
                          :content-type (get image-content-types ext)
                          :size (file-size file)}}))))))))
 
+(defn- find-lesson
+  [lookups slug]
+  (cond
+    (fn? (:find-lesson-by-slug lookups)) ((:find-lesson-by-slug lookups) slug)
+    (map? (:lessons-by-slug lookups)) (get (:lessons-by-slug lookups) slug)
+    (map? (:existing-lessons lookups)) (get (:existing-lessons lookups) slug)
+    :else nil))
+
+(defn- lessons-field
+  [frontmatter lookups]
+  (let [value (get frontmatter "lessons")]
+    (cond
+      (not (contains? frontmatter "lessons"))
+      {:lessons []
+       :errors ["README.md is missing required field \"lessons\". Add a lessons list of Lesson Slugs, for example: lessons: []"]
+       :references {:lessons [] :lesson-ids []}}
+
+      (not (sequential? value))
+      {:lessons []
+       :errors ["README.md field \"lessons\" must be a list of Lesson Slugs, for example: [sound-money]."]
+       :references {:lessons [] :lesson-ids []}}
+
+      :else
+      (let [entries (vec value)
+            type-errors (vec
+                         (keep-indexed
+                          (fn [i entry]
+                            (cond
+                              (not (string? entry))
+                              (str "README.md field \"lessons\" item " (inc i)
+                                   " must be a Lesson Slug written as text. Write the Lesson Slug as a plain string.")
+
+                              (str/blank? (str/trim entry))
+                              (str "README.md field \"lessons\" item " (inc i)
+                                   " is blank. Remove it or write the Lesson Slug.")
+                              :else nil))
+                          entries))
+            strings (vec (keep #(when (and (string? %) (not (str/blank? (str/trim %))))
+                                  (str/trim %))
+                               entries))
+            duplicates (->> strings
+                            frequencies
+                            (keep (fn [[slug n]] (when (> n 1) slug)))
+                            vec)
+            duplicate-errors (mapv (fn [slug]
+                                     (str "README.md field \"lessons\" lists Lesson Slug \"" slug
+                                          "\" more than once. Remove the duplicate entry."))
+                                   duplicates)
+            unique (vec (distinct strings))
+            missing (filterv #(nil? (find-lesson lookups %)) unique)
+            missing-errors (mapv (fn [slug]
+                                   (str "README.md field \"lessons\" references Lesson Slug \"" slug
+                                        "\" that was not found. Import the Lesson first or fix the Slug."))
+                                 missing)
+            resolved (vec (keep (fn [slug]
+                                  (when-let [lesson (find-lesson lookups slug)]
+                                    (assoc lesson :slug (or (:slug lesson) slug))))
+                                unique))]
+        {:lessons unique
+         :errors (vec (concat type-errors duplicate-errors missing-errors))
+         :references {:lessons resolved
+                      :lesson-ids (vec (keep :id resolved))}}))))
+
+(defn- kind-mismatch-errors
+  [kind frontmatter]
+  (->> (get kind-mismatch-keys kind)
+       (filter #(contains? frontmatter (first %)))
+       (mapv (fn [[field other-kind]]
+               (let [label (get kind-labels other-kind)]
+                 (str "README.md looks like a " label " package (it has a \"" field
+                      "\" field). Choose " label " or remove the " field " field."))))))
+
 (defn- slug-error
   [name]
   (cond
@@ -271,9 +357,10 @@
                                  (str "Package file \"" path "\" escapes the package. Rename it to a path inside the folder or remove it."))))
         name-errors (cond-> [] (slug-error name) (conj (slug-error name)))
         package-errors (into path-errors (package-level-errors package))
-        kind-errors (if (= kind :lesson)
+        kind-errors (if (contains? supported-kinds kind)
                       []
-                      ["The selected content type is not supported yet. Choose Lesson and upload the package again."])
+                      ["The selected content type is not supported yet. Choose Lesson or Module and upload the package again."])
+        module? (= kind :module)
         readme (get files "README.md")
         readme-text (readme-string readme)
         parsed (when readme-text
@@ -297,25 +384,23 @@
               summary-check (string-field parsed "summary" "summary" 320)
               topics-check (topics-field frontmatter)
               thumbnail-check (thumbnail-field frontmatter files upload-config)
-              kind-mismatch-errors (cond-> []
-                                     (contains? frontmatter "lessons")
-                                     (conj "README.md looks like a Module package (it has a \"lessons\" field). Choose Module or remove the lessons field.")
-
-                                     (contains? frontmatter "modules")
-                                     (conj "README.md looks like a Curriculum package (it has a \"modules\" field). Choose Curriculum or remove the modules field."))
+              lessons-check (when module? (lessons-field frontmatter lookups))
+              mismatch-errors (kind-mismatch-errors kind frontmatter)
               field-errors (vec (concat
                                  (keep :error [title-check summary-check topics-check])
-                                 (when-let [error (:error thumbnail-check)] [error])))
-              errors (vec (concat name-errors package-errors kind-errors kind-mismatch-errors field-errors))
+                                 (when-let [error (:error thumbnail-check)] [error])
+                                 (:errors lessons-check)))
+              errors (vec (concat name-errors package-errors kind-errors mismatch-errors field-errors))
               topics (or (:topics topics-check) [])
-              values {:title (or (:value title-check) "")
-                      :slug (or name "")
-                      :summary (or (:value summary-check) "")
-                      :topics topics
-                      :content (:body parsed)}
+              values (cond-> {:title (or (:value title-check) "")
+                              :slug (or name "")
+                              :summary (or (:value summary-check) "")
+                              :topics topics
+                              :content (:body parsed)}
+                       module? (assoc :lessons (or (:lessons lessons-check) [])))
               unknown-key-warnings (->> (keys frontmatter)
-                                        (remove known-lesson-keys)
-                                        (remove other-kind-keys)
+                                        (remove (get kind-known-keys kind #{}))
+                                        (remove (set (map first (get kind-mismatch-keys kind))))
                                         sort
                                         (mapv (fn [key]
                                                 (str "README.md: unknown frontmatter field \"" key "\" was ignored."))))
@@ -329,8 +414,10 @@
               assets (if-let [thumbnail (:asset thumbnail-check)]
                        {:thumbnail thumbnail}
                        {})]
-          {:ok? (empty? errors)
-           :errors errors
-           :warnings warnings
-           :values values
-           :assets assets})))))
+          (cond-> {:ok? (empty? errors)
+                   :errors errors
+                   :warnings warnings
+                   :values values
+                   :assets assets}
+            module? (assoc :references (or (:references lessons-check)
+                                           {:lessons [] :lesson-ids []}))))))))

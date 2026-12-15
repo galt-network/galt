@@ -52,10 +52,27 @@
                {:filename (str folder "/" path) :content content :content-type "text/plain"}))
         (or extra-files {})))
 
-(defn- empty-module-repo []
+(defn- fake-module-repo
+  [rows opts]
   (reify module-repo/ModuleRepository
-    (list-modules [_ _] [])
-    (count-modules [_] 0)
+    (add-module [_ module lesson-ids]
+      (let [saved (assoc module :id (or (:id module) (random-uuid))
+                         :lesson-ids lesson-ids)]
+        (swap! rows conj saved)
+        saved))
+    (find-module-by-id [_ id] (first (filter #(= id (:id %)) @rows)))
+    (find-module-by-slug [_ slug]
+      (or (when-let [handler (:find-module-by-slug opts)] (handler slug))
+          (first (filter #(= slug (:slug %)) @rows))))
+    (find-module-title-by-slug [_ slug]
+      (some-> (first (filter #(= slug (:slug %)) @rows)) :title))
+    (update-module [_ id attrs lesson-ids]
+      (let [updated (merge (first (filter #(= id (:id %)) @rows)) attrs {:lesson-ids lesson-ids})]
+        (swap! rows (fn [rs] (map #(if (= id (:id %)) updated %) rs)))
+        updated))
+    (delete-module [_ id] (swap! rows (fn [rs] (remove #(= id (:id %)) rs))) nil)
+    (list-modules [_ _] @rows)
+    (count-modules [_] (count @rows))
     (module-titles-by-lesson [_ _] {})))
 
 (defn- empty-curriculum-repo []
@@ -100,8 +117,9 @@
 
 (defn- make-app
   ([] (make-app {}))
-  ([{:keys [lesson-rows lesson-repo-opts upload-result] :as _opts}]
+  ([{:keys [lesson-rows module-rows lesson-repo-opts module-repo-opts upload-result] :as _opts}]
    (let [rows (or lesson-rows (atom []))
+         modules (or module-rows (atom []))
          clock (atom (Instant/parse "2026-12-15T10:00:00Z"))
          store-root (temp-root)
          token-counter (atom 0)
@@ -134,7 +152,7 @@
                                 (#{admin-id other-admin-id} id) {:id id :admin true}
                                 (= id user-id) {:id id})))
                :lesson-repo (fake-lesson-repo rows lesson-repo-opts)
-               :module-repo (empty-module-repo)
+               :module-repo (fake-module-repo modules module-repo-opts)
                :curriculum-repo (empty-curriculum-repo)
                :topic-repo (fake-topic-repo #{"bitcoin"})
                :topic-suggestion-repo (empty-suggestion-repo)
@@ -160,6 +178,7 @@
       :staged-store staged-store
       :clock clock
       :lesson-rows rows
+      :module-rows modules
       :uploads uploads
       :deleted-objects deleted-objects
       :deleted-assets deleted-assets
@@ -192,13 +211,14 @@
   (session-cookie app :get path {:session session}))
 
 (defn- post-import
-  [{:keys [ids] :as app} folder readme-content & [{:keys [session extra-files thumbnail-bytes]
+  [{:keys [ids] :as app} folder readme-content & [{:keys [session extra-files thumbnail-bytes kind]
                                                    :or {session {:user-id (:admin ids)}
-                                                        thumbnail-bytes "png-bytes"}}]]
+                                                        thumbnail-bytes "png-bytes"
+                                                        kind "lesson"}}]]
   (session-cookie app :post "/learn/admin/import"
                   {:session session
-                   :params {:kind "lesson" :package-name folder}
-                   :multipart {"kind" "lesson"
+                   :params {:kind kind :package-name folder}
+                   :multipart {"kind" kind
                                "package-name" folder
                                "package-files" (package-files folder readme-content
                                                                {:extra-files extra-files
@@ -486,3 +506,277 @@
         (is (str/includes? (:body unchanged) "already used by Existing Lesson"))
         (is (= 303 (:status renamed)))
         (is (= "sound-money-2" (:slug (last @rows)))))))))
+
+(def ^:private module-lesson-b-id #uuid "00000000-0000-0000-0000-0000000000b1")
+(def ^:private module-lesson-a-id #uuid "00000000-0000-0000-0000-0000000000a1")
+
+(defn- module-readme
+  [& {:keys [title summary topics thumbnail lessons extra-frontmatter]
+      :or {title "Liberalism 101"
+           summary "Core principles of liberalism."
+           topics ["libertarianism"]
+           thumbnail "assets/deep/thumb.png"
+           lessons ["lesson-b" "lesson-a"]}}]
+  (str "---\n"
+       "title: " title "\n"
+       "summary: " summary "\n"
+       "topics: [" (str/join ", " topics) "]\n"
+       "thumbnail: " thumbnail "\n"
+       (if (seq lessons)
+         (str "lessons:\n" (str/join "" (map #(str "  - " % "\n") lessons)))
+         "lessons: []\n")
+       (or extra-frontmatter "")
+       "---\n"
+       "## Introduction\n\nBody.\n"))
+
+(defn- module-lessons-fixture
+  []
+  [{:id module-lesson-b-id :slug "lesson-b" :title "Second Lesson"
+    :summary "Summary" :topics [] :content "" :reward-obj 0
+    :publish-at past :created-at (java.time.LocalDateTime/of 2026 12 1 0 0)}
+   {:id module-lesson-a-id :slug "lesson-a" :title "First Lesson"
+    :summary "Summary" :topics [] :content "" :reward-obj 0
+    :publish-at nil :created-at (java.time.LocalDateTime/of 2026 12 2 0 0)}])
+
+(defn- module-save-params
+  [token staged-url overrides]
+  (merge {:title "Liberalism 101"
+          :slug "liberalism-101"
+          :summary "Core principles of liberalism."
+          :topics "libertarianism"
+          :content "## Introduction\n\nBody."
+          :thumbnail-url staged-url
+          :import-token token
+          :lesson-ids [(str module-lesson-a-id) (str module-lesson-b-id)]
+          :lesson-order (str module-lesson-b-id "," module-lesson-a-id)}
+         overrides))
+
+(deftest import-modal-offers-module
+  (with-app {} (fn [app]
+    (let [body (:body (get-page app "/learn/admin" {:user-id (:admin (:ids app))}))]
+      (is (str/includes? body "id=\"import-kind\""))
+      (is (str/includes? body "value=\"module\""))
+      (is (str/includes? body "Module"))))))
+
+(deftest passing-module-import-prefills-form-in-frontmatter-order
+  (with-app {:lesson-rows (atom (module-lessons-fixture))}
+    (fn [app]
+      (let [{:keys [ids]} app
+            res (post-import app "liberalism-101"
+                             (module-readme {:extra-frontmatter "reward: 50\n"})
+                             {:kind "module" :extra-files {"notes/source.txt" "note"}})
+            location (get-in res [:headers "Location"])
+            token (location-token res)
+            form (get-page app location {:user-id (:admin ids)})
+            form-body (:body form)
+            preview-path (str "/learn/admin/import/staged/" token "/thumbnail")
+            preview (get-page app preview-path {:user-id (:admin ids)})
+            position-of #(str/index-of form-body (str %))]
+        (is (= 303 (:status res)))
+        (is (str/starts-with? location "/learn/admin/module/new?import="))
+        (is (string? token))
+        (is (empty? @(:module-rows app)))
+        (is (empty? @(:uploads app)))
+        (is (= 200 (:status form)))
+        (is (str/includes? form-body "Liberalism 101"))
+        (is (re-find #"name=\"slug\"[^>]*value=\"liberalism-101\"" form-body))
+        (is (str/includes? form-body "Core principles of liberalism."))
+        (is (str/includes? form-body "## Introduction"))
+        (is (str/includes? form-body "libertarianism"))
+        (is (str/includes? form-body "Import warnings"))
+        (is (str/includes? form-body "notes/source.txt"))
+        (is (str/includes? form-body "reward"))
+        (is (str/includes? form-body "not in the shared catalogue"))
+        (is (str/includes? form-body (str/replace preview-path "/" "\\/")))
+        (is (str/includes? form-body "name=\"import-token\""))
+        (is (str/includes? form-body "Discard import"))
+        (is (str/includes? form-body "Draft"))
+        (is (re-find (re-pattern (str "name=\"lesson-order\"[^>]*value=\""
+                                      module-lesson-b-id "," module-lesson-a-id "\""))
+                     form-body))
+        (is (re-find #"<input[^>]*checked=\"checked\"[^>]*name=\"lesson-ids\"[^>]*value=\"" form-body))
+        (is (< (position-of module-lesson-b-id) (position-of module-lesson-a-id)))
+        (is (= 200 (:status preview)))
+        (is (= "png-bytes" (String. ^bytes (:body preview) "UTF-8")))
+        (is (= "image/png" (get-in preview [:headers "Content-Type"])))))))
+
+(deftest module-import-type-mismatch-stays-in-modal
+  (with-app {}
+    (fn [app]
+      (let [lesson-like (post-import app "liberalism-101"
+                                     (module-readme {:lessons []
+                                                     :extra-frontmatter "video: assets/v.mp4\nquiz: []\n"})
+                                     {:kind "module"})
+            curriculum-like (post-import app "liberalism-101"
+                                         (module-readme {:lessons []
+                                                         :extra-frontmatter "modules: []\n"})
+                                         {:kind "module"})]
+        (is (= 422 (:status lesson-like)))
+        (is (str/includes? (:body lesson-like) "looks like a Lesson"))
+        (is (str/includes? (:body lesson-like) "id=\"import-modal\""))
+        (is (= 422 (:status curriculum-like)))
+        (is (str/includes? (:body curriculum-like) "looks like a Curriculum"))
+        (is (empty? (stage-dirs (:store-root app))))
+        (is (empty? @(:module-rows app)))))))
+
+(deftest module-import-reference-failures-stay-in-modal
+  (with-app {:lesson-rows (atom (module-lessons-fixture))}
+    (fn [app]
+      (let [res (post-import app "liberalism-101"
+                             (module-readme {:lessons ["lesson-b" "missing-lesson" "lesson-b" 42]})
+                             {:kind "module"})
+            body (:body res)]
+        (is (= 422 (:status res)))
+        (is (str/includes? body "id=\"import-modal\""))
+        (is (str/includes? body "missing-lesson"))
+        (is (str/includes? body "Import the Lesson first"))
+        (is (str/includes? body "duplicate"))
+        (is (str/includes? body "item 4"))
+        (is (str/includes? body "Lesson Slug"))
+        (is (empty? (stage-dirs (:store-root app))))
+        (is (empty? @(:module-rows app)))))))
+
+(deftest saving-imported-module-uploads-thumbnail-and-creates-ordered-links
+  (with-app {:lesson-rows (atom (module-lessons-fixture))}
+    (fn [app]
+      (let [{:keys [ids module-rows uploads]} app
+            res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+            token (location-token res)
+            staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+            save (session-cookie app :post "/learn/admin/module"
+                                 {:session {:user-id (:admin ids)}
+                                  :params (module-save-params token staged-url {})})
+            saved (first @module-rows)]
+        (is (= 303 (:status save)))
+        (is (str/starts-with? (get-in save [:headers "Location"]) "/learn/admin/module/"))
+        (is (str/ends-with? (get-in save [:headers "Location"]) "/edit?saved=1"))
+        (is (= 1 (count @module-rows)))
+        (is (= "Liberalism 101" (:title saved)))
+        (is (= "liberalism-101" (:slug saved)))
+        (is (= ["libertarianism"] (:topics saved)))
+        (is (= "## Introduction\n\nBody." (:content saved)))
+        (is (= [module-lesson-b-id module-lesson-a-id] (:lesson-ids saved)))
+        (is (= "public/abc.png" (:thumbnail-key saved)))
+        (is (nil? (:publish-at saved)))
+        (is (= 1 (count @uploads)))
+        (is (= "png-bytes" (get-in @uploads [0 :file :content])))
+        (is (= :public (get-in @uploads [0 :visibility])))
+        (is (= (:admin ids) (get-in @uploads [0 :owner-user-id])))
+        (is (= "thumbnail" (get-in @uploads [0 :module])))
+        (is (= 404 (:status (get-page app (str "/learn/admin/module/new?import=" token)
+                                      {:user-id (:admin ids)}))))
+        (is (= 404 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+        (is (empty? (stage-dirs (:store-root app))))
+        (let [second (session-cookie app :post "/learn/admin/module"
+                                     {:session {:user-id (:admin ids)}
+                                      :params (module-save-params token staged-url {})})]
+          (is (= 404 (:status second)))
+          (is (= 1 (count @module-rows))))))))
+
+(deftest module-import-save-validation-failure-keeps-stage-and-retries
+  (with-app {:lesson-rows (atom (module-lessons-fixture))}
+    (fn [app]
+      (let [{:keys [ids uploads module-rows]} app
+            res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+            token (location-token res)
+            location (get-in res [:headers "Location"])
+            staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+            bad (session-cookie app :post "/learn/admin/module"
+                                {:session {:user-id (:admin ids)}
+                                 :params (module-save-params token staged-url {:title ""})})]
+        (is (= 422 (:status bad)))
+        (is (str/includes? (:body bad) "Title must be 1 to 120 characters."))
+        (is (str/includes? (:body bad) "Import warnings"))
+        (is (str/includes? (:body bad) "name=\"import-token\""))
+        (is (empty? @uploads))
+        (is (empty? @module-rows))
+        (is (= 200 (:status (get-page app location {:user-id (:admin ids)}))))
+        (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+        (let [good (session-cookie app :post "/learn/admin/module"
+                                   {:session {:user-id (:admin ids)}
+                                    :params (module-save-params token staged-url {})})]
+          (is (= 303 (:status good)))
+          (is (= 1 (count @module-rows)))
+          (is (= [module-lesson-b-id module-lesson-a-id] (:lesson-ids (first @module-rows)))))))))
+
+(deftest discard-and-expiry-purge-module-stage
+  (with-app {:lesson-rows (atom (module-lessons-fixture))}
+    (fn [app]
+      (let [{:keys [ids clock]} app
+            first-res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+            first-token (location-token first-res)
+            first-location (get-in first-res [:headers "Location"])
+            discard (session-cookie app :post (str "/learn/admin/import/" first-token "/discard")
+                                    {:session {:user-id (:admin ids)}})]
+        (is (= 303 (:status discard)))
+        (is (= "/learn/admin" (get-in discard [:headers "Location"])))
+        (is (= 404 (:status (get-page app first-location {:user-id (:admin ids)}))))
+        (is (empty? (stage-dirs (:store-root app))))
+        (let [second-res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+              second-location (get-in second-res [:headers "Location"])]
+          (is (= 303 (:status second-res)))
+          (reset! clock (Instant/parse "2026-12-15T11:00:01Z"))
+          (is (= 404 (:status (get-page app second-location {:user-id (:admin ids)}))))
+          (is (empty? (stage-dirs (:store-root app)))))))))
+
+(deftest existing-module-slug-is-a-warning-and-save-still-validates-uniqueness
+  (let [modules (atom [{:id (random-uuid)
+                        :title "Existing Module"
+                        :slug "liberalism-101"
+                        :summary "Old"
+                        :topics []
+                        :content ""
+                        :publish-at nil
+                        :created-at past}])]
+    (with-app {:lesson-rows (atom (module-lessons-fixture))
+               :module-rows modules}
+      (fn [app]
+        (let [{:keys [ids]} app
+              res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+              token (location-token res)
+              location (get-in res [:headers "Location"])
+              form (get-page app location {:user-id (:admin ids)})
+              staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+              unchanged (session-cookie app :post "/learn/admin/module"
+                                        {:session {:user-id (:admin ids)}
+                                         :params (module-save-params token staged-url {})})
+              renamed (session-cookie app :post "/learn/admin/module"
+                                      {:session {:user-id (:admin ids)}
+                                       :params (module-save-params token staged-url
+                                                                   {:slug "liberalism-101-v2"})})]
+          (is (= 303 (:status res)))
+          (is (= 200 (:status form)))
+          (is (str/includes? (:body form) "Existing Module"))
+          (is (str/includes? (:body form) "already used"))
+          (is (= 422 (:status unchanged)))
+          (is (str/includes? (:body unchanged) "already used by Existing Module"))
+          (is (= 303 (:status renamed)))
+          (is (= "liberalism-101-v2" (:slug (last @modules)))))))))
+
+(deftest module-failed-save-after-upload-removes-new-asset-and-keeps-stage
+  (let [calls (atom 0)
+        opts {:lesson-rows (atom (module-lessons-fixture))
+              :module-repo-opts
+              {:find-module-by-slug (fn [_]
+                                      (when (= 2 (swap! calls inc))
+                                        {:id (random-uuid) :title "Race"}))}
+              :upload-result [:ok {:key "public/new.png"
+                                   :deduplicated? false
+                                   :asset {:id #uuid "00000000-0000-0000-0000-000000000099"}}
+                              nil]}]
+    (with-app opts
+      (fn [app]
+        (let [{:keys [ids deleted-objects deleted-assets]} app
+              res (post-import app "liberalism-101" (module-readme) {:kind "module"})
+              token (location-token res)
+              staged-url (str "/learn/admin/import/staged/" token "/thumbnail")
+              save (session-cookie app :post "/learn/admin/module"
+                                   {:session {:user-id (:admin ids)}
+                                    :params (module-save-params token staged-url {})})]
+          (is (= 422 (:status save)))
+          (is (= ["public/new.png"] @deleted-objects))
+          (is (= [#uuid "00000000-0000-0000-0000-000000000099"] @deleted-assets))
+          (is (= 200 (:status (get-page app (str "/learn/admin/module/new?import=" token)
+                                        {:user-id (:admin ids)}))))
+          (is (= 200 (:status (get-page app staged-url {:user-id (:admin ids)}))))
+          (is (empty? @(:module-rows app))))))))
