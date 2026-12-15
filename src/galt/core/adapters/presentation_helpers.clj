@@ -1,8 +1,7 @@
 (ns galt.core.adapters.presentation-helpers
   (:require
     [clojure.string :as str]
-    [markdown.core]
-    [hiccup2.core]))
+    [nextjournal.markdown :as md]))
 
 (def default-user-avatar
   "Public path of the standard portrait used when a User has no avatar."
@@ -17,10 +16,6 @@
     (str/blank? avatar) default-user-avatar
     (nil? asset-url) avatar
     :else (or (asset-url avatar) default-user-avatar)))
-
-(defn render-markdown
-  [s]
-  (hiccup2.core/raw (markdown.core/md-to-html-string s)))
 
 (def ^:private safe-link-schemes #{"http" "https" "mailto"})
 
@@ -40,42 +35,55 @@
         (contains? safe-link-schemes
                    (second (re-find #"^([a-z][a-z0-9+.-]*):" cleaned))))))
 
-(defn- attr-value
-  [tag attribute]
-  (second (re-find (re-pattern (str "(?i)" attribute "=['\"]([^'\"]*)['\"]"))
-                   tag)))
+(defn- safe-attrs
+  [{:keys [href src title]}]
+  (cond-> {}
+    (and href (safe-url? href)) (assoc :href href)
+    (and src (safe-url? src)) (assoc :src src)
+    title (assoc :title title)))
 
-(defn- sanitize-anchor
-  [tag]
-  (let [href (attr-value tag "href")]
-    (if (and href (safe-url? href))
-      (str "<a href='" href "'>")
-      "<a>")))
+(defn- render-link
+  [ctx {:keys [attrs] :as node}]
+  (md/into-hiccup [:a (safe-attrs (select-keys attrs [:href :title]))] ctx node))
 
-(defn- sanitize-image
-  [tag]
-  (let [src (attr-value tag "src")
-        alt (or (attr-value tag "alt") "")]
-    (if (and src (safe-url? src))
-      (str "<img src=\"" src "\" alt=\"" alt "\" />")
-      (str "<img alt=\"" alt "\" />"))))
+(defn- render-internal-link
+  [_ {:keys [attrs text]}]
+  (let [{:keys [href title]} (safe-attrs attrs)]
+    [:a (cond-> {:class "internal"}
+          href (assoc :href href)
+          title (assoc :title title))
+     (or text "")]))
 
-(defn- sanitize-html
-  "Rebuilds Markdown's anchor and image tags with only a checked URL (and alt).
-  This also drops unsafe title attributes, which Markdown emits unquoted."
-  [html]
-  (-> html
-      (str/replace #"(?i)<a\s[^>]*>" sanitize-anchor)
-      (str/replace #"(?i)<img\s[^>]*>" sanitize-image)))
+(defn- render-image
+  [ctx {:keys [attrs] :as node}]
+  ((:image md/default-hiccup-renderers)
+   ctx
+   (assoc node :attrs (safe-attrs (select-keys attrs [:src :title])))))
 
-(defn render-safe-markdown
-  "Markdown for user-entered Profile descriptions. HTML-significant characters
-  are escaped before parsing, then generated link and image URLs are rebuilt
-  with a scheme allowlist so javascript:, data:, vbscript: and other unsafe
-  schemes can never reach the page. `>` is left alone because Markdown uses it
-  for blockquotes."
+(defn- render-code
+  [_ {:keys [language] :as node}]
+  (let [class (when (and language (re-matches #"[A-Za-z0-9_+-]+" language))
+                (str "language-" language))]
+    [:pre [:code (cond-> {} class (assoc :class class)) (md/node->text node)]]))
+
+(defn- render-html
+  [_ node]
+  (md/node->text node))
+
+(def ^:private markdown-renderers
+  (assoc md/default-hiccup-renderers
+         :link render-link
+         :internal-link render-internal-link
+         :image render-image
+         :code render-code
+         :html-inline render-html
+         :html-block render-html))
+
+(defn render-markdown
+  "Markdown for user-entered content. Links and images keep only URLs with a
+  safe scheme, raw HTML is shown as escaped text, and code languages cannot
+  become tag names."
   [s]
-  (hiccup2.core/raw
-   (-> (str/escape (str s) {\& "&amp;" \< "&lt;" \' "&#39;" \" "&quot;"})
-       markdown.core/md-to-html-string
-       sanitize-html)))
+  (when-not (str/blank? s)
+    (->> (md/parse {:disable-inline-formulas true} (str s))
+         (md/->hiccup markdown-renderers))))

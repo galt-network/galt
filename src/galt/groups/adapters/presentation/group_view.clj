@@ -3,7 +3,7 @@
   (:require
     [cheshire.core :as json]
     [clojure.string :as str]
-    [galt.core.adapters.presentation-helpers :refer [render-safe-markdown]]
+    [galt.core.adapters.presentation-helpers :refer [render-markdown]]
     [galt.core.views.maps :as maps]
     [galt.core.views.new-layout :as layout]
     [galt.shared.translation :as translation]
@@ -342,7 +342,7 @@
       (t :groups/no-description-yet)]
      [:div {:class ["space-y-3" "font-body" "text-body-md"
                     "text-on-surface-variant" "text-pretty"]}
-      (render-safe-markdown (:description group))])])
+      (render-markdown (:description group))])])
 
 (defn- map-section
   [t {:keys [group location country-name]}]

@@ -3,7 +3,7 @@
    [clojure.string :as str]
    [galt.connections.adapters.presentation :as connections-presentation]
    [galt.connections.adapters.presentation.connection-requests :as connection-requests]
-   [galt.core.adapters.presentation-helpers :refer [render-safe-markdown]]
+   [galt.core.adapters.presentation-helpers :refer [render-markdown]]
    [galt.core.views.new-layout :as layout]
    [galt.shared.translation :as translation]
    [galt.users.adapters.presentation.connections :as connections]))
@@ -82,7 +82,7 @@
       (t :users/about)]
      [:div {:class ["profile-about" "space-y-3" "font-body" "text-body-md"
                     "text-on-surface-variant" "text-pretty"]}
-      (render-safe-markdown description)]]))
+      (render-markdown description)]]))
 
 (defn present
   "The Profile View: Identity Banner, Markdown About, the own-Profile

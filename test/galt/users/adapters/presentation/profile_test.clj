@@ -104,7 +104,7 @@
   (let [markup (html (profile/present
                       (model {:description "<script>alert(1)</script>"})))]
     (is (not (str/includes? markup "<script>alert(1)</script>")))
-    (is (str/includes? markup "&lt;script>alert(1)&lt;/script>")))
+    (is (str/includes? markup "&lt;script&gt;alert(1)&lt;/script&gt;")))
   (doseq [blank [nil "" "   "]]
     (let [markup (html (profile/present (model {:description blank})))]
       (is (not (str/includes? markup ">About<")))

@@ -160,7 +160,7 @@
       (is (= 200 (:status response)))
       (is (str/includes? body "Module 01: Module One"))
       (is (str/includes? body "Estimated Read: 1 min"))
-      (is (str/includes? body "<h2>Intro</h2>"))
+      (is (str/includes? body "<h2 id=\"intro\">Intro</h2>"))
       (is (str/includes? body "Next: Next Lesson"))
       (is (str/includes? body "href=\"/learn/next\"")))))
 
