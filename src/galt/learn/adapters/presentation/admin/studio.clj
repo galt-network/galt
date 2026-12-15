@@ -525,7 +525,7 @@
        [:legend {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider"
                          "text-on-surface-variant"]}
         "2. Package folder, ZIP or GitHub folder URL"]
-       [:div {:class ["grid" "gap-2" "md:grid-cols-3"]}
+       [:div {:class ["grid" "gap-2" "md:grid-cols-2"]}
         (import-source-radio {:value "folder" :label "Folder"
                               :hint "Pick the package folder."
                               :checked? (= "folder" source)})
