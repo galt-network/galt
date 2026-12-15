@@ -118,9 +118,13 @@
     (when (not= (:id other) id)
       other)))
 
+(defn validate-command
+  [lesson-repo command]
+  (validate command {:slug-taken-by (conflict lesson-repo (:slug command) (:id command))}))
+
 (defn- finish
   [lesson-repo command publish-at]
-  (let [errors (validate command {:slug-taken-by (conflict lesson-repo (:slug command) (:id command))})]
+  (let [errors (validate-command lesson-repo command)]
     (if (seq errors)
       [:error nil errors]
       [:ok (assoc command :publish-at publish-at) nil])))

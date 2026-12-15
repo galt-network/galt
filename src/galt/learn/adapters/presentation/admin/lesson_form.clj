@@ -38,6 +38,26 @@
     [:ul {:id "lesson-errors" :class ["flex" "flex-col" "gap-1" "text-status-error" "font-body" "text-body-sm"]}
      (for [error errors] [:li error])]))
 
+(defn- warning-list
+  [warnings]
+  (when (seq warnings)
+    [:div {:id "import-warnings"
+           :role "status"
+           :aria-live "polite"
+           :class ["flex" "flex-col" "gap-2" "p-4" "rounded"
+                   "bg-secondary-container/20" "border" "border-secondary/40"]}
+     [:h2 {:class ["font-label" "text-label-sm" "uppercase" "tracking-wider" "text-secondary"]}
+      "Import warnings"]
+     [:ul {:class ["flex" "flex-col" "gap-1" "font-body" "text-body-sm" "text-text-primary"]}
+      (for [warning warnings] [:li warning])]]))
+
+(defn- discard-control
+  [import-token]
+  (if import-token
+    [:form {:method "POST" :action (str "/learn/admin/import/" import-token "/discard")}
+     [:button {:type "submit" :class button-secondary} "Discard import"]]
+    [:a {:href "/learn/admin" :class button-secondary} "Discard"]))
+
 (defn- slug-status
   []
   [:p {:id "slug-status"
@@ -539,7 +559,7 @@
      [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "UTC"]]]])
 
 (defn present
-  [{:keys [lesson errors root-url saved? mode publish-at]}]
+  [{:keys [lesson errors root-url saved? mode publish-at warnings import-token]}]
   (let [{:keys [topics content summary reward-obj thumbnail-url video-url quiz]} lesson
         quiz-state (quiz-signals quiz)
         heading (if (= :new mode) "New Lesson" (str "Edit Lesson: " (:title lesson)))]
@@ -555,12 +575,13 @@
          (icon ["text-[16px]"] "arrow_back") "Back to Learn Studio"]
         [:h1 {:class ["font-headline" "text-headline-md" "font-bold" "text-text-primary"]} heading]]
        [:div {:class ["flex" "items-center" "gap-3"]}
-        [:a {:href "/learn/admin" :class button-secondary} "Discard"]
+        (discard-control import-token)
         [:button {:type "submit" :form "lesson-form" :class button-primary}
          (icon ["text-[16px]"] "save") "Save"]]]
       (when saved?
         [:p {:class ["px-4" "py-2" "rounded" "bg-primary/10" "border" "border-border-gold/30"
                      "font-mono" "text-label-sm" "text-primary-fixed"]} "Saved"])
+      (warning-list warnings)
       (error-list errors)
       (thumbnail-upload-form)
       (video-upload-form)
@@ -585,6 +606,8 @@
                                                        :else "immediate")}))}
        (when (= :edit mode)
          [:input {:type "hidden" :name "_method" :value "PUT"}])
+       (when import-token
+         [:input {:type "hidden" :name "import-token" :value import-token}])
        (field "Title"
               [:input {:id "lesson-title" :name "title" :required true :data-bind "title"
                        :placeholder "The Subjective Theory of Value"
@@ -627,6 +650,6 @@
        [:div {:class ["flex" "flex-wrap" "items-center" "justify-between" "gap-4" "pt-4" "border-t" "border-border-subtle"]}
         [:span {:class ["font-mono" "text-[11px]" "text-text-muted"]} "Stored in the Learn catalogue"]
         [:div {:class ["flex" "items-center" "gap-3"]}
-         [:a {:href "/learn/admin" :class button-secondary} "Discard"]
+         (discard-control import-token)
          [:button {:type "submit" :class button-primary}
           (icon ["text-[16px]"] "verified") "Save"]]]]]}))

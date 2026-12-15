@@ -98,6 +98,9 @@
                                                              new-db-module-repository]]
    [galt.learn.adapters.db-topic-repository :refer [new-db-topic-repository]]
    [galt.learn.adapters.db-topic-suggestion-repository :refer [new-db-topic-suggestion-repository]]
+   [galt.learn.adapters.memory-staged-import-store :as memory-staged-import-store]
+   [galt.learn.domain.staged-import-store :as staged-import-store]
+   [galt.learn.domain.use-cases.import-package :as import-package]
    [galt.learn.domain.use-cases.recent-published-lessons :refer [recent-published-lessons-use-case]]
    [galt.users.external.routes]
    [galt.payments.adapters.btcpay-payment-gateway :refer [new-btcpay-payment-gateway]]
@@ -183,7 +186,7 @@
        env-overrides)))
 
 (defn- upload-body-limit [upload-config]
-  (apply max (vals upload-config)))
+  (max import-package/max-package-bytes (apply max (vals upload-config))))
 
 (defonce router-atom (atom nil))
 
@@ -338,6 +341,11 @@
              (asset-stores/new-file-storage config))
            :config
            {:asset-store (ds/ref [:env :asset-store])}}
+
+     :staged-import
+     #::ds{:start (fn [_] (memory-staged-import-store/new-memory-staged-import-store {}))
+           :stop (fn [{:keys [::ds/instance]}]
+                   (staged-import-store/close! instance))}
 
       :session-store
       #::ds{:start
@@ -913,6 +921,9 @@
                :db-access (config :db-access)
                :generate-name name-generator/generate
                :file-storage (config :file-storage)
+               :asset-repo (config :asset-repo)
+               :upload-config (config :upload-config)
+               :staged-import-store (config :staged-import-store)
                :asset-url (:asset-url (config :file-storage))
                :asset-key (:asset-key (config :file-storage))
                :link-for-route (fn [route-name & [path-params]]
@@ -948,6 +959,9 @@
             :search-repo (ds/ref [:storage :search])
             :db-access (ds/ref [:storage :db-access])
             :file-storage (ds/ref [:storage :file-storage])
+            :asset-repo (ds/ref [:storage :asset])
+            :upload-config (ds/ref [:env :asset-store :upload-config])
+            :staged-import-store (ds/ref [:storage :staged-import])
             :galt-url (ds/ref [:env :galt-root-url])
             :btcpay-webhook-secret (ds/ref [:env :btcpay-webhook-secret])
              :login-challenge (ds/ref [:storage :login-challenge])
@@ -1101,7 +1115,7 @@
            (fn [{:keys [::ds/config]}]
              (let [{:keys [port handler upload-config]} config]
                (web.server/start! handler {:port port
-                                           :max-body (+ (upload-body-limit upload-config) (* 1024 1024))
+                                           :max-body (+ (upload-body-limit upload-config) (* 2 1024 1024))
                                            :legacy-return-value? false})))
            :stop (fn [{:keys [::ds/instance]}]
                    (web.server/stop! instance))
