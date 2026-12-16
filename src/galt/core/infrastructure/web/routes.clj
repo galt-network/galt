@@ -24,7 +24,8 @@
   [deps]
   (let [with-new-layout (:with-new-layout deps)
         with-deps-new-layout (partial with-new-layout deps)]
-    (rr/router
+    (middleware/validate-route-telemetry!
+     (rr/router
       [["/health" {:name :health
                    :telemetry :off
                    :get (fn [_]
@@ -58,7 +59,7 @@
                                             :access-control-allow-origin #".*"
                                             :access-control-allow-methods [:get])
                                   (wrap-asset-cache ,,,))}]]
-      {:data {:middleware [trace-http/wrap-reitit-route]}})))
+      {:data {:middleware [trace-http/wrap-reitit-route]}}))))
 
 (defn- import-upload-request?
   [{:keys [uri]}]
@@ -94,6 +95,7 @@
         (middleware/wrap-route-telemetry router))))
 
 (defn merge-routers [& routers]
-  (reitit.core/router
+  (middleware/validate-route-telemetry!
+   (reitit.core/router
      (apply merge (map reitit.core/routes routers))
-     (apply merge (map reitit.core/options routers))))
+     (apply merge (map reitit.core/options routers)))))

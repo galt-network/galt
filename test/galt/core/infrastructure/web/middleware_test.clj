@@ -113,15 +113,19 @@
 (deftest wrap-with-logger-telemetry-modes-test
   (let [signals (atom [])
         ok (middleware/wrap-with-logger (constantly {:status 200}))]
+    (reset! middleware/last-response {:status 418})
     (tel/with-handler :capture-access (fn [signal] (swap! signals conj signal)) {:async nil}
       (do
         (is (= 200 (:status (ok {:uri "/ok" :request-method :get :remote-addr "127.0.0.1"
                                  ::telemetry/route-mode :off}))))
+        (is (= 418 (:status @middleware/last-response)))
         (is (= 200 (:status (ok {:uri "/ok" :request-method :get :remote-addr "127.0.0.1"
                                  ::telemetry/route-mode :traces}))))
+        (is (= 418 (:status @middleware/last-response)))
         (is (empty? @signals))
         (is (= 200 (:status (ok {:uri "/ok" :request-method :get :remote-addr "127.0.0.1"
                                  ::telemetry/route-mode :logs}))))
+        (is (= 200 (:status @middleware/last-response)))
         (is (= 200 (:status (ok {:uri "/ok" :request-method :get :remote-addr "127.0.0.1"}))))
         (is (= 2 (count @signals)))
         (is (every? #(= "GET /ok from 127.0.0.1" (:msg_ %)) @signals))))))

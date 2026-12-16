@@ -11,7 +11,6 @@
    [taoensso.telemere :as tel]
    [taoensso.telemere.open-telemetry :as otel-telemetry])
   (:import
-   (io.opentelemetry.context Context)
    (io.opentelemetry.sdk.trace.samplers Sampler SamplingResult)))
 
 (defonce ^:private active (atom nil))

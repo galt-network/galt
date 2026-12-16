@@ -7,6 +7,7 @@
             [galt.connect.domain.search-repository :as search-repo]
             [galt.connect.domain.use-cases.map-points :as map-points]
             [galt.connect.external.routes :as connect-routes]
+            [galt.core.infrastructure.telemetry :as telemetry]
             [galt.core.infrastructure.web.helpers :as web-helpers]
             [galt.core.infrastructure.web.routes :as sut]
             [galt.events.domain.event-repository :as er]
@@ -788,14 +789,19 @@
              ["/bad-method" (reitit.ring/router
                              [["/bad-method" {:telemetry :on
                                               :get {:handler ok-handler
-                                                    :telemetry :bogus}}]])]]]
-      (let [ex (try
-                 (sut/handler (memory/memory-store) router {})
-                 nil
-                 (catch Exception e e))]
-        (is (instance? clojure.lang.ExceptionInfo ex))
-        (is (str/includes? (ex-message ex) path))
-        (is (str/includes? (ex-message ex) ":bogus"))))))
+                                                    :telemetry :bogus}}]])]
+             ["/bad-custom" (reitit.ring/router
+                             [["/bad-custom" {:weird {:handler ok-handler
+                                                      :telemetry :bogus}}]])]]]
+      (doseq [build-handler [(fn [] (sut/handler (memory/memory-store) router {}))
+                             (fn [] (sut/merge-routers router))]]
+        (let [ex (try
+                   (build-handler)
+                   nil
+                   (catch Exception e e))]
+          (is (instance? clojure.lang.ExceptionInfo ex))
+          (is (str/includes? (ex-message ex) path))
+          (is (str/includes? (ex-message ex) ":bogus")))))))
 
 (deftest route-telemetry-mode-controls-access-logging-test
   (let [handler (sut/handler
@@ -811,3 +817,19 @@
         (is (= 1 (count @signals)))
         (is (= 200 (:status (handler (mock/request :get "/off")))))
         (is (= 1 (count @signals)))))))
+
+(deftest disabled-route-exception-signal-is-filtered-by-otel-handler-test
+  (let [handler (sut/handler
+                  (memory/memory-store)
+                  (reitit.ring/router
+                    [["/boom" {:telemetry :off
+                               :get (fn [_] (throw (ex-info "boom" {})))}]])
+                  {})
+        signals (atom [])]
+    (tel/with-handler :capture-boom (fn [signal] (swap! signals conj signal)) {:async nil}
+      (try
+        (handler (mock/request :get "/boom"))
+        (catch Exception _)))
+    (is (= 1 (count @signals)))
+    (is (false? (get-in (first @signals) [:ctx ::telemetry/logs-enabled?])))
+    (is (nil? ((telemetry/route-aware-otel-handler identity) (first @signals))))))

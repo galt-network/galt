@@ -10,9 +10,6 @@
 
     [galt.core.adapters.url-helpers :refer [add-query-params]]))
 
-(def ^:private http-methods
-  [:get :head :post :put :delete :connect :options :trace :patch :query])
-
 (defn- validate-route-mode! [path method mode]
   (when (and (some? mode) (not (telemetry/valid-route-mode? mode)))
     (throw (ex-info (str "Invalid :telemetry mode " (pr-str mode)
@@ -25,8 +22,7 @@
   [router]
   (doseq [[path route] (reitit.core/routes router)]
     (validate-route-mode! path nil (:telemetry route))
-    (doseq [method http-methods
-            :let [method-data (get route method)]
+    (doseq [[method method-data] route
             :when (map? method-data)]
       (validate-route-mode! path method (:telemetry method-data))))
   router)
