@@ -30,6 +30,17 @@ Login, the `scripts/lnurl-login.bb` workflow and admin access: see [login.md](lo
 
 Set `GALT_OTEL_ENABLED=true` with `GALT_OTEL_ENDPOINT` (the OpenObserve org base URL, e.g. `https://logs.lab.mad.is/api/default`) and `GALT_OTEL_AUTH` (the `Authorization` header value from OpenObserve, e.g. `Basic ...`) to export traces to the `galt_traces_<GALT_ENV>` stream and logs to `galt_logs_<GALT_ENV>` (for example `galt_traces_dev` / `galt_logs_dev`; `GALT_ENV` defaults to `local`). Leave `GALT_OTEL_ENABLED` unset locally to disable. Keep `GALT_OTEL_AUTH` in Coolify, not in config EDN or git.
 
+Routes can opt out of OpenTelemetry with direct route data `:telemetry`:
+
+- `:on` (default when absent) exports traces and logs.
+- `:off` exports neither.
+- `:traces` exports traces only and skips the request access log.
+- `:logs` exports logs only and suppresses traces, so trace correlation is lost.
+
+Method-level data overrides route-level data, e.g. `{:telemetry :on, :get {:handler h, :telemetry :off}}`. Invalid values fail when the router or handler is constructed. `/health` uses `:telemetry :off`.
+
+Route modes control OpenTelemetry export: local/console logs still print, and disabled modes drop logs from the `:galt/otel` Telemere handler (no log records or log-derived span events). Work that stays synchronously on the request thread, including lower-stack logs and spans, inherits the route mode. Detached threads and async callbacks such as SSE need explicit OpenTelemetry/Telemere context propagation to inherit suppression; spans created with an explicit root parent (`:parent (context/root)`) also bypass trace suppression. Method-level `:telemetry` is matched against the incoming HTTP method, so a POST using `_method` uses the route-level mode for telemetry. A route with traces disabled stops trace continuation until a new root span is started.
+
 ## Tailwind (new design)
 
 Tailwind CSS v4 compiles `resources/css/tailwind.css` to `resources/public/css/tailwind.css`. The generated file is not committed. Design reference: the root `DESIGN.md` and Google Stitch project `4874504084648683745`. Re-extract tokens with `bb scripts/design-sync.bb`; see `docs/design-sync.md`.

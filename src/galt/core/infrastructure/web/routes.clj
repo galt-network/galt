@@ -24,8 +24,10 @@
   [deps]
   (let [with-new-layout (:with-new-layout deps)
         with-deps-new-layout (partial with-new-layout deps)]
-    (rr/router
+    (middleware/validate-route-telemetry!
+     (rr/router
       [["/health" {:name :health
+                   :telemetry :off
                    :get (fn [_]
                           {:status 200
                            :headers {"content-type" "text/plain"}
@@ -57,7 +59,7 @@
                                             :access-control-allow-origin #".*"
                                             :access-control-allow-methods [:get])
                                   (wrap-asset-cache ,,,))}]]
-      {:data {:middleware [trace-http/wrap-reitit-route]}})))
+      {:data {:middleware [trace-http/wrap-reitit-route]}}))))
 
 (defn- import-upload-request?
   [{:keys [uri]}]
@@ -72,6 +74,7 @@
 
 (defn handler
   [session-store router {:keys [max-upload-bytes max-import-bytes root-url find-user-by-id]}]
+  (middleware/validate-route-telemetry! router)
   (let [default-opts (if max-upload-bytes {:max-file-size max-upload-bytes} {})
         import-opts (if (or max-import-bytes max-upload-bytes)
                       {:max-file-size (or max-import-bytes max-upload-bytes)}
@@ -88,9 +91,11 @@
         wrap-cookies
         (wrap-session ,,, {:store session-store
                            :cookie-attrs (db-session-store/cookie-attrs root-url)})
-        (trace-http/wrap-server-span ,,, {:create-span? true}))))
+        (trace-http/wrap-server-span ,,, {:create-span? true})
+        (middleware/wrap-route-telemetry router))))
 
 (defn merge-routers [& routers]
-  (reitit.core/router
+  (middleware/validate-route-telemetry!
+   (reitit.core/router
      (apply merge (map reitit.core/routes routers))
-     (apply merge (map reitit.core/options routers))))
+     (apply merge (map reitit.core/options routers)))))
