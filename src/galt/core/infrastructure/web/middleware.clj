@@ -2,12 +2,51 @@
   (:require
     [starfederation.datastar.clojure.api :as d*]
     [galt.core.adapters.sse-helpers :refer [with-sse]]
+    [galt.core.infrastructure.telemetry :as telemetry]
     [galt.shared.translation :as translation]
     [taoensso.telemere :as tel]
     [reitit.core]
     [clojure.string :as str]
 
     [galt.core.adapters.url-helpers :refer [add-query-params]]))
+
+(def ^:private http-methods
+  [:get :head :post :put :delete :connect :options :trace :patch :query])
+
+(defn- validate-route-mode! [path method mode]
+  (when (and (some? mode) (not (telemetry/valid-route-mode? mode)))
+    (throw (ex-info (str "Invalid :telemetry mode " (pr-str mode)
+                         " for route " path
+                         (when method (str " " (str/upper-case (name method))))
+                         "; expected one of " (pr-str telemetry/route-modes))
+                    {:path path :method method :telemetry mode}))))
+
+(defn validate-route-telemetry!
+  [router]
+  (doseq [[path route] (reitit.core/routes router)]
+    (validate-route-mode! path nil (:telemetry route))
+    (doseq [method http-methods
+            :let [method-data (get route method)]
+            :when (map? method-data)]
+      (validate-route-mode! path method (:telemetry method-data))))
+  router)
+
+(defn route-telemetry-mode
+  [router {:keys [uri request-method]}]
+  (or (when-let [match (reitit.core/match-by-path router uri)]
+        (or (get-in match [:result request-method :data :telemetry])
+            (get-in match [:result :data :telemetry])))
+      :on))
+
+(defn wrap-route-telemetry
+  [handler router]
+  (fn [request]
+    (let [mode (route-telemetry-mode router request)
+          request (assoc request ::telemetry/route-mode mode)]
+      (tel/with-ctx {::telemetry/logs-enabled? (telemetry/logs-enabled? mode)}
+        (if (telemetry/traces-enabled? mode)
+          (handler request)
+          (telemetry/with-suppressed-traces #(handler request)))))))
 
 (defn wrap-method-override
   "Adds support for PUT, DELETE and PATCH methods via _method POST(<form>) parameter"
@@ -116,10 +155,11 @@
       (let [start-timestamp (System/currentTimeMillis)
             finalize-log-data (partial log-data request start-timestamp)]
         (try
-          (let [response (handler request)
-                {:keys [level msg data]} (finalize-log-data {:data {:status (:status response)}})]
-            (reset! last-response response)
-            (tel/log! {:level level :msg msg :data data})
+          (let [response (handler request)]
+            (when (telemetry/logs-enabled? (::telemetry/route-mode request))
+              (let [{:keys [level msg data]} (finalize-log-data {:data {:status (:status response)}})]
+                (reset! last-response response)
+                (tel/log! {:level level :msg msg :data data})))
             response)
           (catch Exception ex
             (let [{:keys [level msg data]} (finalize-log-data {:data {:error ex}})]

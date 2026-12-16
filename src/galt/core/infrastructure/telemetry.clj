@@ -3,14 +3,47 @@
    [clojure.string :as str]
    [steffan-westcott.clj-otel.api.otel :as otel]
    [steffan-westcott.clj-otel.api.trace.span :as span]
+   [steffan-westcott.clj-otel.context :as context]
    [steffan-westcott.clj-otel.exporter.otlp.http.logs :as otlp-http-logs]
    [steffan-westcott.clj-otel.exporter.otlp.http.trace :as otlp-http-trace]
    [steffan-westcott.clj-otel.resource.resources :as res]
    [steffan-westcott.clj-otel.sdk.otel-sdk :as sdk]
    [taoensso.telemere :as tel]
-   [taoensso.telemere.open-telemetry :as otel-telemetry]))
+   [taoensso.telemere.open-telemetry :as otel-telemetry])
+  (:import
+   (io.opentelemetry.context Context)
+   (io.opentelemetry.sdk.trace.samplers Sampler SamplingResult)))
 
 (defonce ^:private active (atom nil))
+
+(def route-modes #{:on :off :traces :logs})
+
+(defn valid-route-mode? [mode]
+  (contains? route-modes mode))
+
+(defn logs-enabled? [mode]
+  (not (contains? #{:off :traces} mode)))
+
+(defn traces-enabled? [mode]
+  (not (contains? #{:off :logs} mode)))
+
+(defn route-sampler []
+  (let [^Sampler delegate (Sampler/parentBased (Sampler/alwaysOn))]
+    (reify Sampler
+      (shouldSample [_ parent-context trace-id span-name span-kind attributes links]
+        (if (context/get-value parent-context ::suppress-traces)
+          (SamplingResult/drop)
+          (.shouldSample delegate parent-context trace-id span-name span-kind attributes links)))
+      (getDescription [_] "galt-route-aware-parent-based"))))
+
+(defn with-suppressed-traces [f]
+  (context/with-context! (context/assoc-value (context/dyn) ::suppress-traces true)
+    (f)))
+
+(defn route-aware-otel-handler [handler]
+  (fn [signal]
+    (when-not (false? (get-in signal [:ctx ::logs-enabled?]))
+      (handler signal))))
 
 (defn normalize-endpoint
   [endpoint]
@@ -56,7 +89,8 @@
                       (res/process-runtime-resource)
                       {:attributes {"deployment.environment.name" env}}]
           :tracer-provider
-          {:span-processors
+          {:sampler (route-sampler)
+           :span-processors
            [{:exporters [(otlp-http-trace/span-exporter
                           {:endpoint (endpoint-url endpoint "traces")
                            :headers (stream-headers auth (stream-name env "traces"))})]
@@ -71,8 +105,9 @@
     (try
       (tel/add-handler!
        :galt/otel
-       (otel-telemetry/handler:open-telemetry
-        {:logger-provider (otel/get-logger-provider)})
+       (route-aware-otel-handler
+         (otel-telemetry/handler:open-telemetry
+          {:logger-provider (otel/get-logger-provider)}))
        {:async {:mode :dropping :buffer-size 1024 :n-threads 1}})
       (let [handle {:sdk sdk-instance}]
         (reset! active handle)

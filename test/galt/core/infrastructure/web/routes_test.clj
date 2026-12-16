@@ -22,7 +22,8 @@
             [reitit.ring]
             [ring.middleware.session.memory :as memory]
             [ring.middleware.session.store :as ss]
-            [ring.mock.request :as mock]))
+            [ring.mock.request :as mock]
+            [taoensso.telemere :as tel]))
 
 (def ^:private test-user
   {:id (java.util.UUID/fromString "11111111-1111-1111-1111-111111111111")
@@ -778,3 +779,35 @@
     (is (str/includes? landing "setAutoRotate"))
     (is (str/includes? landing "htmlElementsData"))
     (is (not (str/includes? landing "GaltMaps")))))
+
+(deftest invalid-route-telemetry-mode-fails-fast
+  (let [ok-handler (constantly {:status 200})]
+    (doseq [[path router]
+            [["/bad" (reitit.ring/router
+                      [["/bad" {:telemetry :bogus :get ok-handler}]])]
+             ["/bad-method" (reitit.ring/router
+                             [["/bad-method" {:telemetry :on
+                                              :get {:handler ok-handler
+                                                    :telemetry :bogus}}]])]]]
+      (let [ex (try
+                 (sut/handler (memory/memory-store) router {})
+                 nil
+                 (catch Exception e e))]
+        (is (instance? clojure.lang.ExceptionInfo ex))
+        (is (str/includes? (ex-message ex) path))
+        (is (str/includes? (ex-message ex) ":bogus"))))))
+
+(deftest route-telemetry-mode-controls-access-logging-test
+  (let [handler (sut/handler
+                  (memory/memory-store)
+                  (reitit.ring/router
+                    [["/on" {:telemetry :on :get (constantly {:status 200})}]
+                     ["/off" {:telemetry :off :get (constantly {:status 200})}]])
+                  {})
+        signals (atom [])]
+    (tel/with-handler :capture-routes (fn [signal] (swap! signals conj signal)) {:async nil}
+      (do
+        (is (= 200 (:status (handler (mock/request :get "/on")))))
+        (is (= 1 (count @signals)))
+        (is (= 200 (:status (handler (mock/request :get "/off")))))
+        (is (= 1 (count @signals)))))))

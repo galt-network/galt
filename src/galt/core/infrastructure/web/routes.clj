@@ -26,6 +26,7 @@
         with-deps-new-layout (partial with-new-layout deps)]
     (rr/router
       [["/health" {:name :health
+                   :telemetry :off
                    :get (fn [_]
                           {:status 200
                            :headers {"content-type" "text/plain"}
@@ -72,6 +73,7 @@
 
 (defn handler
   [session-store router {:keys [max-upload-bytes max-import-bytes root-url find-user-by-id]}]
+  (middleware/validate-route-telemetry! router)
   (let [default-opts (if max-upload-bytes {:max-file-size max-upload-bytes} {})
         import-opts (if (or max-import-bytes max-upload-bytes)
                       {:max-file-size (or max-import-bytes max-upload-bytes)}
@@ -88,7 +90,8 @@
         wrap-cookies
         (wrap-session ,,, {:store session-store
                            :cookie-attrs (db-session-store/cookie-attrs root-url)})
-        (trace-http/wrap-server-span ,,, {:create-span? true}))))
+        (trace-http/wrap-server-span ,,, {:create-span? true})
+        (middleware/wrap-route-telemetry router))))
 
 (defn merge-routers [& routers]
   (reitit.core/router
